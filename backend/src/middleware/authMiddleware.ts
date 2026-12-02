@@ -57,6 +57,34 @@ export function hashTerminalToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
+/** Constant-time comparison of two secrets of any length. */
+export function tokensMatch(supplied: string, expected: string | null | undefined): boolean {
+  if (!supplied || !expected) return false;
+  const a = crypto.createHash('sha256').update(supplied).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+/** The only routes a kiosk or terminal token may call. */
+const TERMINAL_ROUTES = new Set([
+  'GET /api/workers/faces',
+  'POST /api/attendance',
+  'POST /api/attendance/bulk-sync',
+  'POST /api/terminals/heartbeat',
+  'GET /api/terminals/sync-pack',
+]);
+
+export function isTerminalRouteAllowed(method: string, originalUrl: string): boolean {
+  const path = originalUrl.split('?')[0].replace(/\/+$/, '');
+  return TERMINAL_ROUTES.has(`${method.toUpperCase()} ${path}`);
+}
+
+function terminalScopeDenied(req: Request, res: Response): boolean {
+  if (isTerminalRouteAllowed(req.method, req.originalUrl)) return false;
+  res.status(403).json({ error: 'Kiosk devices cannot use this endpoint' });
+  return true;
+}
+
 export const authenticateToken = async (req: Request, res: Response, next: NextFunction) => {
   const token = getRequestToken(req);
 
@@ -74,6 +102,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
         },
       });
       if (terminal) {
+        if (terminalScopeDenied(req, res)) return;
         // @ts-ignore
         req.user = {
           id: terminal.id,
@@ -93,7 +122,8 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
   // Must run outside the terminal-prefix branch — legacy tokens never start with fams-terminal-.
   try {
     const kioskSetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_kiosk_token' } });
-    if (kioskSetting?.value && token === kioskSetting.value) {
+    if (tokensMatch(token, kioskSetting?.value)) {
+      if (terminalScopeDenied(req, res)) return;
       // @ts-ignore
       req.user = { id: 'kiosk', username: 'Kiosk Terminal', role: 'terminal', authType: 'terminal' } as AuthUser;
       return next();

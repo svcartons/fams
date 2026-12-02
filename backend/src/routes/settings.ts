@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
-import { authenticateToken, getRequestToken } from '../middleware/authMiddleware';
+import { authenticateToken, getRequestToken, tokensMatch } from '../middleware/authMiddleware';
 import jwt from 'jsonwebtoken';
 import { sendWebhookNotification } from '../utils/notifications';
 import { clearWorkDateCache } from '../utils/workDate';
@@ -181,7 +181,7 @@ router.get('/', async (req: Request, res: Response) => {
     if (token) {
       // 1. Check if it's the kiosk token
       const currentKioskToken = merged.sec_kiosk_token;
-      if (currentKioskToken && token === currentKioskToken) {
+      if (tokensMatch(token, currentKioskToken)) {
         isAuthenticated = true;
       } else {
         // 2. Check if it's a valid user JWT

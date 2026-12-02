@@ -163,18 +163,10 @@ async function main() {
     ],
   });
 
-  // Seed a stable browser-kiosk credential for local/dev
-  await prisma.systemSetting.upsert({
-    where: { key: 'sec_kiosk_token' },
-    update: {},
-    create: { key: 'sec_kiosk_token', value: 'fams-kiosk-secure-device-token' },
-  });
-
   console.log('✅ Database seeded successfully!');
   console.log(`   Workers: ${workers.length}`);
   console.log(`   Events:  ${events.length}`);
   console.log(`   Corrections: ${corrections.length}`);
-  console.log('   Kiosk token: fams-kiosk-secure-device-token (localStorage key: fams_kiosk_token)');
 }
 
 main()
