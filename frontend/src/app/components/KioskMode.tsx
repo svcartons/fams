@@ -35,7 +35,6 @@ import { assessFaceQuality } from '../utils/faceQuality';
 import {
   clampThreshold,
   confirmWindowMs,
-  nextScanDelayMs,
   EMPTY_SCANS_TO_RELEASE,
 } from '../utils/kioskRules';
 import { PwaInstallButton } from './PwaInstallButton';
@@ -705,7 +704,7 @@ export function KioskMode() {
       scanTimerRef.current = setTimeout(async () => {
         await scanOnce();
         if (run === scanRunRef.current) schedule();
-      }, nextScanDelayMs(runtimeRef.current.scanIntervalMs, dozingRef.current));
+      }, runtimeRef.current.scanIntervalMs);
     };
     schedule();
   }, [forceRePair, postAttendanceWithRetry, refreshPendingCount, runDetect, resumeAfter]);
