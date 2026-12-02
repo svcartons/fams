@@ -32,6 +32,12 @@ import {
   removeQueuedByClientEventIds,
 } from '../utils/kioskOfflineQueue';
 import { assessFaceQuality } from '../utils/faceQuality';
+import {
+  clampThreshold,
+  confirmWindowMs,
+  nextScanDelayMs,
+  EMPTY_SCANS_TO_RELEASE,
+} from '../utils/kioskRules';
 import { PwaInstallButton } from './PwaInstallButton';
 
 const cameraConstraints: Record<string, MediaTrackConstraints> = {
@@ -84,6 +90,7 @@ type KioskStatus =
   | 'offline'
   | 'duplicate'
   | 'multiface'
+  | 'scan_failed'
   | 'error';
 
 type KioskRuntimeSettings = {
@@ -112,7 +119,7 @@ const defaultRuntime: KioskRuntimeSettings = {
 
 function parseRuntimeSettings(settings: Partial<SystemSettings>): KioskRuntimeSettings {
   return {
-    threshold: parseFloat(settings.ai_threshold || '0.55') || 0.55,
+    threshold: clampThreshold(settings.ai_threshold),
     scanIntervalMs: Number(settings.ai_scan_interval || 800) || 800,
     idleTimeoutSec: Number(settings.kiosk_idle_timeout || 30) || 30,
     cameraRes: settings.kiosk_camera_res || '720p',
@@ -132,15 +139,17 @@ export function KioskMode() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const idleCheckRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scanRunRef = useRef(0);
+  const dozingRef = useRef(false);
   const lastActivityRef = useRef(Date.now());
   const pausedByVisibilityRef = useRef(false);
   const scanningActiveRef = useRef(false);
   const runtimeRef = useRef<KioskRuntimeSettings>(defaultRuntime);
   const faceMatcherRef = useRef<faceapi.FaceMatcher | null>(null);
   const nameByCodeRef = useRef<Map<string, string>>(new Map());
-  const lastScanRef = useRef<{ employeeCode: string; time: number } | null>(null);
+  /** Worker just punched; must leave the frame before being punched again. */
+  const heldWorkerRef = useRef<{ employeeCode: string; emptyScans: number } | null>(null);
   const pendingConfirmRef = useRef<{ employeeCode: string; count: number; at: number } | null>(null);
   const qualityHintAtRef = useRef(0);
   const resetTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -189,19 +198,16 @@ export function KioskMode() {
   }, []);
 
   const stopScanLoop = useCallback(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
+    if (scanTimerRef.current) {
+      clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
     }
+    scanRunRef.current += 1; // discards any detection still in flight
     scanningActiveRef.current = false;
   }, []);
 
   const stopCameraAndScan = useCallback(() => {
     stopScanLoop();
-    if (idleCheckRef.current) {
-      clearInterval(idleCheckRef.current);
-      idleCheckRef.current = null;
-    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -221,15 +227,24 @@ export function KioskMode() {
     [stopCameraAndScan]
   );
 
-  const enterIdle = useCallback(
-    (fromVisibility: boolean) => {
-      pausedByVisibilityRef.current = fromVisibility;
-      stopCameraAndScan();
-      setCameraReady(false);
-      setStatus('idle');
-      setMessage('Tap to resume');
+  const pauseForHiddenTab = useCallback(() => {
+    pausedByVisibilityRef.current = true;
+    stopCameraAndScan();
+    setCameraReady(false);
+    setStatus('idle');
+    setMessage('Tap to resume');
+  }, [stopCameraAndScan]);
+
+  /** Dismiss a result overlay, unless the kiosk has since moved on. */
+  const resumeAfter = useCallback(
+    (ms: number) => {
+      scheduleReset(() => {
+        if (!['success', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(statusRef.current)) return;
+        setStatus('scanning');
+        setMessage('Face the camera');
+      }, ms);
     },
-    [stopCameraAndScan]
+    [scheduleReset]
   );
 
   const buildMatcher = useCallback(
@@ -526,17 +541,33 @@ export function KioskMode() {
   }, []);
 
   const startScanLoop = useCallback(() => {
-    if (scanningActiveRef.current || intervalRef.current) return;
+    if (scanningActiveRef.current) return;
     scanningActiveRef.current = true;
+    const run = ++scanRunRef.current;
 
-    intervalRef.current = setInterval(async () => {
+    const scanOnce = async () => {
       if (statusRef.current !== 'scanning' || !videoRef.current || !faceMatcherRef.current) return;
 
       try {
         const result = await runDetect(videoRef.current);
+        if (run !== scanRunRef.current) return;
         if (result.kind === 'none') {
           pendingConfirmRef.current = null;
+          const held = heldWorkerRef.current;
+          if (held && ++held.emptyScans >= EMPTY_SCANS_TO_RELEASE) heldWorkerRef.current = null;
+          if (!dozingRef.current && Date.now() - lastActivityRef.current > runtimeRef.current.idleTimeoutSec * 1000) {
+            dozingRef.current = true;
+            setMessage('Step up to the camera');
+          }
           return;
+        }
+
+        // Any face wakes the kiosk
+        lastActivityRef.current = Date.now();
+        if (heldWorkerRef.current) heldWorkerRef.current.emptyScans = 0;
+        if (dozingRef.current) {
+          dozingRef.current = false;
+          setMessage('Face the camera');
         }
 
         if (result.kind === 'quality') {
@@ -551,17 +582,12 @@ export function KioskMode() {
 
         if (result.kind === 'multiface') {
           pendingConfirmRef.current = null;
-          lastActivityRef.current = Date.now();
           setStatus('multiface');
           setMessage('One person only — step closer alone');
-          scheduleReset(() => {
-            setStatus('scanning');
-            setMessage('Face the camera');
-          }, 2500);
+          resumeAfter(2500);
           return;
         }
 
-        lastActivityRef.current = Date.now();
         const bestMatch = faceMatcherRef.current.findBestMatch(result.detection.descriptor);
         if (bestMatch.label === 'unknown') {
           pendingConfirmRef.current = null;
@@ -569,19 +595,14 @@ export function KioskMode() {
         }
 
         const now = Date.now();
-        if (
-          lastScanRef.current?.employeeCode === bestMatch.label &&
-          now - lastScanRef.current.time < 10000
-        ) {
-          return;
-        }
+        if (heldWorkerRef.current?.employeeCode === bestMatch.label) return;
 
-        // Require two consecutive matches of the same worker (~1–1.5s window)
+        // Require two consecutive matches of the same worker
         const pending = pendingConfirmRef.current;
         if (
           pending &&
           pending.employeeCode === bestMatch.label &&
-          now - pending.at < 1600
+          now - pending.at < confirmWindowMs(runtimeRef.current.scanIntervalMs)
         ) {
           pendingConfirmRef.current = {
             employeeCode: bestMatch.label,
@@ -601,7 +622,7 @@ export function KioskMode() {
         pendingConfirmRef.current = null;
 
         setStatus('processing');
-        lastScanRef.current = { employeeCode: bestMatch.label, time: now };
+        heldWorkerRef.current = { employeeCode: bestMatch.label, emptyScans: 0 };
 
         const confidence = Math.round((1 - bestMatch.distance) * 100);
         const clientEventId = globalThis.crypto?.randomUUID?.() || `kiosk-${now}`;
@@ -622,10 +643,7 @@ export function KioskMode() {
           setWorkerName(displayName);
           setStatus('offline');
           setMessage('Saved on this device and waiting to sync');
-          scheduleReset(() => {
-            setStatus('scanning');
-            setMessage('Face the camera');
-          }, 4000);
+          resumeAfter(4000);
         };
 
         try {
@@ -658,10 +676,7 @@ export function KioskMode() {
                   : 'Checked out'
           );
 
-          scheduleReset(() => {
-            setStatus('scanning');
-            setMessage('Face the camera');
-          }, 4000);
+          resumeAfter(4000);
         } catch (err: any) {
           if (isAuthFailure(err)) {
             forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
@@ -671,24 +686,29 @@ export function KioskMode() {
             await queueOffline();
             return;
           }
-          setStatus('error');
+          heldWorkerRef.current = null; // let them try again
+          setStatus('scan_failed');
           setMessage(err?.message || 'Scan failed');
-          scheduleReset(() => {
-            setStatus('scanning');
-            setMessage('Face the camera');
-          }, 4000);
+          resumeAfter(4000);
         }
       } catch (err: any) {
         console.error(err);
-        setStatus('error');
+        if (run !== scanRunRef.current) return;
+        setStatus('scan_failed');
         setMessage(err?.message || 'Scan failed');
-        scheduleReset(() => {
-          setStatus('scanning');
-          setMessage('Face the camera');
-        }, 4000);
+        resumeAfter(4000);
       }
-    }, runtimeRef.current.scanIntervalMs);
-  }, [forceRePair, postAttendanceWithRetry, refreshPendingCount, runDetect, scheduleReset]);
+    };
+
+    // Schedule the next scan only after this one finishes
+    const schedule = () => {
+      scanTimerRef.current = setTimeout(async () => {
+        await scanOnce();
+        if (run === scanRunRef.current) schedule();
+      }, nextScanDelayMs(runtimeRef.current.scanIntervalMs, dozingRef.current));
+    };
+    schedule();
+  }, [forceRePair, postAttendanceWithRetry, refreshPendingCount, runDetect, resumeAfter]);
 
   const startCamera = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -710,24 +730,18 @@ export function KioskMode() {
         await videoRef.current.play().catch(() => undefined);
       }
       lastActivityRef.current = Date.now();
+      dozingRef.current = false;
       startScanLoop();
-
-      idleCheckRef.current = setInterval(() => {
-        if (statusRef.current !== 'scanning' && statusRef.current !== 'processing') return;
-        if (Date.now() - lastActivityRef.current > runtimeRef.current.idleTimeoutSec * 1000) {
-          enterIdle(false);
-        }
-      }, 2000);
     } catch (err) {
       console.error(err);
       setStatus('error');
       setMessage('Camera access denied. Allow camera permission and retry.');
     }
-  }, [enterIdle, startScanLoop, stopCameraAndScan]);
+  }, [startScanLoop, stopCameraAndScan]);
 
-  // Own the camera only while actively scanning / processing / multiface flash
+  // Own the camera while scanning or showing a result over the video
   useEffect(() => {
-    const needsCamera = status === 'scanning' || status === 'processing' || status === 'multiface';
+    const needsCamera = ['scanning', 'processing', 'multiface', 'scan_failed'].includes(status);
     if (!needsCamera || !cameraReady) return;
 
     if (!streamRef.current) {
@@ -754,8 +768,8 @@ export function KioskMode() {
   useEffect(() => {
     const onVis = () => {
       if (document.hidden) {
-        if (['scanning', 'processing', 'multiface'].includes(statusRef.current)) {
-          enterIdle(true);
+        if (['scanning', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(statusRef.current)) {
+          pauseForHiddenTab();
         }
         return;
       }
@@ -768,11 +782,11 @@ export function KioskMode() {
     };
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
-  }, [enterIdle]);
+  }, [pauseForHiddenTab]);
 
   // Periodic face roster refresh
   useEffect(() => {
-    if (!['scanning', 'idle', 'processing', 'success', 'offline', 'duplicate', 'multiface'].includes(status)) {
+    if (!['scanning', 'idle', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(status)) {
       return;
     }
     const id = setInterval(async () => {
@@ -798,7 +812,7 @@ export function KioskMode() {
   // Periodic offline sync while active
   useEffect(() => {
     if (!runtime.offlineMode) return;
-    if (!['scanning', 'idle', 'processing', 'success', 'offline', 'duplicate'].includes(status)) return;
+    if (!['scanning', 'idle', 'processing', 'success', 'offline', 'duplicate', 'scan_failed'].includes(status)) return;
     const id = setInterval(() => {
       void syncOfflineQueue();
     }, QUEUE_SYNC_POLL_MS);
@@ -941,7 +955,7 @@ export function KioskMode() {
 
   // Live stage keeps <video> mounted across scanning / feedback / idle overlays
   const feedback =
-    status === 'success' || status === 'offline' || status === 'duplicate' || status === 'multiface'
+    status === 'success' || status === 'offline' || status === 'duplicate' || status === 'multiface' || status === 'scan_failed'
       ? status
       : null;
 
@@ -974,14 +988,16 @@ export function KioskMode() {
 
         {feedback && (
           <div className={`fams-kiosk-feedback fams-kiosk-feedback--${feedback === 'success' ? 'ok' : 'warn'}`}>
-            {feedback === 'offline' ? (
+            {feedback === 'scan_failed' ? (
+              <XCircle className="w-20 h-20 mb-6" strokeWidth={1.5} />
+            ) : feedback === 'offline' ? (
               <WifiOff className="w-20 h-20 mb-6" strokeWidth={1.5} />
             ) : feedback === 'duplicate' || feedback === 'multiface' ? (
               <AlertTriangle className="w-20 h-20 mb-6" strokeWidth={1.5} />
             ) : (
               <CheckCircle className="w-20 h-20 mb-6" strokeWidth={1.5} />
             )}
-            {workerName && feedback !== 'multiface' && <h1 className="fams-kiosk-name">{workerName}</h1>}
+            {workerName && feedback !== 'multiface' && feedback !== 'scan_failed' && <h1 className="fams-kiosk-name">{workerName}</h1>}
             <p className="fams-kiosk-message">{message}</p>
           </div>
         )}

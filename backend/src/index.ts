@@ -23,8 +23,10 @@ import { ensureKioskTokenSetting } from './utils/ensureKioskToken';
 import { isAllowedOrigin } from './utils/allowedOrigins';
 import { applyAdminPasswordResetFromEnv } from './utils/adminPasswordReset';
 import { getLogLevel, logger } from './utils/logger';
+import { configureTrustProxy } from './utils/helpers';
 
 const app = express();
+configureTrustProxy(app);
 const httpServer = createServer(app);
 initSocket(httpServer);
 const PORT = process.env.PORT || 3007;

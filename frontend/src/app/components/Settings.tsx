@@ -1,4 +1,5 @@
 import { useState, useEffect, type ReactNode } from "react";
+import { clampThreshold } from "../utils/kioskRules";
 import { toast } from "sonner";
 import {
   Shield,
@@ -1373,7 +1374,7 @@ function AIKioskSection({
   settings: SystemSettings;
   onSettingChange: (key: keyof SystemSettings, val: string) => void;
 }) {
-  const confidence = parseFloat(settings.ai_threshold || "0.55");
+  const confidence = clampThreshold(settings.ai_threshold);
 
   return (
     <div className="fams-settings-stack">
@@ -1386,12 +1387,12 @@ function AIKioskSection({
           <div className="p-4 bg-[var(--gray-50)] border border-[var(--border)] rounded-[8px] space-y-4">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-[var(--neutral)] uppercase tracking-wide">
-                Confidence Threshold Limit
+                Match Distance Limit
               </label>
               <input
                 type="number"
                 min={0.3}
-                max={0.99}
+                max={0.6}
                 step={0.01}
                 value={confidence.toFixed(2)}
                 onChange={(e) =>
@@ -1407,7 +1408,7 @@ function AIKioskSection({
               <input
                 type="range"
                 min={0.3}
-                max={0.99}
+                max={0.6}
                 step={0.01}
                 value={confidence}
                 onChange={(e) =>
@@ -1416,12 +1417,12 @@ function AIKioskSection({
                 className="flex-1 h-1.5 rounded-lg bg-[var(--gray-200)] cursor-pointer accent-[var(--accent)] focus:outline-none"
               />
               <span className="text-xs font-mono font-bold text-[var(--muted)] select-none">
-                1.00
+                0.60
               </span>
             </div>
             <div className="flex justify-between fams-settings-hint font-medium">
-              <span>Lenient (Low light, fast match)</span>
-              <span>Strict (Secure authentication)</span>
+              <span>Strict (Fewer wrong matches)</span>
+              <span>Lenient (Fewer missed faces)</span>
             </div>
           </div>
 
@@ -1521,7 +1522,7 @@ function AIKioskSection({
               suffix="secs"
             />
             <p className="fams-settings-hint">
-              Stops the camera after this many seconds without a face; tap to resume.
+              Scans less often after this many seconds without a face; a face wakes it.
             </p>
           </div>
         </div>

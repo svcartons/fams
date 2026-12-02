@@ -7,7 +7,7 @@ import { clearWorkDateCache } from '../utils/workDate';
 import { clearSettingsCache, getSettingsMap } from '../utils/settingsCache';
 import { generatePayrollExportFile } from '../utils/maintenance';
 import { ensureKioskTokenSetting } from '../utils/ensureKioskToken';
-import { getIp, isPrivateIp } from '../utils/helpers';
+import { getIp, isLanRequest } from '../utils/helpers';
 import * as fs from 'fs';
 import * as path from 'path';
 import crypto from 'crypto';
@@ -533,10 +533,7 @@ router.post('/regenerate-kiosk-token', authenticateToken, async (req: Request, r
 // Restricted to private/loopback clients (and always allowed outside production).
 router.get('/kiosk-bootstrap', async (req: Request, res: Response) => {
   try {
-    const clientIp = getIp(req);
-    const allow =
-      process.env.NODE_ENV !== 'production' ||
-      isPrivateIp(clientIp);
+    const allow = process.env.NODE_ENV !== 'production' || isLanRequest(req);
 
     if (!allow) {
       return res.status(403).json({

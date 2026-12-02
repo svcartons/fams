@@ -10,6 +10,8 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3001
+      # One reverse proxy (the bundled nginx) sits in front; add 1 for each extra proxy
+      - TRUST_PROXY=${TRUST_PROXY:-1}
       - DATABASE_URL=postgresql://fams_user:${POSTGRES_PASSWORD}@postgres:5432/fams_db?schema=public&connection_limit=5&pool_timeout=20
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET to a random value of at least 32 characters}
       - BIOMETRIC_ENCRYPTION_KEY=${BIOMETRIC_ENCRYPTION_KEY:?Set BIOMETRIC_ENCRYPTION_KEY to a random value}
