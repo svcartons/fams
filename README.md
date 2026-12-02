@@ -34,7 +34,8 @@ backend/
   public/models/    face-api model weights
   scripts/          smoke and regression scripts
   src/routes/       API routes
-  src/utils/        attendance, payroll, work date, encryption, backups
+  src/utils/        attendance, payroll, work date, encryption
+backup/             backup script for the Docker backup service
 frontend/
   public/models/    face-api model weights
   src/api/          API client
@@ -66,7 +67,7 @@ npm run dev
 
 The backend listens on port 3007. Vite proxies `/api` and `/socket.io` to it. Open the Vite URL and create the first admin on `/setup`.
 
-> **Do not run `npm run db:seed` on real data.** The seed script deletes workers, shifts, attendance, corrections and audit logs first. It is also out of date: it sets an `hourlyRate` field that workers no longer have.
+To load demo data, run `npm run db:seed` in `backend`. It refuses to run when `NODE_ENV` is `production` or when the database already has workers or attendance. `SEED_RESET=yes` overrides the second check and **deletes** workers, shifts, attendance, overrides, corrections and audit logs first.
 
 ## Docker
 
@@ -156,13 +157,20 @@ All routes are under `/api`. Most require a session or kiosk token.
 
 ## Data and backups
 
-- Docker keeps the database in the `fams-postgres-data` volume. Back it up with `pg_dump` and test restores.
-- The built-in scheduler writes JSON snapshots to `backend/backups/`. These contain personal data and password hashes, do not include every table, and in Docker are **not** on a persistent volume.
+- Docker keeps the database in the `fams-postgres-data` volume.
+- The `backup` service runs `pg_dump` once a day into the `fams-backups` volume and deletes dumps older than 14 days. Set `BACKUP_INTERVAL_SEC` and `BACKUP_KEEP_DAYS` in `.env` to change this. Dumps include password hashes and encrypted face data, so protect copies of them.
+- Copy dumps off the machine as well; a volume does not survive a disk failure:
+
+  ```bash
+  docker cp fams-backup:/backups ./fams-backups
+  ```
+
+- To restore, stop the backend, then run `pg_restore --clean --if-exists -d fams_db <file>.dump` inside the `fams-backup` container. Test a restore now and then.
+- Hosts without Docker Compose (Render, for example) need their own database backups.
 - Deleting a worker deactivates them and removes their face data and photo; attendance history is kept.
 
 ## Deployment notes
 
-- `frontend/nginx.conf` does not proxy `/socket.io`, so live updates need that route added in the Docker setup.
 - `frontend/vercel.json` points at a specific backend URL; change it for your own deployment.
 - Some settings are stored but not enforced: see [docs/SETTINGS_DEFERRED.md](docs/SETTINGS_DEFERRED.md).
 

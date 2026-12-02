@@ -16,7 +16,6 @@ import terminalsRoutes from './routes/terminals';
 import { authenticateToken, ipWhitelistMiddleware, httpsEnforcementMiddleware } from './middleware/authMiddleware';
 import { createServer } from 'http';
 import { closeSocketServer, initSocket } from './socket';
-import { initBackupScheduler, stopBackupScheduler } from './utils/backup';
 import { initMaintenanceSchedulers, stopMaintenanceSchedulers } from './utils/maintenance';
 import { rateLimitMiddleware } from './middleware/rateLimitMiddleware';
 import { ensureKioskTokenSetting } from './utils/ensureKioskToken';
@@ -159,7 +158,6 @@ async function gracefulShutdown(signal: string) {
   shuttingDown = true;
   logger.info('shutdown started', { signal });
 
-  stopBackupScheduler();
   stopMaintenanceSchedulers();
   stopLoginAttemptPruner();
 
@@ -207,7 +205,6 @@ httpServer.listen(Number(PORT), '0.0.0.0', async () => {
   } catch (err) {
     logger.error('admin password reset failed', { message: (err as Error)?.message });
   }
-  initBackupScheduler();
   initMaintenanceSchedulers();
 });
 

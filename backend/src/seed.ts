@@ -2,11 +2,24 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
+/** Demo data for local development. Deletes workers, shifts, attendance, corrections and audit logs. */
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to seed: NODE_ENV is production.');
+  }
+  const [workerCount, eventCount] = await Promise.all([prisma.worker.count(), prisma.attendanceEvent.count()]);
+  if ((workerCount > 0 || eventCount > 0) && process.env.SEED_RESET !== 'yes') {
+    throw new Error(
+      `Refusing to seed: the database already has ${workerCount} workers and ${eventCount} attendance events. ` +
+        'Seeding deletes them. Run with SEED_RESET=yes to wipe and reseed.',
+    );
+  }
+
   console.log('🌱 Seeding database...');
 
   // Clear existing data
   await prisma.auditLog.deleteMany();
+  await prisma.dailyOverride.deleteMany();
   await prisma.manualCorrection.deleteMany();
   await prisma.attendanceEvent.deleteMany();
   await prisma.worker.deleteMany();
@@ -36,8 +49,11 @@ async function main() {
     { employeeCode: 'W-012', name: 'Patricia Miller', department: 'Packaging', role: 'Operator', hourlyRate: 310 },
   ];
 
+  // Demo rates are hourly; workers are paid a daily wage for an 8-hour day plus hourly overtime
   const workers = await Promise.all(
-    workersData.map((w: any) => prisma.worker.create({ data: w }))
+    workersData.map(({ hourlyRate, ...w }) =>
+      prisma.worker.create({ data: { ...w, dailyWage: hourlyRate * 8, overtimeRate: Math.round(hourlyRate * 1.5) } })
+    )
   );
 
   // Map to easily find the CUIDs by employeeCode

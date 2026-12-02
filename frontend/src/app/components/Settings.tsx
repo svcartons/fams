@@ -2530,13 +2530,6 @@ function SystemSection({
       status: "active" as const,
     },
     {
-      label: "Latest Automated Backup",
-      value: stats
-        ? new Date(stats.lastBackup).toLocaleString()
-        : "Today 03:00 UTC",
-      status: "active" as const,
-    },
-    {
       label: "Roster Database Capacity",
       value: stats?.dbStorageUsed || "1.8 MB / 20.0 GB allocated",
       status: "active" as const,
@@ -2578,7 +2571,7 @@ function SystemSection({
       <Card>
         <CardHeader
           title="Operational Storage & DR"
-          description="Calibrate scheduled database backups."
+          description="Database connection and backups."
         />
         <div className="fams-settings-card-body space-y-5">
           <div className="space-y-1.5">
@@ -2610,32 +2603,12 @@ function SystemSection({
               </button>
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="space-y-1.5">
-              <label className="fams-settings-label">
-                Backup Frequency Interval
-              </label>
-              <SelectInput
-                value={settings.sys_backup_freq || "daily"}
-                onChange={(v) => onSettingChange("sys_backup_freq", v)}
-                options={[
-                  { value: "hourly", label: "Hourly backups" },
-                  { value: "daily", label: "Daily backups (03:00 UTC)" },
-                  { value: "weekly", label: "Weekly backups" },
-                ]}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="fams-settings-label">
-                Backup Retention Lifespan
-              </label>
-              <NumberInput
-                value={settings.sys_backup_retention || "30"}
-                onChange={(v) => onSettingChange("sys_backup_retention", v)}
-                suffix="days"
-              />
-            </div>
-          </div>
+          <InfoBox>
+            Backups run outside the app. With Docker Compose, the backup service saves a
+            database dump every day to the fams-backups volume and keeps 14 days. Change
+            this with BACKUP_INTERVAL_SEC and BACKUP_KEEP_DAYS. Other hosts need their own
+            database backups.
+          </InfoBox>
         </div>
       </Card>
 

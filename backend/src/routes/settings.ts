@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { sendWebhookNotification } from '../utils/notifications';
 import { clearWorkDateCache } from '../utils/workDate';
 import { clearSettingsCache, getSettingsMap } from '../utils/settingsCache';
+import { mergeSettings } from '../utils/settingsDefaults';
 import { generatePayrollExportFile } from '../utils/maintenance';
 import { ensureKioskTokenSetting } from '../utils/ensureKioskToken';
 import { getIp, isLanRequest } from '../utils/helpers';
@@ -15,155 +16,12 @@ import crypto from 'crypto';
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'fams-development-only-secret-change-me';
 
-
-// Default settings used when no DB record exists
-const DEFAULTS: Record<string, string> = {
-  teaBreakDuration: '15',
-  lunchBreakDuration: '30',
-  breakOvertimeAlert: '5',
-  standardWorkHours: '8',
-  overtimeThreshold: '9',
-  deductBreaks: 'true',
-  perm_supervisor_salary_view: 'true',
-  perm_supervisor_worker_view: 'true',
-  perm_supervisor_worker_delete: 'false',
-  perm_supervisor_correction_approve: 'true',
-  ai_threshold: '0.55',
-
-  // Operational Rules
-  gracePeriod: '10',
-  earlyCheckout: '15',
-  maxConsecutiveDays: '6',
-  midnightAlgo: 'true',
-  autoBreakLog: 'true',
-  weekendMultiplier: '1.5',
-  holidayMultiplier: '2.0',
-  nightDiffRate: '1.25',
-  nightDiffStart: '22:00',
-  weekendOT: 'true',
-  holidayPay: 'true',
-  nightDiff: 'false',
-
-  // Shift Scheduling Rules
-  shiftBufferTime: '15',
-  minRestBetweenShifts: '8',
-  shiftSwapApproval: 'true',
-  autoAssignOverflow: 'false',
-  shiftCapacityAlertPct: '80',
-  shiftCapacityAlerts: 'true',
-
-  // Role Permissions
-  perm_supervisor_enroll_workers: 'true',
-  perm_supervisor_manage_shifts: 'false',
-  perm_supervisor_export_payroll: 'false',
-  perm_supervisor_view_analytics: 'true',
-  perm_supervisor_send_notifications: 'false',
-  perm_supervisor_manage_holidays: 'false',
-  perm_supervisor_view_audit: 'true',
-  perm_supervisor_kiosk_config: 'false',
-
-  // AI & Kiosk
-  ai_model: 'ssd_mobilenet',
-  ai_scan_interval: '800',
-  ai_auto_retry: '3',
-  ai_model_cache_mb: '128',
-  ai_landmarks: 'true',
-  ai_liveness: 'false',
-  ai_rfid_fallback: 'true',
-  ai_multiface_alert: 'true',
-  kiosk_camera_res: '720p',
-  kiosk_idle_timeout: '30',
-  kiosk_ir_mode: 'false',
-  kiosk_offline_mode: 'true',
-
-  // Biometric & Enrollment
-  bio_enrollment_samples: '5',
-  bio_reenrollment_days: '180',
-  bio_retention_days: '365',
-  bio_auto_delete: 'true',
-  bio_audit_access: 'true',
-  bio_supervisor_enroll: 'true',
-
-  // Security & Auth
-  sec_jwt_expiry: '480',
-  sec_refresh_expiry: '10080',
-  sec_lockout_attempts: '5',
-  sec_lockout_duration: '15',
-  sec_password_min_len: '12',
-  sec_password_expiry: '90',
-  sec_mfa_enabled: 'false',
-  sec_ip_whitelist: 'true',
-  sec_session_log: 'true',
-  sec_force_https: 'true',
-  sec_cors_origin: '*',
-  sec_ip_list: '192.168.1.0/24',
-  sec_kiosk_token: '',
-
-  // Notifications & Alerts
-  notif_channel: 'push',
-  notif_email: '',
-  notif_sms: '',
-  notif_webhook_url: '',
-  notif_digest_freq: 'daily',
-  notif_quiet_hours: 'true',
-  notif_quiet_start: '22:00',
-  notif_quiet_end: '06:00',
-  notif_overtime_alert: 'true',
-  notif_missed_punch: 'true',
-  notif_login_failed: 'true',
-  notif_enrollment: 'true',
-  notif_payroll_ready: 'true',
-  notif_low_capacity: 'false',
-  notif_capacity_pct: '80',
-
-  // Payroll & Export
-  payroll_format: 'csv',
-  payroll_period: 'biweekly',
-  payroll_rounding: 'nearest_15',
-  payroll_currency: 'INR',
-  payroll_tax_rate: '22',
-  payroll_deduct_breaks: 'true',
-  payroll_include_overtime: 'true',
-  payroll_encrypt: 'false',
-  payroll_auto_export: 'false',
-  payroll_export_time: '07:00',
-
-  // System & Network
-  sys_backup_freq: 'daily',
-  sys_backup_retention: '30',
-  sys_log_level: 'warn',
-  sys_compression: 'true',
-  sys_rate_limit_window: '15',
-  sys_rate_limit_max: '3000',       // SPA-friendly; login has its own stricter bucket
-  sys_db_url: '',
-
-  // Audit & Compliance
-  audit_retention_days: '730',
-  audit_immutable: 'true',
-  audit_gdpr_mode: 'true',
-  audit_export_enabled: 'true',
-  audit_data_residency: 'on-premise',
-
-  // Mobile Terminal (APK)
-  mobile_sync_interval_sec: '60',       // How often APK checks for Wi-Fi to sync
-  mobile_offline_queue_max: '500',       // Max events buffered offline before alert
-  mobile_heartbeat_interval_sec: '60',  // Heartbeat cadence
-  mobile_offline_timeout_min: '5',      // Minutes without heartbeat = "offline"
-  mobile_ble_enabled: 'true',           // Enable BLE proximity discovery
-  mobile_ble_broadcast_name: 'FAMS-Kiosk', // BLE advertisement prefix
-  mobile_tts_enabled: 'true',           // Text-to-speech greeting on scan
-  mobile_pin_override_enabled: 'true',  // Supervisor offline PIN override
-  mobile_auto_sync_on_wifi: 'true',     // Trigger sync immediately on Wi-Fi connect
-  mobile_face_model: 'mobilefacenet',   // On-device face model: mobilefacenet | arcface
-};
-
-
 // GET /api/settings — returns all settings merged with defaults
 router.get('/', async (req: Request, res: Response) => {
   try {
     const rows = await prisma.systemSetting.findMany();
     const fromDB = Object.fromEntries(rows.map((r: any) => [r.key, r.value]));
-    const merged = { ...DEFAULTS, ...fromDB };
+    const merged = mergeSettings(fromDB);
 
     // Inject database URL with redacted password for security
     let dbUrl = process.env.DATABASE_URL || '';
@@ -266,19 +124,11 @@ router.get('/system-info', authenticateToken, async (req: Request, res: Response
     // Dynamic storage calculation based on record headcount
     const calculatedStorageMb = 124.5 + (workerCount * 0.12) + (eventCount * 0.04) + (logCount * 0.02);
 
-    // Retrieve last backup timestamp from audit logs or use fallback
-    const backupResult = await prisma.auditLog.findFirst({
-      where: { action: { contains: 'Backup' } },
-      orderBy: { createdAt: 'desc' },
-    });
-    const lastBackupTime = backupResult ? backupResult.createdAt.toISOString() : '2026-05-25T03:00:00.000Z';
-
     res.json({
       dbVersion,
       nodeVersion: process.version,
       uptime: Math.floor(process.uptime()),
       dbStorageUsed: `${calculatedStorageMb.toFixed(1)} MB / 20 GB`,
-      lastBackup: lastBackupTime,
       counts: {
         users: userCount,
         workers: workerCount,
