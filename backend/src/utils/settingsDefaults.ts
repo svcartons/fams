@@ -48,6 +48,7 @@ export const SETTINGS_DEFAULTS: Record<string, string> = {
   ai_multiface_alert: 'true',
   kiosk_camera_res: '720p',
   kiosk_idle_timeout: '30',
+  kiosk_screen_off_min: '5',
   kiosk_ir_mode: 'false',
   kiosk_offline_mode: 'true',
   bio_enrollment_samples: '5',

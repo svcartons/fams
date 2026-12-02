@@ -1494,7 +1494,19 @@ function AIKioskSection({
               suffix="secs"
             />
             <p className="fams-settings-hint">
-              Scans less often after this many seconds without a face; a face wakes it.
+              Sleeps after this many seconds without a face; double-tap to wake.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <label className="fams-settings-label">Screen off after</label>
+            <NumberInput
+              value={settings.kiosk_screen_off_min || "5"}
+              onChange={(v) => onSettingChange("kiosk_screen_off_min", v)}
+              suffix="mins"
+            />
+            <p className="fams-settings-hint">
+              Keeps the display on this long after sleeping, then lets the tablet turn it off.
+              Needs HTTPS; on plain HTTP set the tablet's own screen timeout to about 5 minutes.
             </p>
           </div>
         </div>
