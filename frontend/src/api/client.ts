@@ -725,30 +725,3 @@ export const updateShift = (id: string, data: Partial<Omit<Shift, 'id'>>) =>
 export const deleteShift = (id: string) =>
   fetchJson<{ message: string; workersUnassigned: number }>(`/shifts/${id}`, { method: 'DELETE' });
 
-// --- Mobile Terminals ---
-export interface MobileTerminal {
-  id: string;
-  name: string;
-  deviceModel: string | null;
-  bluetoothUuid: string | null;
-  status: 'pending' | 'active' | 'revoked';
-  batteryLevel: number | null;
-  networkQuality: string | null;
-  pendingQueueSize: number | null;
-  lastSeenAt: string | null;
-  createdAt: string;
-  isOnline: boolean;
-  totalScans: number;
-}
-
-export const getTerminals = () =>
-  fetchJson<MobileTerminal[]>('/terminals');
-
-export const generateTerminalCode = (name: string) =>
-  fetchJson<{ terminalId: string; pairingCode: string; name: string; status: string; message: string }>('/terminals/generate-code', {
-    method: 'POST',
-    body: JSON.stringify({ name }),
-  });
-
-export const revokeTerminal = (id: string) =>
-  fetchJson<{ message: string }>(`/terminals/${id}`, { method: 'DELETE' });

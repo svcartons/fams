@@ -106,16 +106,6 @@ export const SETTINGS_DEFAULTS: Record<string, string> = {
   audit_gdpr_mode: 'true',
   audit_export_enabled: 'true',
   audit_data_residency: 'on-premise',
-  mobile_sync_interval_sec: '120',
-  mobile_offline_queue_max: '500',
-  mobile_heartbeat_interval_sec: '60',
-  mobile_offline_timeout_min: '5',
-  mobile_ble_enabled: 'true',
-  mobile_ble_broadcast_name: 'FAMS-Kiosk',
-  mobile_tts_enabled: 'true',
-  mobile_pin_override_enabled: 'true',
-  mobile_auto_sync_on_wifi: 'true',
-  mobile_face_model: 'mobilefacenet',
 };
 
 export function mergeSettings(fromDb: Record<string, string>): Record<string, string> {

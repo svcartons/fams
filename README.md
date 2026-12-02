@@ -13,7 +13,7 @@ For Docker deployment on a factory PC, see [START.md](START.md).
 - **Payroll**: daily wage plus hourly overtime rate, rounding rules, weekend/holiday multipliers on the daily wage, tax rate, and exports that can be finalized to lock a period.
 - **Manual corrections**: request, approve and reject.
 - **Audit log** and audit export.
-- **Accounts**: `admin`, `hr` and `supervisor` roles, password or Google sign-in, optional TOTP MFA, configurable login lockout (per IP address).
+- **Accounts**: `admin`, `hr` and `supervisor` roles, password or Google sign-in, optional TOTP MFA, configurable login lockout (per IP address and per account).
 - **Notifications**: webhook and/or email (SMTP).
 
 ## Stack
@@ -31,7 +31,6 @@ For Docker deployment on a factory PC, see [START.md](START.md).
 ```
 backend/
   prisma/           schema and migrations
-  public/models/    face-api model weights
   scripts/          smoke and regression scripts
   src/routes/       API routes
   src/utils/        attendance, payroll, work date, encryption
@@ -151,7 +150,6 @@ All routes are under `/api`. Most require a session or kiosk token.
 | `/report` | Daily, month summary, salary, overrides |
 | `/shifts` | Shift management |
 | `/settings` | Settings, payroll exports, audit export, kiosk token, factory reset |
-| `/terminals` | Terminal pairing and heartbeat, left from the removed Android app |
 | `/audit` | Audit log |
 | `/health` | Health check |
 
@@ -169,6 +167,15 @@ All routes are under `/api`. Most require a session or kiosk token.
 - Hosts without Docker Compose (Render, for example) need their own database backups.
 - Deleting a worker deactivates them and removes their face data and photo; attendance history is kept.
 
+## Tests
+
+```bash
+cd backend && npm test    # type check, build, regression scripts
+cd frontend && npm test   # kiosk rules (Node 22.18 or newer)
+```
+
+GitHub Actions runs both, plus the frontend build, on every pull request.
+
 ## Deployment notes
 
 - `frontend/vercel.json` points at a specific backend URL; change it for your own deployment.
@@ -176,4 +183,4 @@ All routes are under `/api`. Most require a session or kiosk token.
 
 ## License
 
-MIT (no `LICENSE` file is included yet). Third-party components are listed in [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
+MIT, see [LICENSE](LICENSE). Third-party components are listed in [ATTRIBUTIONS.md](ATTRIBUTIONS.md).

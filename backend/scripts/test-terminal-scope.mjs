@@ -1,5 +1,5 @@
 /**
- * Regression: kiosk/terminal tokens may only reach kiosk routes.
+ * Regression: the kiosk token may only reach kiosk routes.
  * Run: cd backend && npm run build && node scripts/test-terminal-scope.mjs
  */
 import assert from 'node:assert/strict';
@@ -14,8 +14,6 @@ for (const [method, url] of [
   ['POST', '/api/attendance/'],
   ['POST', '/api/attendance/bulk-sync'],
   ['POST', '/api/attendance/bulk-sync?x=1'],
-  ['POST', '/api/terminals/heartbeat'],
-  ['GET', '/api/terminals/sync-pack'],
 ]) assert.equal(isTerminalRouteAllowed(method, url), true, `${method} ${url}`);
 
 for (const [method, url] of [
@@ -32,6 +30,8 @@ for (const [method, url] of [
   ['GET', '/api/dashboard'],
   ['POST', '/api/workers/faces'],
   ['GET', '/api/attendance/bulk-sync'],
+  ['POST', '/api/terminals/heartbeat'],
+  ['GET', '/api/terminals/sync-pack'],
 ]) assert.equal(isTerminalRouteAllowed(method, url), false, `${method} ${url}`);
 
 assert.equal(tokensMatch('fams-kiosk-abc', 'fams-kiosk-abc'), true);
