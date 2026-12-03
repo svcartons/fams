@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { decidePunch, openShift, currentStatus, forgottenShifts, placeCorrection } = require('../dist/modules/punches/punchRules.js');
+const { decidePunch, shiftForNewDay, openShift, currentStatus, forgottenShifts, placeCorrection } = require('../dist/modules/punches/punchRules.js');
 const { DEFAULT_SHIFT, shiftTimes, shiftDateFor, shiftStartAt, shiftEndAt, checkoutDeadline } = require('../dist/utils/shiftTimes.js');
 
 /** Indian time. */
@@ -146,5 +146,24 @@ assert.equal(fix([], 'lunch-break', '2026-12-03 13:00').error, 'There is no chec
 assert.deepEqual(fix([], 'checked-in', '2026-12-03 09:00'), placed('2026-12-03'));
 // A forgotten check-in can be added even though the next day already has one
 assert.deepEqual(fix([ev('checked-in', '2026-12-04 09:00')], 'checked-in', '2026-12-03 09:00'), placed('2026-12-03'));
+
+// After coming back, a check-out that could just as well be tomorrow's arrival goes to a supervisor
+const reopened = [in9, out5, ev('checked-in', '2026-12-03 17:04')];
+assert.deepEqual(run(reopened, '2026-12-04 05:30'), ok('checked-out', '2026-12-03', ['unclear_checkout']));
+assert.deepEqual(run(reopened, '2026-12-04 03:00'), ok('checked-out', '2026-12-03', ['unclear_checkout']));
+assert.deepEqual(run(reopened, '2026-12-04 02:59'), ok('checked-out', '2026-12-03'));
+assert.deepEqual(run(reopened, '2026-12-03 23:00'), ok('checked-out', '2026-12-03'));
+// A night worker who stepped out and finishes the shift is not unclear
+assert.deepEqual(run([nightIn, nightOut, ev('checked-in', '2026-12-04 01:30', '2026-12-03', night)], '2026-12-04 06:00', 'auto', night), ok('checked-out', '2026-12-03', [], null, night));
+
+// A back-dated check-in takes the shift the worker was on then, not just today's
+const pick = (when, current, before, after) => shiftForNewDay(t(when), current, before, after);
+assert.deepEqual(pick('2026-12-02 20:00', day, night, undefined), night); // moved to days since
+assert.deepEqual(pick('2026-12-02 20:00', day, night, day), night);
+assert.deepEqual(pick('2026-12-03 09:00', day, night, undefined), day); // first day on the new shift
+assert.deepEqual(pick('2026-12-02 09:30', day, night, night), night); // inside an unchanged run
+assert.deepEqual(pick('2026-12-02 20:00', day, undefined, undefined), day); // no history
+assert.deepEqual(fix([], 'checked-in', '2026-12-03 09:00'), placed('2026-12-03'));
+assert.deepEqual(placeCorrection([], add('checked-in', '2026-12-02 20:00'), day, night), placed('2026-12-02', night));
 
 console.log('punch rule checks passed');

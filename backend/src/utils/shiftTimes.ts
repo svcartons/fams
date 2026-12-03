@@ -41,6 +41,11 @@ export function shiftHours(times: ShiftTimes): number {
   return (shiftEndAt('2000-01-01', times).getTime() - shiftStartAt('2000-01-01', times).getTime()) / HOUR_MS;
 }
 
+/** From this moment a scan could also be an early arrival for the next day's shift. */
+export function nextEarlyAt(workDate: string, times: ShiftTimes): Date {
+  return new Date(shiftStartAt(workDate, times).getTime() + 24 * HOUR_MS - EARLY_MS);
+}
+
 export function checkoutDeadline(workDate: string, times: ShiftTimes): Date {
   return new Date(shiftStartAt(workDate, times).getTime() + CHECKOUT_MS);
 }

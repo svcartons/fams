@@ -1,6 +1,6 @@
 /** What a punch means. No database access. */
-import { ShiftTimes, checkoutDeadline, eventShiftTimes, shiftDateFor, shiftTimes } from '../../utils/shiftTimes';
-import { AttendanceEventLite, statusFromTodayEvents } from './workDate';
+import { ShiftTimes, checkoutDeadline, eventShiftTimes, nextEarlyAt, shiftDateFor, shiftStartAt, shiftTimes } from '../../utils/shiftTimes';
+import { AttendanceEventLite, calendarDate, statusFromTodayEvents } from './workDate';
 
 export const AUTO_PUNCH_COOLDOWN_MS = 3 * 60 * 1000;
 export const LONG_SHIFT_MS = 16 * 60 * 60 * 1000;
@@ -98,6 +98,11 @@ export function decidePunch(input: {
   } else if (eventType === 'checked-out' && open && at.getTime() - open.startedAt.getTime() > LONG_SHIFT_MS) {
     flags.push('long_shift');
   }
+  // After coming back, a scan this late may really be the next day's arrival (the evening one a mistake)
+  if (eventType === 'checked-out' && open && at >= nextEarlyAt(open.workDate, open.times)
+    && events.some((e) => e.eventType === 'checked-out' && e.workDate === open.workDate)) {
+    flags.push('unclear_checkout');
+  }
 
   return { ok: true, eventType, ...dayOf(open, at, input.shift), flags, lunch };
 }
@@ -128,17 +133,35 @@ export function forgottenShifts<E extends AttendanceEventLite>(events: E[], now:
   return forgotten;
 }
 
+const minutesApart = (at: Date, times: ShiftTimes) => {
+  const gap = Math.abs(at.getTime() - shiftStartAt(calendarDate(at), times).getTime()) / 60000;
+  return Math.min(gap, 24 * 60 - gap);
+};
+
+/**
+ * The shift for a check-in added by hand on a day with no punches. `before` and `after` are the shifts of the
+ * worker's nearest recorded check-ins: if they agree the day lies between them, otherwise the one whose start
+ * is closest to the added time wins.
+ */
+export function shiftForNewDay(at: Date, current: Hours, before?: ShiftTimes, after?: ShiftTimes): ShiftTimes {
+  if (before && after && before.startTime === after.startTime && before.endTime === after.endTime) return before;
+  return [before, after, shiftTimes(current)]
+    .filter((s): s is ShiftTimes => !!s)
+    .reduce((best, s) => (minutesApart(at, s) < minutesApart(at, best) ? s : best));
+}
+
 /** Whether a manual punch fits between the others, and which work day it belongs to. `events` are oldest first. */
 export function placeCorrection(
   events: AttendanceEventLite[],
   add: { eventType: string; timestamp: Date },
   shift?: Hours,
+  newDayShift: Hours = shift,
 ): { ok: true; workDate: string; shiftStart: string; shiftEnd: string } | { ok: false; error: string } {
   const at = add.timestamp;
   const open = openShift(events.filter((e) => e.timestamp <= at), at, shift);
   const next = events.find((e) => e.timestamp > at);
-  const day = dayOf(open, at, shift);
-  const deadline = open?.deadline ?? checkoutDeadline(day.workDate, shiftTimes(shift));
+  const day = dayOf(open, at, newDayShift);
+  const deadline = open?.deadline ?? checkoutDeadline(day.workDate, shiftTimes(newDayShift));
   const nextSameDay = next && next.timestamp <= deadline ? next.eventType : null;
   const refuse = (error: string) => ({ ok: false as const, error });
 

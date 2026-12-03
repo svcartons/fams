@@ -88,7 +88,7 @@ The first build used one rule for everyone: any scan within 16 hours of check-in
 
 ## Flags
 
-Flagged punches still count, as in punch review today. New reasons: `no_checkout`, `long_shift` (now over 16 hours), `long_lunch`, `second_lunch`, `out_of_order`, `old_time`.
+Flagged punches still count, as in punch review today. New reasons: `no_checkout`, `long_shift` (now over 16 hours), `long_lunch`, `second_lunch`, `out_of_order`, `old_time`, and `unclear_checkout` (added after the second review: after checking out once, a worker's later check-out falls within 6 hours of the next shift, so it may really be the next day's arrival).
 
 ## Calls made in this design (change any you disagree with)
 
@@ -98,6 +98,7 @@ Flagged punches still count, as in punch review today. New reasons: `no_checkout
 - Pay is still rounded to the nearest 15 minutes, as set today; there is no separate grace period for lateness.
 - Weekend and holiday multipliers are unchanged.
 - Days recorded before this change use the worker's current shift.
+- A check-in added by hand for a day with no punches takes the shift of the worker's recorded check-ins around that date (within 14 days) when they agree; otherwise whichever of those and the current shift starts closest to the added time.
 - Tapping Lunch again on return also ends lunch.
 - The Lunch selection expires after 20 seconds.
 - A punch made offline by a worker who was deactivated before it synced is refused too; the audit entry holds its time so it can be added by hand.

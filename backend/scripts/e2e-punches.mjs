@@ -13,7 +13,7 @@ const jwt = require('jsonwebtoken');
 const db = new PrismaClient();
 const PORT = 3012;
 const U = `http://127.0.0.1:${PORT}/api`;
-const CODES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9'];
+const CODES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
 
 await db.punchSnapshot.deleteMany();
 await db.attendanceEvent.deleteMany();
@@ -181,6 +181,17 @@ try {
   assert.equal((await call(`/report/month-summary?month=${pastDate.slice(0, 7)}`, { token: admin })).status, 200);
   await db.worker.update({ where: { id: p9.id }, data: { shiftId: null } });
   await db.shift.delete({ where: { id: shift.id } });
+
+  // A back-dated night is added under the shift the worker was on then
+  const p10 = await db.worker.findUnique({ where: { employeeCode: 'P10' } });
+  const nightAt = (daysAgo, hm) => new Date(`${new Date(Date.now() - daysAgo * 86400000 + IST).toISOString().slice(0, 10)}T${hm}:00+05:30`);
+  for (const [eventType, timestamp] of [['checked-in', nightAt(6, '20:00')], ['checked-out', nightAt(5, '04:00')]]) {
+    await db.attendanceEvent.create({ data: { workerId: p10.id, eventType, timestamp, workDate: nightAt(6, '12:00').toISOString().slice(0, 10), shiftStart: '20:00', shiftEnd: '04:00' } });
+  }
+  const missed = await db.manualCorrection.create({ data: { workerId: p10.id, requestedBy: 'e2e', reason: 'x', eventType: 'checked-in', correctedTime: nightAt(4, '20:00'), status: 'pending' } });
+  assert.equal((await approve(missed.id)).status, 200);
+  const added = await db.attendanceEvent.findFirst({ where: { workerId: p10.id, method: 'manual' } });
+  assert.deepEqual([added.shiftStart, added.shiftEnd], ['20:00', '04:00']);
 
   console.log('punches e2e passed');
 } finally {

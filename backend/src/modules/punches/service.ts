@@ -5,8 +5,9 @@ import { getSettingsMap } from '../../utils/settingsCache';
 import { sendWebhookNotification } from '../../utils/notifications';
 import { writeAuditLog } from '../../utils/audit';
 import { computeDayWork } from '../../utils/attendanceCalc';
+import { eventShiftTimes } from '../../utils/shiftTimes';
 import { buildPayrollSettings, dayRules } from '../../utils/payrollRules';
-import { AUTO_PUNCH_COOLDOWN_MS, currentStatus, decidePunch, openShift, placeCorrection, type PunchDecision, type PunchType } from './punchRules';
+import { AUTO_PUNCH_COOLDOWN_MS, currentStatus, decidePunch, openShift, placeCorrection, shiftForNewDay, type PunchDecision, type PunchType } from './punchRules';
 import { getTodayWorkDate, statusEventsWhere } from './rollover';
 import { mergeReview, oldPunchFlags, reviewFields, withoutReason } from './rules';
 import { savePunchPhoto } from './photos';
@@ -126,7 +127,22 @@ export async function checkCorrection(workerId: string, eventType: string, at: D
     where: { workerId, timestamp: { gte: new Date(at.getTime() - HISTORY_MS), lte: new Date(at.getTime() + DAY_MS) } },
     orderBy: { timestamp: 'asc' },
   });
-  return placeCorrection(events, { eventType, timestamp: at }, await currentShiftOf(workerId));
+  const current = await currentShiftOf(workerId);
+  const nearest = async (side: 'lt' | 'gt') => {
+    const reach = new Date(at.getTime() + (side === 'lt' ? -14 : 14) * DAY_MS);
+    const found = await prisma.attendanceEvent.findFirst({
+      where: {
+        workerId,
+        eventType: 'checked-in',
+        shiftStart: { not: null },
+        timestamp: side === 'lt' ? { lt: at, gte: reach } : { gt: at, lte: reach },
+      },
+      orderBy: { timestamp: side === 'lt' ? 'desc' : 'asc' },
+    });
+    return found ? eventShiftTimes(found, current) : undefined;
+  };
+  const newDay = shiftForNewDay(at, current, await nearest('lt'), await nearest('gt'));
+  return placeCorrection(events, { eventType, timestamp: at }, current, newDay);
 }
 
 /** A check-out has been added at `at`: the shift it closes is no longer forgotten. */
