@@ -5,6 +5,10 @@
       "destination": "https://fams-518v.onrender.com/api/:path*"
     },
     {
+      "source": "/socket.io/",
+      "destination": "https://fams-518v.onrender.com/socket.io/"
+    },
+    {
       "source": "/socket.io/:path*",
       "destination": "https://fams-518v.onrender.com/socket.io/:path*"
     },
