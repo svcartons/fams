@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from "react";
-import { clampThreshold } from "../utils/kioskRules";
+import { clampThreshold } from "../../modules/kiosk";
 import { toast } from "sonner";
 import {
   Shield,

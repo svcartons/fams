@@ -34,3 +34,43 @@ export function screenOffDelayMs(raw?: string): number {
   const minutes = Number.isFinite(n) ? Math.max(0, n) : DEFAULT_SCREEN_OFF_MIN;
   return minutes * 60_000;
 }
+
+export type KioskStatus =
+  | 'pairing'
+  | 'loading'
+  | 'scanning'
+  | 'processing'
+  | 'sleeping'
+  | 'empty_roster'
+  | 'success'
+  | 'offline'
+  | 'duplicate'
+  | 'multiface'
+  | 'scan_failed'
+  | 'error';
+
+/** States where the kiosk is in use and keeps the display on. */
+export const AWAKE_STATES: KioskStatus[] = ['scanning', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'];
+/** States that need a live camera. */
+export const CAMERA_STATES: KioskStatus[] = ['scanning', 'processing', 'multiface', 'scan_failed'];
+
+export function isAuthFailure(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  return status === 401 || status === 403;
+}
+
+export type Pending = { employeeCode: string; count: number; at: number };
+
+/** Two matching scans of the same worker within the confirm window confirm a punch. */
+export function nextConfirm(
+  pending: Pending | null,
+  label: string,
+  now: number,
+  intervalMs: number
+): { pending: Pending; confirmed: boolean } {
+  if (pending && pending.employeeCode === label && now - pending.at < confirmWindowMs(intervalMs)) {
+    const next = { employeeCode: label, count: pending.count + 1, at: now };
+    return { pending: next, confirmed: next.count >= 2 };
+  }
+  return { pending: { employeeCode: label, count: 1, at: now }, confirmed: false };
+}

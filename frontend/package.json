@@ -6,7 +6,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
-    "test": "node scripts/test-kiosk-rules.mjs && node scripts/test-wake-lock.mjs"
+    "test": "node scripts/test-kiosk-rules.mjs && node scripts/test-kiosk-settings.mjs && node scripts/test-kiosk-punch.mjs && node scripts/test-wake-lock.mjs"
   },
   "dependencies": {
     "@popperjs/core": "2.11.8",
