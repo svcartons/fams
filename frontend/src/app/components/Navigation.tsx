@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
-import { LayoutDashboard, Users, FileText, Edit, ScrollText, Settings, LogOut, MoreHorizontal, X } from 'lucide-react';
+import { LayoutDashboard, Users, FileText, Edit, ScrollText, Settings, LogOut, MoreHorizontal, X, ScanFace } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { getCorrections } from '../../api/client';
+import { canReview, useReviewCount } from '../../modules/review';
 
 const SUPERVISOR_NAV = [
   { to: '/today', label: 'Today', icon: LayoutDashboard, end: true },
@@ -10,6 +11,8 @@ const SUPERVISOR_NAV = [
   { to: '/reports', label: 'Reports', icon: FileText },
   { to: '/corrections', label: 'Corrections', icon: Edit, showPending: true },
 ] as const;
+
+const REVIEW_NAV = { to: '/review', label: 'Review', icon: ScanFace } as const;
 
 const ADMIN_EXTRA = [
   { to: '/audit', label: 'Audit log', icon: ScrollText },
@@ -43,6 +46,10 @@ export function Navigation() {
   const location = useLocation();
   const [pendingCorrections, setPendingCorrections] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const reviewer = canReview(user?.role);
+  const pendingReviews = useReviewCount(reviewer);
+  const mainNav = [...SUPERVISOR_NAV, ...(reviewer ? [REVIEW_NAV] : [])];
+  const badgeFor = (to: string) => (to === '/corrections' ? pendingCorrections : to === '/review' ? pendingReviews : 0);
 
   useEffect(() => {
     let active = true;
@@ -103,13 +110,15 @@ export function Navigation() {
         ? 'Reports'
         : location.pathname === '/corrections'
           ? 'Corrections'
+          : location.pathname === '/review'
+            ? 'Punch review'
           : location.pathname === '/audit'
             ? 'Audit log'
             : location.pathname === '/settings'
               ? 'Settings'
               : 'Operations';
 
-  const mobileMenuItems = [...SUPERVISOR_NAV, ...(isAdmin ? ADMIN_EXTRA : [])];
+  const mobileMenuItems = [...mainNav, ...(isAdmin ? ADMIN_EXTRA : [])];
 
   return (
     <>
@@ -139,12 +148,8 @@ export function Navigation() {
 
         <nav className="flex-1 py-3 overflow-y-auto no-scrollbar">
           <p className="px-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">Menu</p>
-          {SUPERVISOR_NAV.map(item => (
-            <NavItem
-              key={item.to}
-              {...item}
-              badge={'showPending' in item && item.showPending ? pendingCorrections : undefined}
-            />
+          {mainNav.map(item => (
+            <NavItem key={item.to} {...item} badge={badgeFor(item.to)} />
           ))}
           {isAdmin && ADMIN_EXTRA.map(item => <NavItem key={item.to} {...item} />)}
         </nav>
@@ -209,7 +214,7 @@ export function Navigation() {
                   <NavLink key={item.to} to={item.to} end={'end' in item ? item.end : false} className="fams-mobile-menu-link">
                     <Icon aria-hidden="true" />
                     <span>{item.label}</span>
-                    {'showPending' in item && item.showPending && pendingCorrections > 0 && <span className="fams-mobile-menu-badge">{pendingCorrections > 99 ? '99+' : pendingCorrections}</span>}
+                    {badgeFor(item.to) > 0 && <span className="fams-mobile-menu-badge">{badgeFor(item.to) > 99 ? '99+' : badgeFor(item.to)}</span>}
                   </NavLink>
                 );
               })}

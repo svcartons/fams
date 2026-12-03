@@ -120,19 +120,28 @@ Camera access requires HTTPS, except on `localhost`. The Docker setup serves pla
 2. The kiosk downloads the descriptors for all active workers and refreshes them every 7 minutes.
 3. It scans with an 800 ms pause between scans using SSD MobileNet V1 (or Tiny Face Detector) and rejects faces that are too small, unclear or turned away.
 4. A worker's distance is the **average** over their samples. A match must be below the threshold (`ai_threshold`, 0.30–0.60, default 0.55). **Lower is stricter.**
-5. Two consecutive matches of the same worker record a punch.
+5. Two consecutive matches of the same worker start the live check (or record the punch, when the check is off).
 
 The kiosk records only check-in and check-out. Each accepted punch flips the previous state for that work day. A worker must leave the frame before the kiosk punches them again, and the server ignores automatic punches within 3 minutes of that worker's last punch. 
 
 After the idle timeout (default 30 seconds) with no face, the kiosk goes to sleep: the camera turns off and the screen goes black. Only a double-tap wakes it, so people walking past are not punched. Switching away from the kiosk tab also puts it to sleep. The display stays on for **Screen off after** minutes (default 5) and is then left to the tablet to turn off. Browsers only allow this on HTTPS. Over plain HTTP the tablet's own screen timeout decides instead, and it only counts touches, not faces: a short timeout can turn the display off while workers are scanning, which puts the kiosk to sleep mid-queue. Over HTTP, set the tablet's timeout to cover your busiest stretch (30 minutes, for example), or serve FAMS over HTTPS.
 
+### Live check
+
+Before a punch, the worker blinks a random number of times (1–5, exactly) and then turns their head twice, each turn randomly left or right, all within 15 seconds. They then face the camera so the kiosk can confirm it is still the same person. After three failed attempts the punch is refused, the worker waits 30 seconds, the refusal is written to the audit log with a photo, and an alert is sent if notifications are on. Refusals made while the tablet is offline are shown but not logged. Switch it off under Settings → AI & Kiosk.
+
+### Punch photos and review
+
+Every punch stores a small encrypted photo for 60 days (`snapshot_retention_days`). A punch that passed only after retries, or whose face match was close to the limit, **still counts** and is listed under **Review** for admins and supervisors. Accepting clears the flag. Rejecting needs a reason, removes the punch and keeps its photo until it expires; fix an unbalanced day under Corrections. A flagged punch nobody reviews is accepted when its photo expires. Tell workers that punches are photographed.
+
 ### Settings
 
-Under Settings → AI & Kiosk: match threshold, detector model, scan interval, retries, multiple-face warning, camera resolution, idle timeout, screen-off time and offline queue.
+Under Settings → AI & Kiosk: match threshold, detector model, scan interval, retries, multiple-face warning, live check, punch photo retention, camera resolution, idle timeout, screen-off time and offline queue.
 
 ### Known limitations
 
-- No liveness detection: a photo of a worker may be accepted.
+- The live check stops photos and recorded videos, but not a worker helping someone over a live video call. Only the photo review catches that.
+- The blink and turn thresholds have not yet been tuned on real tablets.
 
 ## Work dates
 
@@ -146,7 +155,8 @@ All routes are under `/api`. Most require a session or kiosk token.
 |---|---|
 | `/auth` | Login, Google sign-in, kiosk unlock, session, MFA, setup, users |
 | `/workers` | Worker CRUD, monthly summary, face enrollment, `/faces` for kiosks |
-| `/attendance` | Punches, live status, per-worker day, offline `bulk-sync` |
+| `/attendance` | Punches, live status, per-worker day, offline `bulk-sync`, refused live checks |
+| `/review` | Flagged and refused punches, their photos, accept and reject |
 | `/corrections` | Manual corrections and approval |
 | `/dashboard` | Summary and trends |
 | `/report` | Daily, month summary, salary, overrides |
@@ -173,7 +183,7 @@ All routes are under `/api`. Most require a session or kiosk token.
 
 ```bash
 cd backend && npm test    # type check, build, regression scripts
-cd frontend && npm test   # kiosk rules and wake lock (Node 22.18 or newer)
+cd frontend && npm test   # kiosk rules, live check and offline queue (Node 22.18 or newer)
 ```
 
 GitHub Actions runs both, plus the frontend build, on every pull request.

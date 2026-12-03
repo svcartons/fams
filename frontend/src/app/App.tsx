@@ -2,6 +2,7 @@ import React, { Suspense, useState, useCallback } from 'react';
 import { Routes, Route, Navigate, Outlet } from 'react-router';
 import { Toaster } from 'sonner';
 import { useAuth } from './hooks/useAuth';
+import { canReview, loadPunchReview } from '../modules/review';
 import { Navigation } from './components/Navigation';
 import { TourOrchestrator } from './components/tour/TourOrchestrator';
 
@@ -16,6 +17,7 @@ const KioskMode = React.lazy(() => import('../modules/kiosk').then(m => ({ defau
 const ForgotPassword = React.lazy(() => import('./components/ForgotPassword').then(m => ({ default: m.ForgotPassword })));
 const Setup = React.lazy(() => import('./components/Setup').then(m => ({ default: m.Setup })));
 const Welcome = React.lazy(() => import('./components/Welcome').then(m => ({ default: m.Welcome })));
+const PunchReview = React.lazy(loadPunchReview);
 
 function AuthRedirect({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -61,6 +63,12 @@ function AdminGate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function ReviewGate({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (!canReview(user?.role)) return <Navigate to="/today" replace />;
+  return <>{children}</>;
+}
+
 const PageLoader = () => (
   <div className="fams-page flex items-center justify-center min-h-screen">
     <p className="text-[13px] text-[var(--muted)]">Loading…</p>
@@ -87,6 +95,7 @@ export default function App() {
             <Route path="/daily-report" element={<Navigate to="/reports?tab=attendance" replace />} />
             <Route path="/salary-calculator" element={<Navigate to="/reports?tab=payroll" replace />} />
             <Route path="/corrections" element={<ManualCorrections />} />
+            <Route path="/review" element={<ReviewGate><PunchReview /></ReviewGate>} />
             <Route path="/audit" element={<AdminGate><AuditLogs /></AdminGate>} />
             <Route path="/settings" element={<AdminGate><Settings /></AdminGate>} />
           </Route>

@@ -740,3 +740,24 @@ export const updateShift = (id: string, data: Partial<Omit<Shift, 'id'>>) =>
 export const deleteShift = (id: string) =>
   fetchJson<{ message: string; workersUnassigned: number }>(`/shifts/${id}`, { method: 'DELETE' });
 
+
+export type ReviewPending = {
+  eventId: string;
+  workerId: string;
+  workerName: string;
+  employeeCode: string;
+  eventType: string;
+  timestamp: string;
+  device: string | null;
+  reasons: string[];
+  snapshotId: string | null;
+};
+export type ReviewRefused = { snapshotId: string; employeeCode: string | null; workerName: string | null; takenAt: string };
+
+export const getReviewQueue = () => fetchJson<{ pending: ReviewPending[]; refused: ReviewRefused[] }>('/review');
+export const getReviewCount = () => fetchJson<{ pending: number }>('/review/count');
+export const getSnapshot = (id: string) => fetchJson<{ image: string }>(`/review/snapshot/${encodeURIComponent(id)}`);
+export const getReferencePhoto = (workerId: string) => fetchJson<{ image: string | null }>(`/review/reference/${encodeURIComponent(workerId)}`);
+export const acceptPunch = (eventId: string) => fetchJson<{ ok: boolean }>(`/review/${encodeURIComponent(eventId)}/accept`, { method: 'POST' });
+export const rejectPunch = (eventId: string, reason: string) =>
+  fetchJson<{ ok: boolean }>(`/review/${encodeURIComponent(eventId)}/reject`, { method: 'POST', body: JSON.stringify({ reason }) });
