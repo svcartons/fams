@@ -1,5 +1,7 @@
 # Kiosk live check and punch photo review — design
 
+**Scope: lean version** (chosen 2026-12-03). Left out: searching photos by worker and date, logging refused attempts made while the tablet is offline, and using an earlier punch photo when a worker has no enrolled photo.
+
 ## Why
 
 Workers must not be able to punch for someone else by holding a phone photo, a printed photo, a recorded video or a live video call up to the kiosk. Two layers handle this:
@@ -37,6 +39,7 @@ The rest of the check:
 - **Retention:** photos are kept for **60 days** (`snapshot_retention_days`, default `60`) and then deleted by the daily maintenance job.
 - **Notice:** the kiosk shows a small line: "Punch photos are kept for 60 days."
 - **Offline punches** keep their photo in the device queue and upload it with the sync.
+- **Offline refusals** show the refusal on screen but are not logged.
 
 ### Flagging and review ("count, then review")
 
@@ -51,7 +54,6 @@ The rest of the check:
   - an **Accept** button, which clears the flag;
   - a **Reject** button, which asks for a reason and deletes the punch. The photo is kept as evidence: it is unlinked from the event and marked `rejected`, with the worker and time kept.
   - It also lists refused punches, for information only.
-  - A filter shows all photos for a worker and a date, for disputes.
 - **Rejecting a punch:**
   - Every accept and reject is written to the audit log.
   - The day may then look unbalanced, for example a check-out with no check-in. It then shows up the way a missed punch does today, and the supervisor fixes it with the existing manual corrections.
@@ -110,7 +112,6 @@ The rest of the check:
   - New `POST /api/attendance/liveness-failed` takes `{ employeeCode, reason, snapshot }`. It stores the refused snapshot, writes an audit entry and sends the alert.
 - **Staff routes** (admin and supervisor):
   - `GET /api/review`: flagged pending punches, plus refused ones;
-  - `GET /api/review/photos?workerId&date`;
   - `GET /api/review/snapshot/:id`: the decrypted image;
   - `POST /api/review/:eventId/accept`;
   - `POST /api/review/:eventId/reject` with `{ reason }`.
@@ -123,7 +124,7 @@ These were open questions from a builder's read of this design. Each is my call,
 1. **Offline sync:**
    - The queue uploads in batches of 10 events, so each request stays under the backend's 1 MB JSON limit.
    - If the device store gets close to full, the oldest queued photos are dropped first. Punches are never dropped.
-2. **Refused punches while offline:** they are queued as a new entry type, `refused`, and sent with the next sync. The audit entry and alert then arrive late, marked with the original time.
+2. **Refused punches while offline:** not logged (lean scope). The worker still sees the refusal and the 30 s wait.
 3. **Reject:** it deletes the punch but keeps the photo (`kind: rejected`), so disputes still have the evidence. Events do not get a `rejected` status; deletion keeps reports and payroll simple.
 4. **Punches the server does not record:**
    - **Duplicate within 3 minutes:** the photo is dropped, because the earlier punch already has one.
@@ -133,7 +134,7 @@ These were open questions from a builder's read of this design. Each is my call,
    - A punch still `pending` when its photo expires is auto-accepted, with the audit note "accepted: photo expired unreviewed".
    - The existing 15-minute maintenance job does the clean-up.
 6. **Live check off:** it is recorded on the punch for information, but does not flag the punch (see "Flag reasons").
-7. **Enrolled photo:** the review page uses `Worker.avatarPhoto`. When there is none, it shows the worker's most recent accepted punch photo, labelled "Earlier punch". When there is no photo at all, it shows "No reference photo".
+7. **Enrolled photo:** the review page uses `Worker.avatarPhoto`. When there is none, it shows "No reference photo".
 8. **Three failures in a row:**
    - **Counter reset:** the counter starts again when the worker leaves the frame for more than 3 s or a different worker is recognised.
    - **After a refusal:** that worker cannot try again for 30 s.

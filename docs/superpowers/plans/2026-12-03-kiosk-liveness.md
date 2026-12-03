@@ -5,7 +5,7 @@
 **Goal:** before recording a punch, the kiosk makes the worker follow a random blink-and-turn challenge. Every punch, and every refused punch, stores an encrypted photo for 60 days. Suspicious punches still count, but are flagged for a supervisor to accept or reject.
 
 **Architecture:**
-- The challenge logic is a pure tracker in `liveness.ts`, fed 68-point landmarks from a fast scan loop in `KioskMode.tsx`.
+- The challenge logic is a pure tracker in `liveness.ts`, fed 68-point landmarks from a fast scan loop in `useChallenge.ts`.
 - The backend stores photos in a new `PunchSnapshot` table, encrypted with the existing biometric key, and works out the flag reasons with a pure helper.
 - A new `/api/review` router and a **Punch review** page handle accept and reject.
 - The maintenance job expires photos.
@@ -16,6 +16,14 @@
 - Node 22.18+ test scripts, run through `npm test` in each package.
 
 **Spec:** `docs/superpowers/specs/2026-12-03-kiosk-liveness-design.md` (approved; its "Decisions settled during review" section is binding).
+
+## Lean scope and module layout (updated 2026-12-03; this section wins over older wording)
+
+- **Cut:** the photo search (`GET /photos`, "Find photos"), offline logging of refused punches (no `refused` queue entry, no `type: 'refused'` in bulk-sync), and the "Earlier punch" reference photo.
+- **Kiosk code** lives in `frontend/src/modules/kiosk/`. Tested files import each other with `.ts` extensions and must not import React, face-api or `@/`.
+- **Backend punch code** lives in `backend/src/modules/punches/` (`rules.ts`, `photos.ts`, `jobs.ts`, `index.ts`) and `backend/src/modules/review/` (`routes.ts`, `service.ts`, `index.ts`). The existing recording logic stays in `routes/attendance.ts`; moving it is still MODULES.md step 2.
+- **Review page** lives in `frontend/src/modules/review/` (`pages/PunchReview.tsx`, `api.ts`, `index.ts`).
+- Other modules import these only through `index.ts`.
 
 ## Global Constraints
 
@@ -31,7 +39,7 @@
   - Flagged punches count at once ("count, then review").
   - Reject deletes the event and keeps the photo as `kind: 'rejected'`.
   - A pending punch whose photo expires is auto-accepted, with the audit note `accepted: photo expired unreviewed`.
-- **Offline:** the queue syncs in batches of at most 10 events. When the store is near full, the oldest queued photos are dropped first, never the punches. Refused punches are queued as their own entry type.
+- **Offline:** the queue syncs in batches of at most 10 events. When the store is near full, the oldest queued photos are dropped first, never the punches.
 - **New settings:** `ai_liveness_enabled: 'true'`, `notif_spoof_attempt: 'true'` and `snapshot_retention_days: '60'`.
 - **Review access:** admin and supervisor roles only.
 - **No new runtime dependencies.**
@@ -49,7 +57,7 @@
 ### Task 1: Liveness tracker (pure)
 
 **Files:**
-- Create: `frontend/src/app/utils/liveness.ts`
+- Create: `frontend/src/modules/kiosk/liveness.ts`
 - Test: `frontend/scripts/test-liveness.mjs`, and add it to the frontend `test` script
 
 **Interfaces:**
@@ -107,7 +115,7 @@ export function createLivenessTracker(c: Challenge, opts?: { mirrored?: boolean;
   - Indexes on `[workerId, takenAt]` and `[createdAt]`.
 - Create: `backend/prisma/migrations/20261203000000_punch_review/migration.sql`, generated with `prisma migrate diff --from-schema-datasource ... --to-schema-datamodel ... --script` against the scratch database.
 - Modify: `backend/src/utils/settingsDefaults.ts`, adding the three new keys.
-- Create: `backend/src/utils/punchReview.ts`
+- Create: `backend/src/modules/punches/rules.ts`
 - Test: `backend/scripts/test-punch-review.mjs`, and add it to the backend `test` script
 
 **Interfaces:**
@@ -116,15 +124,15 @@ export function createLivenessTracker(c: Challenge, opts?: { mirrored?: boolean;
   - `validSnapshot(s: unknown): string | null`. It returns the string when it starts with `data:image/jpeg;base64,` and is at most 200 000 characters long, and `null` otherwise.
   - `class AlertLimiter { allow(key: string, now?: number): boolean }`, allowing 1 per key per 10 minutes.
 
-- [ ] **Step 1: Write the failing test** `test-punch-review.mjs`, against `dist/utils/punchReview.js`:
+- [ ] **Step 1: Write the failing test** `test-punch-review.mjs`, against `dist/modules/punches/rules.js`:
   - `{livenessAttempts: 2}` gives `['retried']`;
   - `{matchDistance: 0.52, threshold: 0.55}` gives `['borderline']`, and `0.49` gives `[]`;
   - `uses sent threshold`: `{matchDistance: 0.42, threshold: 0.45}` gives `['borderline']`;
   - `{livenessEnabled: false}` gives `[]`;
   - `validSnapshot('data:image/png;base64,x')` and an oversize string both give `null`;
   - `AlertLimiter`: true, then false for 9 minutes, then true at 10 minutes, and keys are independent.
-- [ ] **Step 2: Run it and confirm it fails.** Run `cd backend && npm test`. Expected: it fails because `dist/utils/punchReview.js` does not exist.
-- [ ] **Step 3: Implement `punchReview.ts`, then edit the schema and the defaults.** Generate the migration SQL against the scratch Postgres, and apply it with `npx prisma migrate deploy`.
+- [ ] **Step 2: Run it and confirm it fails.** Run `cd backend && npm test`. Expected: it fails because `dist/modules/punches/rules.js` does not exist.
+- [ ] **Step 3: Implement `modules/punches/rules.ts` (exported through `index.ts`), then edit the schema and the defaults.** Generate the migration SQL against the scratch Postgres, and apply it with `npx prisma migrate deploy`.
 - [ ] **Step 4: Verify.** `npm test` passes, `npx prisma validate` is clean, and `migrate deploy` applies on the scratch database.
 - [ ] **Step 5: Commit.** Message: "Add punch snapshot schema and review rules".
 
@@ -135,7 +143,7 @@ export function createLivenessTracker(c: Challenge, opts?: { mirrored?: boolean;
   - read the optional `snapshot`, `livenessAttempts`, `matchDistance`, `threshold` and `livenessEnabled`;
   - when an event is created, set `reviewStatus` to `'pending'` if `reviewReasons` is not empty, otherwise `'none'`; store `reviewReasons` joined with commas, and store `livenessAttempts`;
   - when `livenessEnabled === false`, store `reviewReasons: 'liveness_off'` with `reviewStatus 'none'`. This records the fact for information without flagging the punch;
-  - create a `PunchSnapshot` (`kind 'punch'`, `image: encryptBiometric(snapshot)`, `takenAt: occurredAt`, `deviceIp: getIp(req)`);
+  - save the photo with `savePunchPhoto(...)` from `modules/punches/photos.ts`, which creates a `PunchSnapshot` (`kind 'punch'`, `image: encryptBiometric(snapshot)`, `takenAt: occurredAt`, `deviceIp: getIp(req)`);
   - for duplicate, refused or skipped punches, store nothing (spec decision 4).
 - Add to the same router: `POST /liveness-failed` with `{ employeeCode, reason, snapshot?, occurredAt? }`.
   - It is for the terminal role only.
@@ -143,7 +151,6 @@ export function createLivenessTracker(c: Challenge, opts?: { mirrored?: boolean;
   - It calls `writeAuditLog({ action: 'LIVENESS_FAILED', target: employeeCode, details: JSON.stringify({ reason, snapshotId, occurredAt }), ipAddress })`.
   - It calls `sendWebhookNotification('notif_spoof_attempt', …)` only if `alertLimiter.allow(employeeCode)`.
   - It answers `{ ok: true }`.
-  - Bulk-sync also accepts entries with `type: 'refused'` and handles them the same way.
 - Modify: `backend/src/middleware/authMiddleware.ts`, adding `'POST /api/attendance/liveness-failed'` to `TERMINAL_ROUTES`.
 - Modify: `backend/scripts/test-terminal-scope.mjs`, to expect that route to be allowed.
 - Create: `backend/scripts/e2e-punch-review.mjs`. It is an end-to-end script against a running server and the scratch database, and is not part of `npm test`.
@@ -167,18 +174,17 @@ export function createLivenessTracker(c: Challenge, opts?: { mirrored?: boolean;
 ### Task 4: Review API and photo expiry
 
 **Files:**
-- Create: `backend/src/routes/review.ts`, mounted in `index.ts` as `app.use('/api/review', authenticateToken, authorizeRoles('admin', 'supervisor'), reviewRoutes)`:
+- Create: `backend/src/modules/review/routes.ts` (logic in `service.ts`), mounted in `index.ts` as `app.use('/api/review', authenticateToken, authorizeRoles('admin', 'supervisor'), reviewRoutes)`:
   - `GET /` returns `{ pending: Array<{ eventId, workerId, workerName, employeeCode, timestamp, reasons: string[], snapshotId: string|null }>, refused: Array<{ snapshotId, employeeCode?, workerName?, takenAt }> }`, with refused entries from the last 7 days.
   - `GET /count` returns `{ pending: number }`.
-  - `GET /photos?workerId&date` returns the snapshots of that worker on that IST work date: `{ id, kind, takenAt }[]`.
   - `GET /snapshot/:id` returns `{ image }`, decrypted.
-  - `GET /reference/:workerId` returns `{ image, label: 'Enrolled photo' | 'Earlier punch' } | { image: null }`.
+  - `GET /reference/:workerId` returns `{ image: string | null }`, from `Worker.avatarPhoto` only.
   - `POST /:eventId/accept` sets `reviewStatus 'accepted'` and writes the audit entry `REVIEW_ACCEPT`.
   - `POST /:eventId/reject` with `{ reason }` (required, non-empty):
     - in one transaction it sets the snapshot to `kind 'rejected'` with `eventId null`, then deletes the event;
     - it writes the audit entry `REVIEW_REJECT` with the details `{ employeeCode, timestamp, reason }`;
     - it emits the existing socket event used when attendance changes.
-- Modify: `backend/src/utils/maintenance.ts`. Add `enforceSnapshotRetention()` to the 15-minute job. It:
+- Create: `backend/src/modules/punches/jobs.ts` with `enforceSnapshotRetention()`, called from the 15-minute job in `utils/maintenance.ts`. It:
   - finds snapshots older than `snapshot_retention_days`;
   - sets each linked event that is still `pending` to `accepted`, with the audit entry `accepted: photo expired unreviewed`;
   - then deletes the snapshots.
@@ -200,44 +206,32 @@ export function createLivenessTracker(c: Challenge, opts?: { mirrored?: boolean;
 - [ ] **Step 3: Verify.** Backend `npm test` and the e2e script both pass.
 - [ ] **Step 4: Commit.** Message: "Add punch review API and photo expiry".
 
-### Task 5: Offline queue: photos, refused entries and batching
+### Task 5: Offline queue: photos and batching
 
 **Files:**
-- Modify: `frontend/src/app/utils/kioskOfflineQueue.ts`:
-  - `KioskQueuedEvent` gets `type?: 'punch' | 'refused'`, `snapshot?: string`, `livenessAttempts?`, `matchDistance?`, `threshold?`, `livenessEnabled?` and `reason?`;
-  - `enqueueOfflinePunch` accepts them;
-  - new `enqueueRefused({ employeeCode, reason, snapshot, timestamp })`;
-  - new pure exports `chunk<T>(items: T[], size: number): T[][]` and `trimPhotos(queue: KioskQueuedEvent[], maxPhotoChars: number): KioskQueuedEvent[]`. `trimPhotos` drops `snapshot` from the oldest entries until the total snapshot size is at most `maxPhotoChars`.
-  - The localStorage fallback calls `trimPhotos(queue, 3_000_000)` before it writes.
-- Modify: `frontend/src/app/components/KioskMode.tsx` `syncOfflineQueue` (~line 344):
-  - send `chunk(queued, 10)` sequentially;
-  - remove the entries each batch accepts;
-  - continue past a failed batch, logging it.
-- Test: `frontend/scripts/test-offline-queue.mjs` (the pure functions only), added to the frontend `test` script.
+- Modify: `frontend/src/modules/kiosk/offlineQueue.ts`: `KioskQueuedEvent` and `enqueueOfflinePunch` carry `snapshot?`, `livenessAttempts?`, `matchDistance?`, `threshold?` and `livenessEnabled?`. The localStorage fallback calls `trimPhotos(queue, 3_000_000)` before it writes.
+- Modify: `frontend/src/modules/kiosk/punch.ts`: `PunchPayload` and `QueuedPunch` carry the same fields, and `recordPunch` copies them into the queue. New pure exports `chunk<T>(items: T[], size: number): T[][]` and `trimPhotos<T extends { snapshot?: string }>(queue: T[], maxPhotoChars: number): T[]` (drops `snapshot` from the oldest entries until the total fits; keeps every entry). `syncQueue` sends `chunk(queued, 10)` one batch at a time, removes what each batch accepts, continues past a failed batch, and stops on an auth failure.
+- Test: extend `frontend/scripts/test-kiosk-punch.mjs`.
 
-- [ ] **Step 1: Write the failing tests.**
-  - `batches of 10`: `chunk` on 25 items gives chunks of 10, 10 and 5.
-  - `trimPhotos` keeps every entry, drops snapshots oldest-first, and leaves them all once the total fits.
-  - Run them and confirm they fail.
-- [ ] **Step 2: Implement.** Type-check in the scratch copy.
-- [ ] **Step 3: Verify.** `npm test` and `tsc --noEmit` pass.
-- [ ] **Step 4: Commit.** Message: "Queue punch photos and refused punches offline; sync in batches".
+- [ ] **Step 1: Write the failing tests.** `batches of 10`: 25 queued items give bulk calls of 10, 10 and 5; a failing second batch still removes the first and third; a 401 returns `{auth: true}` and sends nothing more. `trimPhotos` drops oldest-first, keeps every entry, and changes nothing once the total fits. A queued punch keeps its photo and flag fields.
+- [ ] **Step 2: Implement.**
+- [ ] **Step 3: Verify.** `npm test` and the scratch `tsc --noEmit` pass.
+- [ ] **Step 4: Commit.** Message: "Queue punch photos offline and sync in batches".
 
 ### Task 6: Challenge in the kiosk
 
 **Files:**
-- Modify: `frontend/src/app/components/KioskMode.tsx`:
-  - a new status, `'challenge'`, added to `AWAKE_STATES` and `CAMERA_STATES`;
-  - `KioskRuntimeSettings.livenessEnabled`, parsed from `ai_liveness_enabled !== 'false'`.
-- Modify: `frontend/src/styles/globals.css` for the challenge prompt, counter and arrow.
-- Modify: `frontend/src/api/client.ts`:
-  - `SystemSettings` gets `ai_liveness_enabled`, `notif_spoof_attempt` and `snapshot_retention_days`;
-  - new `reportLivenessFailed(body)`.
+- Modify: `frontend/src/modules/kiosk/rules.ts`: a new status `'challenge'`, in `AWAKE_STATES` and `CAMERA_STATES`.
+- Modify: `frontend/src/modules/kiosk/settings.ts`: `livenessEnabled`, from `ai_liveness_enabled !== 'false'`, and `photoRetentionDays`.
+- Create: `frontend/src/modules/kiosk/useChallenge.ts` (the 100 ms challenge loop, attempts, 30 s wait; a run counter discards late results, as `useScanLoop` does) and `components/ChallengeOverlay.tsx`.
+- Modify: `useScanLoop.ts` (hand a confirmed match to the challenge), `faceEngine.ts` (landmark-only detection, snapshot capture), `KioskPage.tsx` (keep it at most 400 lines), `components/LiveStage.tsx`, `api.ts`.
+- Modify: `frontend/src/styles/globals.css` and `frontend/src/api/client.ts` (`SystemSettings` gets the three new keys; new `reportLivenessFailed(body)`).
+- Sleep, hidden tab, camera stop and re-pairing must cancel a running challenge.
 
 **Interfaces:**
 - Consumes from Task 1: `makeChallenge` and `createLivenessTracker`.
 - Consumes from Task 3: the request fields.
-- Consumes from Task 5: `enqueueOfflinePunch` and `enqueueRefused`.
+- Consumes from Task 5: the queued photo fields.
 
 - [ ] **Step 1: Start the challenge.** When the existing match fires and `livenessEnabled` is on, the kiosk:
   - goes to `'challenge'` and stores `challengeRef = { employeeCode, challenge: makeChallenge(), tracker, attempt }`;
@@ -253,7 +247,7 @@ export function createLivenessTracker(c: Challenge, opts?: { mirrored?: boolean;
   - If the attempt is below 3, show "Try again" for 1.5 s and start a new challenge.
   - At 3, the kiosk:
     - captures a snapshot;
-    - calls `reportLivenessFailed`, or `enqueueRefused` when it is offline or the call fails;
+    - calls `reportLivenessFailed`; if offline or the call fails, nothing is queued;
     - shows "Couldn't confirm. Please see your supervisor" for 4 s;
     - sets `refusedUntil[employeeCode] = now + 30 000`.
   - Matches for that worker before that time show "Please wait" and do not start a challenge.
@@ -274,19 +268,18 @@ export function createLivenessTracker(c: Challenge, opts?: { mirrored?: boolean;
 ### Task 7: Punch review page and settings
 
 **Files:**
-- Create: `frontend/src/app/components/PunchReview.tsx`:
+- Create: `frontend/src/modules/review/pages/PunchReview.tsx` (with `api.ts` and `index.ts`):
   - a list of pending punches, each with its snapshot next to the reference photo, its reasons, and Accept and Reject buttons (Reject needs a reason in a dialog);
   - a "Refused punches (7 days)" section;
-  - a "Find photos" filter by worker and date;
   - it uses the existing card and table styles.
 - Modify: `frontend/src/app/App.tsx` to add `<Route path="/review" element={<PunchReview />} />` in `ProtectedShell`, shown to admin and supervisor.
 - Modify: `frontend/src/app/components/Navigation.tsx` to add a **Review** item with a badge from `GET /api/review/count`, polled like the corrections badge. It is hidden for HR.
-- Modify: `frontend/src/api/client.ts` to add `getReviewQueue`, `getReviewCount`, `getSnapshot`, `getReferencePhoto`, `getWorkerPhotos`, `acceptPunch` and `rejectPunch`.
+- Modify: `frontend/src/api/client.ts` to add `getReviewQueue`, `getReviewCount`, `getSnapshot`, `getReferencePhoto`, `acceptPunch` and `rejectPunch`.
 - Modify: `frontend/src/app/components/Settings.tsx`:
   - a **Require blink and head turn** toggle under AI & Kiosk;
   - a **Keep punch photos** number input (days) next to it;
   - a **Failed live check** toggle with the other alert toggles.
-- Modify: `README.md`, for the kiosk live check, punch photos and the review page.
+- Modify: `README.md`, for the kiosk live check, punch photos and the review page, and `docs/MODULES.md`, marking step 3.
 
 - [ ] **Step 1: Implement.**
 - [ ] **Step 2: Verify.**
