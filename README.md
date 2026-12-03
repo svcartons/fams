@@ -124,7 +124,7 @@ Camera access requires HTTPS, except on `localhost`. The Docker setup serves pla
 
 The kiosk records only check-in and check-out. Each accepted punch flips the previous state for that work day. A worker must leave the frame before the kiosk punches them again, and the server ignores automatic punches within 3 minutes of that worker's last punch. 
 
-After the idle timeout (default 30 seconds) with no face, the kiosk goes to sleep: the camera turns off and the screen goes black. Only a double-tap wakes it, so people walking past are not punched. Switching away from the kiosk tab also puts it to sleep. The display stays on for **Screen off after** minutes (default 5) and is then left to the tablet to turn off. Browsers only allow this on HTTPS; over plain HTTP, set the tablet's own screen timeout to about 5 minutes instead.
+After the idle timeout (default 30 seconds) with no face, the kiosk goes to sleep: the camera turns off and the screen goes black. Only a double-tap wakes it, so people walking past are not punched. Switching away from the kiosk tab also puts it to sleep. The display stays on for **Screen off after** minutes (default 5) and is then left to the tablet to turn off. Browsers only allow this on HTTPS. Over plain HTTP the tablet's own screen timeout decides instead, and it only counts touches, not faces: a short timeout can turn the display off while workers are scanning, which puts the kiosk to sleep mid-queue. Over HTTP, set the tablet's timeout to cover your busiest stretch (30 minutes, for example), or serve FAMS over HTTPS.
 
 ### Settings
 

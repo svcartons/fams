@@ -96,6 +96,11 @@ type KioskStatus =
   | 'scan_failed'
   | 'error';
 
+/** States where the kiosk is in use and keeps the display on. */
+const AWAKE_STATES: KioskStatus[] = ['scanning', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'];
+/** States that need a live camera. */
+const CAMERA_STATES: KioskStatus[] = ['scanning', 'processing', 'multiface', 'scan_failed'];
+
 type KioskRuntimeSettings = {
   threshold: number;
   scanIntervalMs: number;
@@ -147,6 +152,8 @@ export function KioskMode() {
   const streamRef = useRef<MediaStream | null>(null);
   const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scanRunRef = useRef(0);
+  /** Bumped whenever the camera is stopped, so a slow camera start knows it is stale. */
+  const cameraGenRef = useRef(0);
   const lastActivityRef = useRef(Date.now());
   const lastTapRef = useRef<Tap | null>(null);
   const screenOffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -215,6 +222,7 @@ export function KioskMode() {
 
   const stopCameraAndScan = useCallback(() => {
     stopScanLoop();
+    cameraGenRef.current += 1;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -671,6 +679,7 @@ export function KioskMode() {
             timestamp: occurredAt,
           });
           await refreshPendingCount();
+          if (run !== scanRunRef.current) return; // slept meanwhile; the punch is still queued
           setWorkerName(displayName);
           setStatus('offline');
           setMessage('Saved on this device and waiting to sync');
@@ -691,6 +700,7 @@ export function KioskMode() {
             clientEventId,
             occurredAt,
           });
+          if (run !== scanRunRef.current) return; // slept meanwhile; the punch is still recorded
 
           const event = response.result ?? response;
           const isQueued = response.online === false || response.queued === true;
@@ -717,6 +727,7 @@ export function KioskMode() {
             await queueOffline();
             return;
           }
+          if (run !== scanRunRef.current) return;
           heldWorkerRef.current = null; // let them try again
           setStatus('scan_failed');
           setMessage(err?.message || 'Scan failed');
@@ -749,21 +760,30 @@ export function KioskMode() {
     }
 
     stopCameraAndScan();
+    const gen = cameraGenRef.current;
+    // The kiosk may have slept, or started the camera again, while we waited
+    const stale = () => gen !== cameraGenRef.current || !CAMERA_STATES.includes(statusRef.current);
 
     try {
       const constraints = cameraConstraints[runtimeRef.current.cameraRes] || cameraConstraints['720p'];
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', ...constraints },
       });
+      if (stale()) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => undefined);
       }
+      if (stale()) return; // whoever made it stale already stopped streamRef
       lastActivityRef.current = Date.now();
       setMessage('Face the camera');
       startScanLoop();
     } catch (err) {
+      if (stale()) return;
       console.error(err);
       setStatus('error');
       setMessage('Camera access denied. Allow camera permission and retry.');
@@ -772,7 +792,7 @@ export function KioskMode() {
 
   // Own the camera while scanning or showing a result over the video
   useEffect(() => {
-    const needsCamera = ['scanning', 'processing', 'multiface', 'scan_failed'].includes(status);
+    const needsCamera = CAMERA_STATES.includes(status);
     if (!needsCamera || !cameraReady) return;
 
     if (!streamRef.current) {
@@ -796,8 +816,15 @@ export function KioskMode() {
     };
   }, [syncOfflineQueue]);
 
+  // Pairing, loading, error and empty-roster screens never keep the display on
   useEffect(() => {
-    const awake = ['scanning', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'];
+    if (status === 'sleeping' || AWAKE_STATES.includes(status)) return;
+    clearScreenOffTimer();
+    void wakeLock.release();
+  }, [status, clearScreenOffTimer, wakeLock]);
+
+  useEffect(() => {
+    const awake = AWAKE_STATES;
     const onVis = () => {
       if (document.hidden) {
         if (awake.includes(statusRef.current)) goToSleep();

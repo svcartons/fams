@@ -1925,7 +1925,9 @@ body { overflow-x: hidden; }
 }
 
 .fams-kiosk-sleep-overlay {
-  /* Near-black so the display draws as little as possible */
+  /* Cover the whole screen, header included, so the display draws as little as possible */
+  position: fixed;
+  z-index: 50;
   background: #000;
   color: rgba(255, 255, 255, 0.35);
   cursor: pointer;

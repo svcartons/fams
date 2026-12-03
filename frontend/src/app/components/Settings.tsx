@@ -1506,7 +1506,8 @@ function AIKioskSection({
             />
             <p className="fams-settings-hint">
               Keeps the display on this long after sleeping, then lets the tablet turn it off.
-              Needs HTTPS; on plain HTTP set the tablet's own screen timeout to about 5 minutes.
+              Needs HTTPS. Over plain HTTP the tablet's own screen timeout applies and ignores
+              faces, so set it long (about 30 minutes) or the display may go off mid-queue.
             </p>
           </div>
         </div>
