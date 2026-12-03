@@ -4,6 +4,37 @@
  */
 import { isAuthFailure } from './rules.ts';
 
+/** The photo and live-check facts sent with a punch; the server decides what to flag. */
+export type PunchEvidence = {
+  snapshot?: string;
+  livenessAttempts?: number;
+  matchDistance?: number;
+  threshold?: number;
+  livenessEnabled?: boolean;
+};
+
+const EVIDENCE_KEYS = ['snapshot', 'livenessAttempts', 'matchDistance', 'threshold', 'livenessEnabled'] as const;
+const SYNC_BATCH = 10;
+
+function evidenceOf(p: PunchEvidence): PunchEvidence {
+  return Object.fromEntries(EVIDENCE_KEYS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]));
+}
+
+export function chunk<T>(items: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+}
+
+/** Drops the oldest photos until the rest fit. Entries come oldest first and are all kept. */
+export function trimPhotos<T extends { snapshot?: string }>(queue: T[], maxPhotoChars: number): T[] {
+  let total = queue.reduce((n, e) => n + (e.snapshot?.length ?? 0), 0);
+  return queue.map((e) => {
+    if (total <= maxPhotoChars || !e.snapshot) return e;
+    total -= e.snapshot.length;
+    const { snapshot: _dropped, ...rest } = e;
+    return rest as T;
+  });
+}
+
 export type PunchPayload = {
   employeeCode: string;
   eventType: 'auto';
@@ -11,7 +42,7 @@ export type PunchPayload = {
   confidence: number;
   clientEventId: string;
   occurredAt: string;
-};
+} & PunchEvidence;
 
 export type QueuedPunch = {
   clientEventId: string;
@@ -21,7 +52,7 @@ export type QueuedPunch = {
   method: string;
   confidence: number;
   timestamp: string;
-};
+} & PunchEvidence;
 
 export type PunchDeps = {
   post(p: PunchPayload): Promise<any>;
@@ -68,6 +99,7 @@ export async function recordPunch(
       method: 'face',
       confidence: p.confidence,
       timestamp: p.occurredAt,
+      ...evidenceOf(p),
     });
     return { kind: 'offline', workerName: displayName, queuedLocally: true };
   };
@@ -97,9 +129,12 @@ type QueuedForSync = {
   method?: string;
   confidence?: number | null;
   timestamp?: string;
-};
+} & PunchEvidence;
 
-/** Sends the device queue and removes what the server took. */
+/**
+ * Sends the device queue in small batches, oldest first, and removes what the server took.
+ * A failed batch stays queued without holding back the others.
+ */
 export async function syncQueue(deps: {
   getQueued(): Promise<QueuedForSync[]>;
   bulkSync(events: unknown[]): Promise<{ results: { clientEventId?: string; status: string }[] }>;
@@ -107,27 +142,31 @@ export async function syncQueue(deps: {
   isOnline(): boolean;
 }): Promise<{ removed: number } | { auth: true } | { skipped: true }> {
   if (!deps.isOnline()) return { skipped: true };
-  const queued = await deps.getQueued();
-  if (queued.length === 0) return { removed: 0 };
-  try {
-    const result = await deps.bulkSync(
-      queued.map((e) => ({
-        employeeCode: e.employeeCode,
-        eventType: e.eventType,
-        method: e.method,
-        confidence: e.confidence,
-        timestamp: e.timestamp,
-        clientEventId: e.clientEventId,
-      }))
-    );
-    const doneIds = result.results
-      .filter((r) => r.status === 'merged' || r.status === 'skipped')
-      .map((r) => r.clientEventId)
-      .filter((id): id is string => !!id);
-    await deps.remove(doneIds);
-    return { removed: doneIds.length };
-  } catch (err) {
-    if (isAuthFailure(err)) return { auth: true };
-    return { removed: 0 };
+  const queued = [...(await deps.getQueued())].sort((a, b) => String(a.timestamp ?? '').localeCompare(String(b.timestamp ?? '')));
+  let removed = 0;
+  for (const batch of chunk(queued, SYNC_BATCH)) {
+    try {
+      const result = await deps.bulkSync(
+        batch.map((e) => ({
+          employeeCode: e.employeeCode,
+          eventType: e.eventType,
+          method: e.method,
+          confidence: e.confidence,
+          timestamp: e.timestamp,
+          clientEventId: e.clientEventId,
+          ...evidenceOf(e),
+        }))
+      );
+      const doneIds = result.results
+        .filter((r) => r.status === 'merged' || r.status === 'skipped')
+        .map((r) => r.clientEventId)
+        .filter((id): id is string => !!id);
+      await deps.remove(doneIds);
+      removed += doneIds.length;
+    } catch (err) {
+      if (isAuthFailure(err)) return { auth: true };
+      console.warn('[Kiosk] Offline sync batch failed', err);
+    }
   }
+  return { removed };
 }
