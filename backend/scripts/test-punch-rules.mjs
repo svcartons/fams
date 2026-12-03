@@ -1,37 +1,59 @@
 /**
- * Regression: automatic punch resolution.
+ * Regression: what a punch means from the worker's recent punches.
  * Run: cd backend && npm run build && node scripts/test-punch-rules.mjs
  */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { resolveAutoPunch } = require('../dist/modules/punches/punchRules.js');
+const { decidePunch, openShift } = require('../dist/modules/punches/punchRules.js');
 
-const HOUR = 3_600_000;
-const at = new Date('2026-08-08T00:30:00Z'); // 06:00 IST on the 8th
-const night = { startTime: '22:00', endTime: '06:00' };
-const day = { startTime: '06:00', endTime: '14:00' };
-const checkIn = (ageMs, eventType = 'checked-in', workDate = '2026-08-07') => ({
-  eventType,
-  workDate,
-  timestamp: new Date(at.getTime() - ageMs),
-});
-const run = (over) =>
-  resolveAutoPunch({ latestOnDay: null, previous: checkIn(8 * HOUR), at, workDate: '2026-08-08', shift: night, ...over });
+/** Indian time. */
+const t = (s) => new Date(s.replace(' ', 'T') + ':00+05:30');
+const ev = (eventType, when, workDate = when.slice(0, 10)) => ({ eventType, timestamp: t(when), workDate });
+const day = { startTime: '09:00', endTime: '18:00' };
+const night = { startTime: '20:00', endTime: '06:00' };
+const run = (events, when, requested = 'auto', shift = day) =>
+  decidePunch({ requested, events, at: t(when), workDate: when.slice(0, 10), shift });
+const ok = (eventType, workDate, flags = [], lunch = null) => ({ ok: true, eventType, workDate, flags, lunch });
 
-const closesNight = { eventType: 'checked-out', workDate: '2026-08-07' };
-const startsToday = { eventType: 'checked-in', workDate: '2026-08-08' };
+const in9 = ev('checked-in', '2026-12-03 09:00');
+const out6 = ev('checked-out', '2026-12-03 18:00');
+const lunch1 = ev('lunch-break', '2026-12-03 13:00');
+const back = ev('checked-in', '2026-12-03 13:40');
 
-assert.deepEqual(run(), closesNight);
-assert.deepEqual(run({ previous: checkIn(16 * HOUR - 60_000) }), closesNight);
-assert.deepEqual(run({ previous: checkIn(16 * HOUR) }), startsToday);
-assert.deepEqual(run({ shift: null }), startsToday);
-assert.deepEqual(run({ shift: day }), startsToday);
-assert.deepEqual(run({ previous: null }), startsToday);
-assert.deepEqual(run({ previous: checkIn(8 * HOUR, 'checked-out') }), startsToday);
-assert.deepEqual(run({ previous: checkIn(8 * HOUR, 'checked-in', '2026-08-06') }), startsToday);
-// An event already on this work day decides the punch as before
-assert.deepEqual(run({ latestOnDay: checkIn(HOUR, 'checked-in', '2026-08-08') }), { eventType: 'checked-out', workDate: '2026-08-08' });
+assert.deepEqual(run([], '2026-12-03 09:00'), ok('checked-in', '2026-12-03'));
+assert.deepEqual(run([in9], '2026-12-03 18:00'), ok('checked-out', '2026-12-03'));
+// Day worker leaving after midnight closes the day the shift started
+assert.deepEqual(run([ev('checked-in', '2026-12-03 12:00')], '2026-12-04 00:00'), ok('checked-out', '2026-12-03'));
+// Exactly 16 hours is still a check-out (flagged long); a minute more is a new shift
+assert.deepEqual(run([in9], '2026-12-04 01:00'), ok('checked-out', '2026-12-03', ['long_shift']));
+assert.deepEqual(run([in9], '2026-12-04 01:01'), ok('checked-in', '2026-12-04'));
+// Forgot to check out, back early next morning
+assert.deepEqual(run([ev('checked-in', '2026-12-03 18:00')], '2026-12-04 08:30'), ok('checked-out', '2026-12-03', ['long_shift']));
+assert.deepEqual(run([in9], '2026-12-03 23:00'), ok('checked-out', '2026-12-03'));
+// Lunch
+assert.deepEqual(run([in9], '2026-12-03 13:00', 'lunch-break'), ok('lunch-break', '2026-12-03', [], 'started'));
+assert.deepEqual(run([in9, lunch1], '2026-12-03 13:40'), ok('checked-in', '2026-12-03', [], 'ended'));
+assert.deepEqual(run([in9, lunch1], '2026-12-03 13:40', 'lunch-break'), ok('checked-in', '2026-12-03', [], 'ended'));
+assert.deepEqual(run([in9, lunch1], '2026-12-03 15:01'), ok('checked-in', '2026-12-03', ['long_lunch'], 'ended'));
+assert.deepEqual(run([in9, lunch1], '2026-12-03 15:00'), ok('checked-in', '2026-12-03', [], 'ended'));
+assert.deepEqual(run([in9, lunch1, back], '2026-12-03 16:00', 'lunch-break'), ok('lunch-break', '2026-12-03', ['second_lunch'], 'started'));
+assert.deepEqual(run([in9, lunch1, back], '2026-12-03 18:00'), ok('checked-out', '2026-12-03'));
+assert.deepEqual(run([], '2026-12-03 13:00', 'lunch-break'), { ok: false, error: 'Check in before starting lunch' });
+// Tea break (entered by hand or another client) is resumed by the next scan
+assert.deepEqual(run([in9, ev('tea-break', '2026-12-03 11:00')], '2026-12-03 11:10'), ok('checked-in', '2026-12-03'));
+assert.deepEqual(run([in9, ev('tea-break', '2026-12-03 11:00')], '2026-12-03 11:10', 'tea-break'), { ok: false, error: 'Worker is already tea-break' });
+// Repeats
+assert.deepEqual(run([in9], '2026-12-03 10:00', 'checked-in'), { ok: false, error: 'Worker is already checked-in' });
+assert.deepEqual(run([in9, out6], '2026-12-03 19:00', 'checked-out'), { ok: false, error: 'Worker is already checked-out' });
+// Night worker steps out after midnight
+const n = [ev('checked-in', '2026-12-03 20:00'), ev('checked-out', '2026-12-04 01:00', '2026-12-03')];
+assert.deepEqual(run(n, '2026-12-04 01:30', 'auto', night), ok('checked-in', '2026-12-03'));
+assert.deepEqual(run(n, '2026-12-04 03:01', 'auto', night), ok('checked-in', '2026-12-04'));
+assert.deepEqual(run(n, '2026-12-04 01:30', 'auto', day), ok('checked-in', '2026-12-04'));
+// A second check-in after lunch does not restart the shift clock
+assert.equal(openShift([in9, lunch1, back], t('2026-12-03 17:00')).startedAt.getTime(), in9.timestamp.getTime());
+assert.equal(openShift([in9, out6], t('2026-12-03 19:00')), null);
 
 console.log('punch rule checks passed');
