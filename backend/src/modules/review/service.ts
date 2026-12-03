@@ -1,0 +1,98 @@
+/** Punch review: what is waiting for a supervisor, and accepting or rejecting it. */
+import prisma from '../../db';
+import { writeAuditLog } from '../../utils/audit';
+import { decryptBiometric } from '../../utils/biometricCrypto';
+
+const REFUSED_DAYS = 7;
+
+export async function getQueue() {
+  const events = await prisma.attendanceEvent.findMany({
+    where: { reviewStatus: 'pending' },
+    include: { worker: true, snapshot: { select: { id: true, deviceIp: true } } },
+    orderBy: { timestamp: 'desc' },
+    take: 200,
+  });
+  const refused = await prisma.punchSnapshot.findMany({
+    where: { kind: 'refused', takenAt: { gte: new Date(Date.now() - REFUSED_DAYS * 86400000) } },
+    select: { id: true, workerId: true, takenAt: true },
+    orderBy: { takenAt: 'desc' },
+    take: 100,
+  });
+  const workers = await prisma.worker.findMany({
+    where: { id: { in: refused.map((r) => r.workerId) } },
+    select: { id: true, name: true, employeeCode: true },
+  });
+  const byId = new Map(workers.map((w) => [w.id, w]));
+  return {
+    pending: events.map((e) => ({
+      eventId: e.id,
+      workerId: e.workerId,
+      workerName: e.worker.name,
+      employeeCode: e.worker.employeeCode,
+      eventType: e.eventType,
+      timestamp: e.timestamp,
+      device: e.snapshot?.deviceIp ?? null,
+      reasons: e.reviewReasons?.split(',') ?? [],
+      snapshotId: e.snapshot?.id ?? null,
+    })),
+    refused: refused.map((r) => ({
+      snapshotId: r.id,
+      employeeCode: byId.get(r.workerId)?.employeeCode ?? null,
+      workerName: byId.get(r.workerId)?.name ?? null,
+      takenAt: r.takenAt,
+    })),
+  };
+}
+
+export const getPendingCount = () => prisma.attendanceEvent.count({ where: { reviewStatus: 'pending' } });
+
+export async function getPhoto(id: string): Promise<string | null> {
+  const row = await prisma.punchSnapshot.findUnique({ where: { id } });
+  return row ? decryptBiometric(row.image) : null;
+}
+
+export async function getReferencePhoto(workerId: string): Promise<string | null> {
+  const worker = await prisma.worker.findUnique({ where: { id: workerId }, select: { avatarPhoto: true } });
+  return worker?.avatarPhoto ?? null;
+}
+
+export type Decision = 'done' | 'not_found' | 'not_pending';
+type Actor = { name: string; ipAddress: string };
+
+async function findPending(eventId: string) {
+  const event = await prisma.attendanceEvent.findUnique({ where: { id: eventId }, include: { worker: true } });
+  if (!event) return 'not_found' as const;
+  return event.reviewStatus === 'pending' ? event : ('not_pending' as const);
+}
+
+export async function acceptPunch(eventId: string, actor: Actor): Promise<Decision> {
+  const event = await findPending(eventId);
+  if (typeof event === 'string') return event;
+  await prisma.attendanceEvent.update({ where: { id: eventId }, data: { reviewStatus: 'accepted' } });
+  await writeAuditLog({
+    actor: actor.name,
+    action: 'REVIEW_ACCEPT',
+    target: event.worker.employeeCode,
+    details: `accepted punch at ${event.timestamp.toISOString()}`,
+    ipAddress: actor.ipAddress,
+  });
+  return 'done';
+}
+
+/** Deletes the punch but keeps its photo as evidence. */
+export async function rejectPunch(eventId: string, reason: string, actor: Actor): Promise<Decision> {
+  const event = await findPending(eventId);
+  if (typeof event === 'string') return event;
+  await prisma.$transaction([
+    prisma.punchSnapshot.updateMany({ where: { eventId }, data: { kind: 'rejected', eventId: null } }),
+    prisma.attendanceEvent.delete({ where: { id: eventId } }),
+  ]);
+  await writeAuditLog({
+    actor: actor.name,
+    action: 'REVIEW_REJECT',
+    target: event.worker.employeeCode,
+    details: JSON.stringify({ employeeCode: event.worker.employeeCode, timestamp: event.timestamp.toISOString(), reason }),
+    ipAddress: actor.ipAddress,
+  });
+  return 'done';
+}

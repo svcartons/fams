@@ -2,3 +2,4 @@
 export { AlertLimiter, reviewFields, reviewReasons, validSnapshot } from './rules';
 export { savePunchPhoto } from './photos';
 export { recordRefusedPunch } from './refusals';
+export { enforceSnapshotRetention } from './jobs';

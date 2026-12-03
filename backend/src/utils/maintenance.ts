@@ -9,6 +9,7 @@ import { getSettingsMap } from './settingsCache';
 import { getTodayWorkDate } from './workDate';
 import { sendWebhookNotification } from './notifications';
 import { logger } from './logger';
+import { enforceSnapshotRetention } from '../modules/punches';
 
 const EXPORTS_DIR = path.join(__dirname, '..', '..', 'exports');
 
@@ -149,10 +150,13 @@ export function initMaintenanceSchedulers(): void {
     enforceBiometricRetention().catch((err: unknown) => {
       logger.error('biometric retention maintenance failed', { message: (err as Error)?.message });
     });
+    enforceSnapshotRetention().catch((err: unknown) => {
+      logger.error('punch photo retention maintenance failed', { message: (err as Error)?.message });
+    });
   }, 15 * 60 * 1000);
 
   logger.info('maintenance schedulers initialized', {
-    jobs: ['missed_punch', 'biometric_retention'],
+    jobs: ['missed_punch', 'biometric_retention', 'punch_photo_retention'],
     intervalMinutes: 15,
   });
 }

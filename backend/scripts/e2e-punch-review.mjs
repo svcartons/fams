@@ -100,6 +100,61 @@ try {
   assert.equal((await call('/attendance/liveness-failed', { token: kiosk, body: { employeeCode: 'NOPE', reason: 'timeout' } })).status, 404);
   assert.equal((await call('/attendance/liveness-failed', { token: kiosk, body: {} })).status, 400);
 
+  // Review: supervisors only
+  const jwt = require('jsonwebtoken');
+  const staff = (role) => jwt.sign({ id: `e2e-${role}`, username: `e2e-${role}`, role }, process.env.JWT_SECRET, { expiresIn: '5m' });
+  const sup = staff('supervisor');
+  assert.equal((await call('/review', { token: kiosk })).status, 403);
+  assert.equal((await call('/review', { token: staff('hr') })).status, 403);
+  assert.equal((await call('/review')).status, 401);
+
+  const queue = (await call('/review', { token: sup })).body;
+  assert.equal(queue.pending.length, 2);
+  assert.equal(queue.refused.length, 2);
+  assert.equal(queue.refused[0].workerName, 'Review One');
+  const retried = queue.pending.find((p) => p.eventId === first.body.id);
+  const borderline = queue.pending.find((p) => p.eventId !== first.body.id);
+  assert.deepEqual(retried.reasons, ['retried']);
+  assert.equal(retried.employeeCode, 'R1');
+  assert.deepEqual((await call('/review/count', { token: sup })).body, { pending: 2 });
+  assert.equal((await call(`/review/snapshot/${retried.snapshotId}`, { token: sup })).body.image, JPEG);
+  assert.equal((await call('/review/snapshot/nope', { token: sup })).status, 404);
+  await db.worker.update({ where: { id: w1.id }, data: { avatarPhoto: 'data:image/jpeg;base64,face' } });
+  assert.deepEqual((await call(`/review/reference/${w1.id}`, { token: sup })).body, { image: 'data:image/jpeg;base64,face' });
+  assert.deepEqual((await call(`/review/reference/${borderline.workerId}`, { token: sup })).body, { image: null });
+
+  // Reject needs a reason, deletes the punch and keeps the photo
+  assert.equal((await call(`/review/${retried.eventId}/reject`, { token: sup, body: { reason: '  ' } })).status, 400);
+  assert.equal((await call(`/review/${retried.eventId}/reject`, { token: sup, body: { reason: 'Photo of a phone' } })).status, 200);
+  assert.equal(await db.attendanceEvent.findUnique({ where: { id: retried.eventId } }), null);
+  const kept = await db.punchSnapshot.findUnique({ where: { id: retried.snapshotId } });
+  assert.equal(kept.kind, 'rejected');
+  assert.equal(kept.eventId, null);
+  assert.equal(await db.auditLog.count({ where: { action: 'REVIEW_REJECT', target: 'R1', details: { contains: 'Photo of a phone' } } }) > 0, true);
+  assert.equal((await call(`/review/${retried.eventId}/accept`, { token: sup, method: 'POST' })).status, 404);
+
+  // Accept clears the flag; a punch that is not waiting cannot be rejected
+  assert.equal((await call(`/review/${borderline.eventId}/accept`, { token: sup, method: 'POST' })).status, 200);
+  assert.equal((await db.attendanceEvent.findUnique({ where: { id: borderline.eventId } })).reviewStatus, 'accepted');
+  assert.equal((await call(`/review/${borderline.eventId}/reject`, { token: sup, body: { reason: 'late' } })).status, 409);
+  assert.equal((await call(`/review/${noPhoto.body.id}/reject`, { token: sup, body: { reason: 'x' } })).status, 409);
+
+  // Rejecting with an expired photo still works
+  const expired = await punch({ occurredAt: ago(10), snapshot: JPEG, livenessAttempts: 3 });
+  await db.punchSnapshot.deleteMany({ where: { eventId: expired.body.id } });
+  assert.equal((await call(`/review/${expired.body.id}/reject`, { token: sup, body: { reason: 'no photo' } })).status, 200);
+
+  // Retention: old photos go, and an unreviewed punch is accepted with an audit note
+  const old = await punch({ occurredAt: ago(5), snapshot: JPEG, livenessAttempts: 2 });
+  assert.equal(old.status, 201, JSON.stringify(old.body));
+  await db.punchSnapshot.update({ where: { eventId: old.body.id }, data: { takenAt: new Date(Date.now() - 61 * 86400000) } });
+  const total = await db.punchSnapshot.count();
+  const { enforceSnapshotRetention } = require('../dist/modules/punches/jobs.js');
+  await enforceSnapshotRetention();
+  assert.equal(await db.punchSnapshot.count(), total - 1);
+  assert.equal((await db.attendanceEvent.findUnique({ where: { id: old.body.id } })).reviewStatus, 'accepted');
+  assert.ok(await db.auditLog.findFirst({ where: { details: { contains: 'accepted: photo expired unreviewed' } } }));
+
   console.log('punch review e2e passed');
 } finally {
   server.kill();
