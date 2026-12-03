@@ -44,6 +44,7 @@ import {
   type Tap,
 } from './rules';
 import { defaultRuntime, parseRuntimeSettings, type KioskRuntimeSettings } from './settings';
+import { recordPunch, syncQueue, type PunchDeps } from './punch';
 import { createWakeLock } from './wakeLock';
 import { PwaInstallButton } from '../../app/components/PwaInstallButton';
 
@@ -77,9 +78,16 @@ function loadGoogleScript(): Promise<void> {
   });
 }
 
-function sleep(ms: number) {
-  return new Promise((r) => setTimeout(r, ms));
+function sleep(ms: number): Promise<void> {
+  return new Promise<void>((r) => setTimeout(r, ms));
 }
+
+const punchDeps: PunchDeps = {
+  post: logAttendance,
+  enqueue: enqueueOfflinePunch,
+  isOnline: () => navigator.onLine,
+  wait: sleep,
+};
 
 function formatClock(d: Date) {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -281,33 +289,16 @@ export function KioskMode() {
   }, []);
 
   const syncOfflineQueue = useCallback(async () => {
-    if (!navigator.onLine) return;
-    const queued = await getQueuedEvents();
-    if (queued.length === 0) {
-      setPendingCount(0);
-      return;
-    }
-    try {
-      const result = await bulkSyncAttendance(
-        queued.map((e) => ({
-          employeeCode: e.employeeCode,
-          eventType: e.eventType,
-          method: e.method,
-          confidence: e.confidence,
-          timestamp: e.timestamp,
-          clientEventId: e.clientEventId,
-        }))
-      );
-      const doneIds = result.results
-        .filter((r) => r.status === 'merged' || r.status === 'skipped')
-        .map((r) => r.clientEventId)
-        .filter((id): id is string => !!id);
-      await removeQueuedByClientEventIds(doneIds);
+    const outcome = await syncQueue({
+      getQueued: getQueuedEvents,
+      bulkSync: bulkSyncAttendance,
+      remove: removeQueuedByClientEventIds,
+      isOnline: () => navigator.onLine,
+    });
+    if ('auth' in outcome) {
+      forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
+    } else if ('removed' in outcome) {
       await refreshPendingCount();
-    } catch (err) {
-      if (isAuthFailure(err)) {
-        forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
-      }
     }
   }, [forceRePair, refreshPendingCount]);
 
@@ -469,31 +460,6 @@ export function KioskMode() {
     };
   }, [status, handleGoogleCredential]);
 
-  const postAttendanceWithRetry = useCallback(
-    async (payload: {
-      employeeCode: string;
-      eventType: string;
-      method: string;
-      confidence: number;
-      clientEventId: string;
-      occurredAt: string;
-    }) => {
-      const retries = runtimeRef.current.autoRetry;
-      let lastErr: unknown;
-      for (let attempt = 0; attempt <= retries; attempt++) {
-        try {
-          return await logAttendance(payload);
-        } catch (err) {
-          lastErr = err;
-          if (isAuthFailure(err)) throw err;
-          if (attempt < retries) await sleep(400 * (attempt + 1));
-        }
-      }
-      throw lastErr;
-    },
-    []
-  );
-
   const runDetect = useCallback(async (video: HTMLVideoElement) => {
     const rt = runtimeRef.current;
     const options = rt.useTinyDetector
@@ -592,71 +558,34 @@ export function KioskMode() {
         const occurredAt = new Date().toISOString();
         const displayName = nameByCodeRef.current.get(bestMatch.label) || bestMatch.label;
 
-        const queueOffline = async () => {
-          await enqueueOfflinePunch({
-            clientEventId,
-            employeeCode: bestMatch.label,
-            workerName: displayName,
-            eventType: 'auto',
-            method: 'face',
-            confidence,
-            timestamp: occurredAt,
-          });
-          await refreshPendingCount();
-          if (run !== scanRunRef.current) return; // slept meanwhile; the punch is still queued
-          setWorkerName(displayName);
-          setStatus('offline');
-          setMessage('Saved on this device and waiting to sync');
-          resumeAfter(4000);
-        };
-
-        try {
-          if (!navigator.onLine && runtimeRef.current.offlineMode) {
-            await queueOffline();
-            return;
-          }
-
-          const response = await postAttendanceWithRetry({
-            employeeCode: bestMatch.label,
-            eventType: 'auto',
-            method: 'face',
-            confidence,
-            clientEventId,
-            occurredAt,
-          });
-          if (run !== scanRunRef.current) return; // slept meanwhile; the punch is still recorded
-
-          const event = response.result ?? response;
-          const isQueued = response.online === false || response.queued === true;
-          setWorkerName(event.worker?.name || displayName);
-          const isDuplicate = event.syncStatus === 'duplicate';
-          setStatus(isDuplicate ? 'duplicate' : isQueued ? 'offline' : 'success');
-          setMessage(
-            isDuplicate
-              ? 'This scan was already recorded'
-              : isQueued
-                ? 'Saved on this device and waiting to sync'
-                : event.eventType === 'checked-in'
-                  ? 'Checked in'
-                  : 'Checked out'
-          );
-
-          resumeAfter(4000);
-        } catch (err: any) {
-          if (isAuthFailure(err)) {
-            forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
-            return;
-          }
-          if (runtimeRef.current.offlineMode) {
-            await queueOffline();
-            return;
-          }
-          if (run !== scanRunRef.current) return;
+        const outcome = await recordPunch(
+          { employeeCode: bestMatch.label, eventType: 'auto', method: 'face', confidence, clientEventId, occurredAt },
+          displayName,
+          { retries: runtimeRef.current.autoRetry, offlineMode: runtimeRef.current.offlineMode },
+          punchDeps
+        );
+        if (outcome.kind === 'auth') {
+          forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
+          return;
+        }
+        if (outcome.kind === 'offline' && outcome.queuedLocally) await refreshPendingCount();
+        if (run !== scanRunRef.current) return; // slept meanwhile; the punch is still recorded or queued
+        if (outcome.kind === 'failed') {
           heldWorkerRef.current = null; // let them try again
           setStatus('scan_failed');
-          setMessage(err?.message || 'Scan failed');
-          resumeAfter(4000);
+          setMessage(outcome.message);
+        } else {
+          setWorkerName(outcome.workerName);
+          setStatus(outcome.kind === 'offline' ? 'offline' : outcome.kind);
+          setMessage(
+            outcome.kind === 'duplicate'
+              ? 'This scan was already recorded'
+              : outcome.kind === 'offline'
+                ? 'Saved on this device and waiting to sync'
+                : outcome.message
+          );
         }
+        resumeAfter(4000);
       } catch (err: any) {
         console.error(err);
         if (run !== scanRunRef.current) return;
@@ -674,7 +603,7 @@ export function KioskMode() {
       }, runtimeRef.current.scanIntervalMs);
     };
     schedule();
-  }, [forceRePair, goToSleep, postAttendanceWithRetry, refreshPendingCount, runDetect, resumeAfter]);
+  }, [forceRePair, goToSleep, refreshPendingCount, runDetect, resumeAfter]);
 
   const startCamera = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
