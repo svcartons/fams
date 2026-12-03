@@ -73,7 +73,7 @@ export function KioskPage() {
     []
   );
 
-  const { online, pendingCount, refreshPendingCount, sync: syncOfflineQueue } = useOfflineSync({
+  const { online, pendingCount, rejected, refreshPendingCount, sync: syncOfflineQueue } = useOfflineSync({
     enabled: runtime.offlineMode,
     polling: ['scanning', 'challenge', 'sleeping', 'processing', 'success', 'offline', 'duplicate', 'scan_failed'].includes(status),
     onAuthFailure: () => forceRePair(REVOKED),
@@ -323,7 +323,7 @@ export function KioskPage() {
     [stopCameraAndScan]
   );
 
-  const chrome = <KioskChrome clock={clock} online={online} pendingCount={pendingCount} />;
+  const chrome = <KioskChrome clock={clock} online={online} pendingCount={pendingCount} rejected={rejected} />;
 
   if (status === 'pairing') {
     return <PairingScreen pairError={pairError} setPairError={setPairError} onPaired={startScanner} />;

@@ -2,7 +2,7 @@
  * Recording a punch (online with retries, or into the device queue) and syncing the queue.
  * No React and no API imports: the page passes its dependencies in, so this is unit-tested.
  */
-import { isAuthFailure } from './rules.ts';
+import { isAuthFailure, isRefusal } from './rules.ts';
 
 /** The photo and live-check facts sent with a punch; the server decides what to flag. */
 export type PunchEvidence = {
@@ -77,7 +77,7 @@ export async function postWithRetry(p: PunchPayload, retries: number, deps: Punc
       return await deps.post(p);
     } catch (err) {
       lastErr = err;
-      if (isAuthFailure(err)) throw err;
+      if (isAuthFailure(err) || isRefusal(err)) throw err;
       if (attempt < retries) await deps.wait(400 * (attempt + 1));
     }
   }
@@ -117,7 +117,7 @@ export async function recordPunch(
     return { kind: 'success', workerName, message: event.eventType === 'checked-in' ? 'Checked in' : 'Checked out' };
   } catch (err: any) {
     if (isAuthFailure(err)) return { kind: 'auth' };
-    if (opts.offlineMode) return queueLocally();
+    if (opts.offlineMode && !isRefusal(err)) return queueLocally();
     return { kind: 'failed', message: err?.message || 'Scan failed' };
   }
 }
@@ -129,20 +129,23 @@ type QueuedForSync = {
   method?: string;
   confidence?: number | null;
   timestamp?: string;
+  rejectedReason?: string;
 } & PunchEvidence;
 
 /**
- * Sends the device queue in small batches, oldest first, and removes what the server took.
+ * Sends the device queue in small batches, oldest first. What the server took is removed; what it
+ * will never take is set aside with its reason.
  * A failed batch stays queued without holding back the others.
  */
 export async function syncQueue(deps: {
   getQueued(): Promise<QueuedForSync[]>;
-  bulkSync(events: unknown[]): Promise<{ results: { clientEventId?: string; status: string }[] }>;
+  bulkSync(events: unknown[]): Promise<{ results: { clientEventId?: string; status: string; reason?: string }[] }>;
   remove(ids: string[]): Promise<void>;
+  reject(items: { clientEventId: string; reason: string }[]): Promise<void>;
   isOnline(): boolean;
 }): Promise<{ removed: number } | { auth: true } | { skipped: true }> {
   if (!deps.isOnline()) return { skipped: true };
-  const queued = [...(await deps.getQueued())].sort((a, b) => String(a.timestamp ?? '').localeCompare(String(b.timestamp ?? '')));
+  const queued = (await deps.getQueued()).filter((e) => !e.rejectedReason).sort((a, b) => String(a.timestamp ?? '').localeCompare(String(b.timestamp ?? '')));
   let removed = 0;
   for (const batch of chunk(queued, SYNC_BATCH)) {
     try {
@@ -162,6 +165,10 @@ export async function syncQueue(deps: {
         .map((r) => r.clientEventId)
         .filter((id): id is string => !!id);
       await deps.remove(doneIds);
+      const refused = result.results.flatMap((r) =>
+        r.status === 'rejected' && r.clientEventId ? [{ clientEventId: r.clientEventId, reason: r.reason || 'Not accepted' }] : []
+      );
+      if (refused.length) await deps.reject(refused);
       removed += doneIds.length;
     } catch (err) {
       if (isAuthFailure(err)) return { auth: true };

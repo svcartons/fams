@@ -261,7 +261,7 @@ export const bulkSyncAttendance = (events: BulkSyncEvent[]) =>
       index: number;
       clientEventId?: string;
       employeeCode: string;
-      status: 'merged' | 'skipped' | 'failed';
+      status: 'merged' | 'skipped' | 'rejected' | 'failed';
       reason?: string;
     }>;
   }>('/attendance/bulk-sync', {

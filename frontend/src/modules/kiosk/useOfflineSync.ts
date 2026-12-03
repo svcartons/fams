@@ -1,7 +1,14 @@
 /** Online state, the count of punches waiting on this device, and sending them. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bulkSyncAttendance } from './api';
-import { getPendingCount, getQueuedEvents, removeQueuedByClientEventIds } from './offlineQueue';
+import {
+  getPendingCount,
+  getQueuedEvents,
+  getRejected,
+  markRejected,
+  removeQueuedByClientEventIds,
+  type KioskQueuedEvent,
+} from './offlineQueue';
 import { syncQueue } from './punch';
 
 const QUEUE_SYNC_POLL_MS = 45_000;
@@ -11,9 +18,11 @@ export function useOfflineSync(opts: { enabled: boolean; polling: boolean; onAut
   optsRef.current = opts;
   const [online, setOnline] = useState(navigator.onLine);
   const [pendingCount, setPendingCount] = useState(0);
+  const [rejected, setRejected] = useState<KioskQueuedEvent[]>([]);
 
   const refreshPendingCount = useCallback(async () => {
     try {
+      setRejected(await getRejected());
       setPendingCount(await getPendingCount());
     } catch {
       /* ignore */
@@ -25,6 +34,7 @@ export function useOfflineSync(opts: { enabled: boolean; polling: boolean; onAut
       getQueued: getQueuedEvents,
       bulkSync: bulkSyncAttendance as (events: unknown[]) => ReturnType<typeof bulkSyncAttendance>,
       remove: removeQueuedByClientEventIds,
+      reject: markRejected,
       isOnline: () => navigator.onLine,
     });
     if ('auth' in outcome) {
@@ -55,5 +65,5 @@ export function useOfflineSync(opts: { enabled: boolean; polling: boolean; onAut
     return () => clearInterval(id);
   }, [opts.enabled, opts.polling, sync]);
 
-  return { online, pendingCount, refreshPendingCount, sync };
+  return { online, pendingCount, rejected, refreshPendingCount, sync };
 }

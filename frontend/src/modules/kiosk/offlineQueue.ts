@@ -10,7 +10,12 @@ export type KioskQueuedEvent = {
   method: string;
   confidence: number | null;
   timestamp: string;
+  /** Set when the server refused the punch for good; it is then only shown, never sent again */
+  rejectedReason?: string;
+  rejectedAt?: string;
 } & PunchEvidence;
+
+const REJECTED_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
 const DB_NAME = 'fams_kiosk';
 const STORE = 'offline_queue';
@@ -114,7 +119,7 @@ export async function getQueuedEvents(): Promise<KioskQueuedEvent[]> {
 }
 
 export async function getPendingCount(): Promise<number> {
-  return (await getQueuedEvents()).length;
+  return (await getQueuedEvents()).filter((e) => !e.rejectedReason).length;
 }
 
 export async function enqueueOfflinePunch(event: {
@@ -167,4 +172,24 @@ export async function removeQueuedByClientEventIds(clientEventIds: string[]): Pr
     .filter((e) => clientEventIds.includes(e.clientEventId))
     .map((e) => e.localId);
   await removeQueuedByLocalIds(toRemove);
+}
+
+export async function markRejected(items: { clientEventId: string; reason: string }[]): Promise<void> {
+  const reasons = new Map(items.map((i) => [i.clientEventId, i.reason]));
+  const changed = (await getQueuedEvents())
+    .filter((e) => reasons.has(e.clientEventId))
+    .map(({ snapshot: _photo, ...e }) => ({ ...e, rejectedReason: reasons.get(e.clientEventId), rejectedAt: new Date().toISOString() }));
+  for (const item of changed) {
+    if (!(await idbPut(item))) {
+      writeLocalStorage(readLocalStorage().map((e) => (e.localId === item.localId ? item : e)));
+    }
+  }
+}
+
+/** Refused punches still worth showing; older ones are dropped (the audit log keeps them). */
+export async function getRejected(now: number = Date.now()): Promise<KioskQueuedEvent[]> {
+  const rejected = (await getQueuedEvents()).filter((e) => e.rejectedReason);
+  const old = rejected.filter((e) => now - Date.parse(e.rejectedAt ?? e.timestamp) > REJECTED_KEPT_MS);
+  await removeQueuedByLocalIds(old.map((e) => e.localId));
+  return rejected.filter((e) => !old.includes(e));
 }

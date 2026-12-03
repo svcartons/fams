@@ -67,6 +67,12 @@ assert.deepEqual(await recordPunch(payload, 'Ravi', opts(), t.d), { kind: 'faile
 t = deps({ responses: [err(500, '')] });
 assert.deepEqual(await recordPunch(payload, 'Ravi', opts(), t.d), { kind: 'failed', message: 'Scan failed' });
 
+// A refused punch shows the reason at once and is never queued
+t = deps({ responses: [err(409, 'Worker is deactivated'), { eventType: 'checked-in' }] });
+assert.deepEqual(await recordPunch(payload, 'Ravi', opts({ retries: 3, offlineMode: true }), t.d), { kind: 'failed', message: 'Worker is deactivated' });
+assert.equal(t.log.posts, 1);
+assert.equal(t.log.queued.length, 0);
+
 // postWithRetry rethrows the last error
 t = deps({ responses: [err(500, 'a'), err(500, 'b')] });
 await assert.rejects(postWithRetry(payload, 1, t.d), /b/);
@@ -75,10 +81,12 @@ await assert.rejects(postWithRetry(payload, 1, t.d), /b/);
 const warn = console.warn;
 const q = [{ clientEventId: 'a', employeeCode: 'E1', eventType: 'auto', method: 'face', confidence: 1, timestamp: 't' }, { clientEventId: 'b' }, { clientEventId: 'c' }];
 let removed = [];
+let refused = [];
 const sd = (bulk, online = true, queued = q) => ({
   getQueued: async () => queued,
   bulkSync: bulk,
   remove: async (ids) => { removed = ids; },
+  reject: async (items) => { refused = items; },
   isOnline: () => online,
 });
 assert.deepEqual(await syncQueue(sd(async () => ({ results: [] }), false)), { skipped: true });
@@ -92,6 +100,14 @@ assert.deepEqual(await syncQueue(sd(async () => { throw err(401); })), { auth: t
 console.warn = () => {};
 assert.deepEqual(await syncQueue(sd(async () => { throw err(500); })), { removed: 0 });
 console.warn = warn;
+
+// What the server will never take is set aside with its reason, and not sent again
+await syncQueue(sd(async () => ({ results: [{ clientEventId: 'a', status: 'merged' }, { clientEventId: 'b', status: 'rejected', reason: 'Worker not found' }, { clientEventId: 'c', status: 'failed' }] })));
+assert.deepEqual(removed, ['a']);
+assert.deepEqual(refused, [{ clientEventId: 'b', reason: 'Worker not found' }]);
+let sent = null;
+await syncQueue(sd(async (events) => { sent = events; return { results: [] }; }, true, [{ clientEventId: 'x', rejectedReason: 'no' }, { clientEventId: 'y' }]));
+assert.deepEqual(sent.map((e) => e.clientEventId), ['y']);
 
 // A queued punch keeps its photo and flag fields
 const evidence = { snapshot: 'data:image/jpeg;base64,x', livenessAttempts: 2, matchDistance: 0.4, threshold: 0.55, livenessEnabled: true };
@@ -115,6 +131,7 @@ const batching = (fail) => ({
     return { results: events.map((x) => ({ clientEventId: x.clientEventId, status: 'merged' })) };
   },
   remove: async (ids) => { gone.push(...ids); },
+  reject: async () => {},
   isOnline: () => true,
 });
 const warnings = [];
