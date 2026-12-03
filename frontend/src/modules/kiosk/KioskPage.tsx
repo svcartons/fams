@@ -356,8 +356,6 @@ export function KioskPage() {
       challenge={punch.view}
       photoRetentionDays={runtime.photoRetentionDays}
       readout={punch.readout}
-      lunchSelected={punch.lunchSelected}
-      onToggleLunch={punch.toggleLunch}
       onSleepTap={onSleepTap}
       onWake={wake}
     />
