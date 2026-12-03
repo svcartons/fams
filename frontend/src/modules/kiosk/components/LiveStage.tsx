@@ -12,13 +12,15 @@ type Props = {
   clock: string;
   challenge: ChallengeView | null;
   photoRetentionDays: number;
+  /** Live-check figures, only with ?livedebug */
+  readout: string[];
   onSleepTap(e: PointerEvent<HTMLDivElement>): void;
   onWake(): void;
 };
 
 /** Keeps the <video> mounted across scanning, results and sleep. */
 export const LiveStage = forwardRef<HTMLVideoElement, Props>(function LiveStage(
-  { chrome, status, message, workerName, clock, challenge, photoRetentionDays, onSleepTap, onWake },
+  { chrome, status, message, workerName, clock, challenge, photoRetentionDays, readout, onSleepTap, onWake },
   videoRef
 ) {
   const feedback =
@@ -42,6 +44,7 @@ export const LiveStage = forwardRef<HTMLVideoElement, Props>(function LiveStage(
         </div>
 
         {status === 'challenge' && challenge && <ChallengeOverlay view={challenge} />}
+        {readout.length > 0 && <pre className="fams-kiosk-readout">{readout.join('\n')}</pre>}
 
         {status === 'sleeping' && (
           <div
