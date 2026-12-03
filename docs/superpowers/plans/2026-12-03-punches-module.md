@@ -353,3 +353,56 @@ assert.equal(t.log.queued[0].eventType, 'lunch-break');
 - [ ] **Step 3:** Implement. While scanning, `LiveStage` shows a large **Lunch** button at the bottom; selected, it reads **Cancel lunch** and the stage label reads "Going to lunch: face the camera". Selecting calls `scan.resetHold()` and refreshes the activity time. The type is taken when the face is confirmed and restored if the live check asks for a retry. The selection is cancelled on sleep, on expiry and after the punch. The button must not trigger the sleep double-tap.
 - [ ] **Step 4:** Run frontend checks; browser check at tablet size (768×1024) of both button states. The camera is blocked in the in-app browser, so ask the user to try check-in, Lunch, return and check-out on the real kiosk.
 - [ ] **Step 5:** Commit `feat: lunch button on the kiosk`
+
+---
+
+## Shift-based change (added after the final review)
+
+Tasks 10–12 replace the 16 hour / 10 hour rules built in Tasks 3–7, per the spec's "Change after review". They are committed on `feat/punches-lunch`; the rules and Lunch ship as one PR after PR 1.
+
+**Constraints (override the earlier ones where they differ):**
+- One additive migration: `AttendanceEvent.shiftStart String?`, `shiftEnd String?` ("HH:mm").
+- No shift assigned (or unreadable times) = `09:00`–`17:00`. Legacy rows without times use the worker's current shift.
+- A check-in belongs to the shift on date D when it falls in [start(D) − 6 h, start(D) + 18 h). It can be checked out up to and including start(D) + 21 h.
+- `long_shift` over `16 h`; `long_lunch` over `2 h`; paid lunch = setting `lunchBreakDuration` (30), only lunch inside shift hours, one allowance per day; `deductBreaks=false` pays all lunch.
+- Normal = time inside [start(D), end(D)]; the rest is overtime. Full normal time = full daily wage. `overtimeThreshold` (10) is only the long-day alert. `standardWorkHours` and `midnightAlgo` are removed.
+
+**Review Focus:**
+- A stray scan after check-out must not invert the following days (Task 10, multi-day chain).
+- A night worker arriving after midnight, or leaving next morning, stays on the evening's date (Task 10).
+- Changing a worker's shift does not re-price a past day (Task 11).
+- A worker who never returns from lunch is not paid the lunch (Task 11).
+- A live day in progress shows hours so far, including a night shift after midnight (Task 11).
+
+### Task 10: Shift cycle punch rules
+
+**Files:** Create `backend/src/utils/shiftTimes.ts`, `backend/prisma/migrations/20261203010000_punch_shift_times/migration.sql`; modify `schema.prisma`, `modules/punches/{punchRules,workDate,rollover,service,jobs,index}.ts`, `routes/{corrections,dashboard,workers,settings}.ts`, `scripts/{test-punch-rules,e2e-punches}.mjs`.
+
+**Interfaces:**
+- `shiftTimes.ts` (pure): `type ShiftTimes = {startTime; endTime}`; `DEFAULT_SHIFT`; `shiftTimes(shift?): ShiftTimes`; `eventShiftTimes(event, fallback?)`; `shiftDateFor(at, times): string`; `shiftStartAt(workDate, times)`, `shiftEndAt(workDate, times)`, `checkoutDeadline(workDate, times)`: Date.
+- `openShift(events, at, shift?)`, `decidePunch({requested, events, at, shift})` → adds `shiftStart`, `shiftEnd` to the ok result; `currentStatus(events, now, today, shift?)`; `forgottenShifts(events, now, shift?)`; `placeCorrection(events, add, shift?)` → `{ok, workDate, shiftStart, shiftEnd}`.
+
+- [ ] Step 1: rewrite `test-punch-rules.mjs` for the cycle, including a chain helper that feeds scans through `decidePunch` over several days (stray 18:04 scan then normal days). Run: FAIL.
+- [ ] Step 2: implement `shiftTimes.ts` and the new rules; update callers, schema and migration; remove the midnight rollover setting.
+- [ ] Step 3: update `e2e-punches.mjs` (forgotten shifts older than 27 h; correction on a fixed past day; stored shift times). Run unit and e2e: PASS.
+- [ ] Step 4: commit `feat: punches follow the worker's shift cycle`.
+
+### Task 11: Shift hours, overtime and paid lunch
+
+**Files:** Modify `utils/{attendanceCalc,payrollRules,salaryPeriod,settingsDefaults}.ts`, `modules/punches/service.ts` (alert), `routes/{report,dashboard}.ts`, `scripts/test-day-work.mjs`, `scripts/e2e-punches.mjs`.
+
+**Interfaces:**
+- `computeDayWork(dayEvents, {deductBreaks, paidLunchMs, shift?}, now?)` → `{workedHours, regularHours, overtimeHours, status, hasCheckIn}`; counts an unfinished segment up to `now` only while the day can still be checked out.
+- `splitRegularAndOvertime(workedHours, shiftHours)`; `computeDailyPayFromSplit(regular, overtime, date, worker, ps, shiftHours)`; `computeDailyPay` is deleted if unused.
+
+- [ ] Step 1: rewrite `test-day-work.mjs` with every spec example (hours and ₹) and the lunch cases. Run: FAIL.
+- [ ] Step 2: implement; pass each worker's shift into every caller. Add an e2e salary check that a shift change leaves a past day unchanged. Run: PASS.
+- [ ] Step 3: commit `feat: pay follows the shift, with 30 paid lunch minutes`.
+
+### Task 12: Screens and documents
+
+**Files:** Modify `frontend/src/app/components/Settings.tsx`, `modules/review/pages/PunchReview.tsx`, `api/client.ts`, `README.md`, `docs/MODULES.md`.
+
+- [ ] Step 1: Settings drops "Standard Daily Work Hours" and "Midnight Rollover Logic", shows "Lunch Break Duration" (mins paid per shift); review label reads "Shift over 16 hours".
+- [ ] Step 2: rewrite the README rules and "Work dates" sections.
+- [ ] Step 3: frontend `tsc`, build and tests PASS; browser check of Settings. Commit `docs: shift rules in settings, review labels and README`.
