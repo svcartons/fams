@@ -1,69 +1,78 @@
 /** What a punch means. No database access. */
-import { AttendanceEventLite, computeWorkDate, statusFromTodayEvents } from './workDate';
+import { ShiftTimes, checkoutDeadline, eventShiftTimes, shiftDateFor, shiftTimes } from '../../utils/shiftTimes';
+import { AttendanceEventLite, statusFromTodayEvents } from './workDate';
 
 export const AUTO_PUNCH_COOLDOWN_MS = 3 * 60 * 1000;
-/** A scan this long after check-in or less is still part of that shift. */
-export const MAX_SHIFT_MS = 16 * 60 * 60 * 1000;
-export const REJOIN_GAP_MS = 2 * 60 * 60 * 1000;
-export const LONG_SHIFT_MS = 14 * 60 * 60 * 1000;
+export const LONG_SHIFT_MS = 16 * 60 * 60 * 1000;
 export const LONG_LUNCH_MS = 2 * 60 * 60 * 1000;
 
 export type PunchType = 'checked-in' | 'checked-out' | 'tea-break' | 'lunch-break';
 
+type Hours = ShiftTimes | null | undefined;
+
 export type OpenShift = {
   workDate: string;
+  /** The shift times the day was opened under */
+  times: ShiftTimes;
   startedAt: Date;
+  /** The last moment it can still be checked out */
+  deadline: Date;
   last: AttendanceEventLite;
   lunchStartedAt: Date | null;
   lunches: number;
 };
 
-/** The shift still running at `at`. `events` are one worker's, oldest first, none after `at`. */
-export function openShift(events: AttendanceEventLite[], at: Date): OpenShift | null {
-  let shift: OpenShift | null = null;
+function openedBy(e: AttendanceEventLite, shift: Hours): OpenShift {
+  const times = eventShiftTimes(e, shift);
+  const workDate = e.workDate || shiftDateFor(e.timestamp, times);
+  return { workDate, times, startedAt: e.timestamp, deadline: checkoutDeadline(workDate, times), last: e, lunchStartedAt: null, lunches: 0 };
+}
+
+/**
+ * The shift still running at `at`. `events` are one worker's, oldest first, none after `at`.
+ * `shift` is the worker's current one, for punches saved without their times.
+ */
+export function openShift(events: AttendanceEventLite[], at: Date, shift?: Hours): OpenShift | null {
+  let open: OpenShift | null = null;
   for (const e of events) {
     if (e.eventType === 'checked-out') {
-      shift = null;
-    } else if (e.eventType === 'checked-in' && (!shift || e.timestamp.getTime() - shift.startedAt.getTime() > MAX_SHIFT_MS)) {
-      shift = { workDate: e.workDate || computeWorkDate(e.timestamp, true), startedAt: e.timestamp, last: e, lunchStartedAt: null, lunches: 0 };
-    } else if (shift) {
-      shift.last = e;
-      if (e.eventType === 'checked-in') shift.lunchStartedAt = null;
+      open = null;
+    } else if (e.eventType === 'checked-in' && (!open || e.timestamp > open.deadline)) {
+      open = openedBy(e, shift);
+    } else if (open) {
+      open.last = e;
+      if (e.eventType === 'checked-in') open.lunchStartedAt = null;
       if (e.eventType === 'lunch-break') {
-        shift.lunchStartedAt = e.timestamp;
-        shift.lunches += 1;
+        open.lunchStartedAt = e.timestamp;
+        open.lunches += 1;
       }
     }
   }
-  return shift && at.getTime() - shift.startedAt.getTime() <= MAX_SHIFT_MS ? shift : null;
+  return open && at <= open.deadline ? open : null;
+}
+
+const isAway = (open: OpenShift | null) => !!open && (!!open.lunchStartedAt || open.last.eventType === 'tea-break');
+
+/** The work date and shift times a punch is stored with. */
+function dayOf(open: OpenShift | null, at: Date, shift: Hours) {
+  const times = open?.times ?? shiftTimes(shift);
+  return { workDate: open?.workDate ?? shiftDateFor(at, times), shiftStart: times.startTime, shiftEnd: times.endTime };
 }
 
 export type PunchDecision =
-  | { ok: true; eventType: PunchType; workDate: string; flags: string[]; lunch: 'started' | 'ended' | null }
+  | { ok: true; eventType: PunchType; workDate: string; shiftStart: string; shiftEnd: string; flags: string[]; lunch: 'started' | 'ended' | null }
   | { ok: false; error: string };
-
-type ShiftHours = { startTime: string; endTime: string } | null;
-
-/** A night worker who checked out after midnight and is soon back stays on the date the shift started. */
-function rejoinedDate(events: AttendanceEventLite[], at: Date, workDate: string, hours: ShiftHours): string | null {
-  const out = events[events.length - 1];
-  if (!hours || hours.endTime >= hours.startTime || out?.eventType !== 'checked-out') return null;
-  if (!out.workDate || out.workDate >= workDate || at.getTime() - out.timestamp.getTime() > REJOIN_GAP_MS) return null;
-  const closed = openShift(events.slice(0, -1), out.timestamp);
-  return closed && at.getTime() - closed.startedAt.getTime() <= MAX_SHIFT_MS ? out.workDate : null;
-}
 
 /** What a punch means, which work day it belongs to and why a supervisor should look at it. */
 export function decidePunch(input: {
   requested: PunchType | 'auto';
   events: AttendanceEventLite[];
   at: Date;
-  workDate: string;
-  shift: ShiftHours;
+  shift: Hours;
 }): PunchDecision {
   const { requested, events, at } = input;
-  const open = openShift(events, at);
-  const away = !!open && (!!open.lunchStartedAt || open.last.eventType === 'tea-break');
+  const open = openShift(events, at, input.shift);
+  const away = isAway(open);
   const refuse = (error: string): PunchDecision => ({ ok: false, error });
 
   if (requested === 'lunch-break' && !open) return refuse('Check in before starting lunch');
@@ -90,63 +99,56 @@ export function decidePunch(input: {
     flags.push('long_shift');
   }
 
-  const rejoined = !open && eventType === 'checked-in' ? rejoinedDate(events, at, input.workDate, input.shift) : null;
-  return { ok: true, eventType, workDate: open?.workDate ?? rejoined ?? input.workDate, flags, lunch };
+  return { ok: true, eventType, ...dayOf(open, at, input.shift), flags, lunch };
 }
 
 export type DayStatus = ReturnType<typeof statusFromTodayEvents>;
 
 /** Where a worker stands now: a shift still open wins, even if it began before midnight. */
-export function currentStatus(events: AttendanceEventLite[], now: Date, todayWorkDate: string): DayStatus {
-  const open = openShift(events, now);
+export function currentStatus(events: AttendanceEventLite[], now: Date, todayWorkDate: string, shift?: Hours): DayStatus {
+  const open = openShift(events, now, shift);
   if (!open) return statusFromTodayEvents(events.filter((e) => e.workDate === todayWorkDate));
   if (open.lunchStartedAt) return 'lunch-break';
   return open.last.eventType === 'tea-break' ? 'tea-break' : 'checked-in';
 }
 
 /** The opening check-in of every shift that was not checked out in time. One worker's events, oldest first. */
-export function forgottenShifts<E extends AttendanceEventLite>(events: E[], now: Date): E[] {
+export function forgottenShifts<E extends AttendanceEventLite>(events: E[], now: Date, shift?: Hours): E[] {
   const forgotten: E[] = [];
-  let opening: E | null = null;
-  const expired = (at: Date) => !!opening && at.getTime() - opening.timestamp.getTime() > MAX_SHIFT_MS;
+  let opening: { event: E; deadline: Date } | null = null;
   for (const e of events) {
-    if (e.eventType === 'checked-out') {
+    if (opening && e.timestamp > opening.deadline && (e.eventType === 'checked-in' || e.eventType === 'checked-out')) {
+      forgotten.push(opening.event);
       opening = null;
-    } else if (e.eventType === 'checked-in' && (!opening || expired(e.timestamp))) {
-      if (opening) forgotten.push(opening);
-      opening = e;
     }
+    if (e.eventType === 'checked-out') opening = null;
+    else if (e.eventType === 'checked-in' && !opening) opening = { event: e, deadline: openedBy(e, shift).deadline };
   }
-  if (opening && expired(now)) forgotten.push(opening);
+  if (opening && now > opening.deadline) forgotten.push(opening.event);
   return forgotten;
-}
-
-/** When the shift that began on `workDate` is due to end, in Indian time. */
-export function shiftEndAt(workDate: string, shift: { startTime: string; endTime: string }): Date {
-  const end = new Date(`${workDate}T${shift.endTime}:00+05:30`);
-  if (shift.endTime < shift.startTime) end.setTime(end.getTime() + 24 * 60 * 60 * 1000);
-  return end;
 }
 
 /** Whether a manual punch fits between the others, and which work day it belongs to. `events` are oldest first. */
 export function placeCorrection(
   events: AttendanceEventLite[],
   add: { eventType: string; timestamp: Date },
-  workDate: string,
-): { ok: true; workDate: string } | { ok: false; error: string } {
+  shift?: Hours,
+): { ok: true; workDate: string; shiftStart: string; shiftEnd: string } | { ok: false; error: string } {
   const at = add.timestamp;
-  const open = openShift(events.filter((e) => e.timestamp <= at), at);
+  const open = openShift(events.filter((e) => e.timestamp <= at), at, shift);
   const next = events.find((e) => e.timestamp > at);
-  const away = !!open && (!!open.lunchStartedAt || open.last.eventType === 'tea-break');
+  const day = dayOf(open, at, shift);
+  const deadline = open?.deadline ?? checkoutDeadline(day.workDate, shiftTimes(shift));
+  const nextSameDay = next && next.timestamp <= deadline ? next.eventType : null;
   const refuse = (error: string) => ({ ok: false as const, error });
 
   if (add.eventType === 'checked-in') {
-    if (open && !away) return refuse('Worker is already checked in at that time');
-    if (next?.eventType === 'checked-in') return refuse('There is already a check-in right after that time');
+    if (open && !isAway(open)) return refuse('Worker is already checked in at that time');
+    if (nextSameDay === 'checked-in') return refuse('There is already a check-in right after that time');
   } else if (!open) {
     return refuse('There is no check-in before that time');
-  } else if (add.eventType === 'checked-out' && next?.eventType === 'checked-out') {
+  } else if (add.eventType === 'checked-out' && nextSameDay === 'checked-out') {
     return refuse('There is already a check-out right after that time');
   }
-  return { ok: true, workDate: open?.workDate ?? workDate };
+  return { ok: true, ...day };
 }

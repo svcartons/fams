@@ -3,7 +3,8 @@ import prisma from '../../db';
 import { writeAuditLog } from '../../utils/audit';
 import { getSettingsMap } from '../../utils/settingsCache';
 import { sendWebhookNotification } from '../../utils/notifications';
-import { forgottenShifts, openShift, shiftEndAt } from './punchRules';
+import { shiftEndAt } from '../../utils/shiftTimes';
+import { forgottenShifts, openShift } from './punchRules';
 
 export async function enforceSnapshotRetention(): Promise<void> {
   const settings = await getSettingsMap();
@@ -35,7 +36,7 @@ export async function checkMissedPunches(now: Date = new Date()): Promise<void> 
   if (settings.notif_missed_punch !== 'true') return;
 
   const workers = await prisma.worker.findMany({
-    where: { isActive: true, shiftId: { not: null } },
+    where: { isActive: true },
     include: {
       shift: true,
       attendanceEvents: {
@@ -47,11 +48,13 @@ export async function checkMissedPunches(now: Date = new Date()): Promise<void> 
 
   const late = new Map<string, { name: string; endTime: string; count: number }>();
   for (const w of workers) {
-    const open = openShift(w.attendanceEvents, now);
-    if (!open || !w.shift || now <= shiftEndAt(open.workDate, w.shift)) continue;
-    const entry = late.get(w.shift.id) ?? { name: w.shift.name, endTime: w.shift.endTime, count: 0 };
+    const open = openShift(w.attendanceEvents, now, w.shift);
+    if (!open || now <= shiftEndAt(open.workDate, open.times)) continue;
+    const name = w.shift?.name ?? 'No shift';
+    const key = `${name} ${open.times.endTime}`;
+    const entry = late.get(key) ?? { name, endTime: open.times.endTime, count: 0 };
     entry.count += 1;
-    late.set(w.shift.id, entry);
+    late.set(key, entry);
   }
 
   for (const shift of late.values()) {
@@ -67,7 +70,10 @@ export async function flagForgottenCheckouts(now: Date = new Date()): Promise<nu
   const events = await prisma.attendanceEvent.findMany({
     where: { timestamp: { gte: new Date(now.getTime() - 7 * 86400000), lte: now } },
     orderBy: { timestamp: 'asc' },
-    select: { id: true, workerId: true, eventType: true, timestamp: true, workDate: true, reviewReasons: true },
+    select: {
+      id: true, workerId: true, eventType: true, timestamp: true, workDate: true, shiftStart: true, shiftEnd: true, reviewReasons: true,
+      worker: { select: { shift: true } },
+    },
   });
   const byWorker = new Map<string, typeof events>();
   for (const e of events) {
@@ -78,7 +84,7 @@ export async function flagForgottenCheckouts(now: Date = new Date()): Promise<nu
 
   let flagged = 0;
   for (const list of byWorker.values()) {
-    for (const opening of forgottenShifts(list, now)) {
+    for (const opening of forgottenShifts(list, now, list[0].worker.shift)) {
       const reasons = opening.reviewReasons?.split(',') ?? [];
       if (reasons.includes('no_checkout')) continue;
       await prisma.attendanceEvent.update({

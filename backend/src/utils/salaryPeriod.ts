@@ -2,7 +2,7 @@ import prisma from '../db';
 import { getSettingsMap } from './settingsCache';
 import { buildPayrollSettings, computeDailyPayFromSplit, type PayrollSettings } from './payrollRules';
 import { computeDayWork, splitRegularAndOvertime } from './attendanceCalc';
-import { computeWorkDate, getTodayWorkDate, useMidnightRollover } from '../modules/punches';
+import { calendarDate, getTodayWorkDate } from '../modules/punches';
 
 export type SalaryDayBreakdown = {
   date: string;
@@ -137,11 +137,8 @@ function breakSettings(ps: PayrollSettings) {
   };
 }
 
-function eventWorkDate(
-  e: { workDate: string | null; timestamp: Date },
-  midnightAlgo: boolean,
-): string {
-  return e.workDate || computeWorkDate(new Date(e.timestamp), midnightAlgo);
+function eventWorkDate(e: { workDate: string | null; timestamp: Date }): string {
+  return e.workDate || calendarDate(new Date(e.timestamp));
 }
 
 /** Build salary report for an inclusive workDate range. */
@@ -153,7 +150,6 @@ export async function buildSalaryPeriodReport(opts: {
   const settings = await getSettingsMap();
   const ps = buildPayrollSettings(settings);
   const bs = breakSettings(ps);
-  const midnightAlgo = await useMidnightRollover();
   const todayWorkDate = await getTodayWorkDate();
   const currency = settings.payroll_currency || 'INR';
 
@@ -212,7 +208,7 @@ export async function buildSalaryPeriodReport(opts: {
 
       const eventsByDay = new Map<string, typeof w.attendanceEvents>();
       for (const e of w.attendanceEvents) {
-        const d = eventWorkDate(e, midnightAlgo);
+        const d = eventWorkDate(e);
         if (d < opts.from || d > opts.to) continue;
         if (!eventsByDay.has(d)) eventsByDay.set(d, []);
         eventsByDay.get(d)!.push(e);

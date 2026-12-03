@@ -67,6 +67,8 @@ model AttendanceEvent {
   occurredAt DateTime?
   receivedAt DateTime        @default(now())
   workDate   String?
+  shiftStart String?         // "HH:mm" of the shift this punch was made under
+  shiftEnd   String?
   terminalId String?         // ID of the mobile terminal that logged this scan (null = web dashboard)
   actorId    String?
   clientEventId String?      @unique

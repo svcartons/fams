@@ -6,8 +6,8 @@ import { sendWebhookNotification } from '../../utils/notifications';
 import { writeAuditLog } from '../../utils/audit';
 import { computeDayWork } from '../../utils/attendanceCalc';
 import { buildPayrollSettings } from '../../utils/payrollRules';
-import { AUTO_PUNCH_COOLDOWN_MS, MAX_SHIFT_MS, currentStatus, decidePunch, openShift, placeCorrection, type PunchDecision, type PunchType } from './punchRules';
-import { getTodayWorkDate, getWorkDateForTimestamp, statusEventsWhere } from './rollover';
+import { AUTO_PUNCH_COOLDOWN_MS, currentStatus, decidePunch, openShift, placeCorrection, type PunchDecision, type PunchType } from './punchRules';
+import { getTodayWorkDate, statusEventsWhere } from './rollover';
 import { mergeReview, oldPunchFlags, reviewFields, withoutReason } from './rules';
 import { savePunchPhoto } from './photos';
 
@@ -24,6 +24,7 @@ export type SyncResult = {
 
 /** How far back a worker's punches are read to decide what the next one means. */
 const HISTORY_MS = 48 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Any punch for this worker less than the cooldown before or after `at`. */
 export function findRecentPunch(workerId: string, at: Date, db: Prisma.TransactionClient = prisma) {
@@ -66,7 +67,6 @@ type NewPunch = {
 
 /** Decides what a punch means and stores it, one punch per worker at a time. */
 async function storePunch(worker: Worker & { shift: Shift | null }, p: NewPunch) {
-  const today = await getWorkDateForTimestamp(p.at);
   return withWorkerLock(worker.id, async (tx) => {
     if (p.requested === 'auto' || p.requested === 'lunch-break') {
       const recent = await findRecentPunch(worker.id, p.at, tx);
@@ -76,11 +76,11 @@ async function storePunch(worker: Worker & { shift: Shift | null }, p: NewPunch)
       where: { workerId: worker.id, timestamp: { gte: new Date(p.at.getTime() - HISTORY_MS), lte: p.at } },
       orderBy: { timestamp: 'asc' },
     });
-    const decision: PunchDecision = decidePunch({ requested: p.requested, events, at: p.at, workDate: today, shift: worker.shift });
+    const decision: PunchDecision = decidePunch({ requested: p.requested, events, at: p.at, shift: worker.shift });
     if (!decision.ok) return { kind: 'refused' as const, error: decision.error };
 
     const later = await tx.attendanceEvent.findFirst({
-      where: { workerId: worker.id, timestamp: { gt: p.at, lte: new Date(p.at.getTime() + MAX_SHIFT_MS) } },
+      where: { workerId: worker.id, timestamp: { gt: p.at, lte: new Date(p.at.getTime() + DAY_MS) } },
     });
     const event = await tx.attendanceEvent.create({
       data: {
@@ -92,6 +92,8 @@ async function storePunch(worker: Worker & { shift: Shift | null }, p: NewPunch)
         occurredAt: p.at,
         receivedAt: new Date(),
         workDate: decision.workDate,
+        shiftStart: decision.shiftStart,
+        shiftEnd: decision.shiftEnd,
         actorId: p.actorId,
         clientEventId: p.clientEventId,
         deviceSequence: p.deviceSequence,
@@ -115,22 +117,25 @@ function logRefusal(actor: PunchActor, employeeCode: string, reason: string, occ
   });
 }
 
+const currentShiftOf = async (workerId: string) =>
+  (await prisma.worker.findUnique({ where: { id: workerId }, include: { shift: true } }))?.shift;
+
 /** Where a manual correction goes among the worker's punches, or why it does not fit. */
 export async function checkCorrection(workerId: string, eventType: string, at: Date) {
   const events = await prisma.attendanceEvent.findMany({
-    where: { workerId, timestamp: { gte: new Date(at.getTime() - MAX_SHIFT_MS), lte: new Date(at.getTime() + MAX_SHIFT_MS) } },
+    where: { workerId, timestamp: { gte: new Date(at.getTime() - HISTORY_MS), lte: new Date(at.getTime() + DAY_MS) } },
     orderBy: { timestamp: 'asc' },
   });
-  return placeCorrection(events, { eventType, timestamp: at }, await getWorkDateForTimestamp(at));
+  return placeCorrection(events, { eventType, timestamp: at }, await currentShiftOf(workerId));
 }
 
 /** A check-out has been added at `at`: the shift it closes is no longer forgotten. */
 export async function resolveForgottenFlag(workerId: string, at: Date): Promise<void> {
   const events = await prisma.attendanceEvent.findMany({
-    where: { workerId, timestamp: { gte: new Date(at.getTime() - MAX_SHIFT_MS), lt: at } },
+    where: { workerId, timestamp: { gte: new Date(at.getTime() - HISTORY_MS), lt: at } },
     orderBy: { timestamp: 'asc' },
   });
-  const open = openShift(events, at);
+  const open = openShift(events, at, await currentShiftOf(workerId));
   const opening = events.find((e) => e.timestamp.getTime() === open?.startedAt.getTime());
   if (!opening || !opening.reviewReasons?.split(',').includes('no_checkout')) return;
   await prisma.attendanceEvent.update({ where: { id: opening.id }, data: withoutReason(opening.reviewReasons, 'no_checkout') });
@@ -179,6 +184,7 @@ export async function liveStatus(now: Date = new Date()) {
   const workers = await prisma.worker.findMany({
     where: { isActive: true },
     include: {
+      shift: true,
       attendanceEvents: {
         where: statusEventsWhere(todayWorkDate, now),
         orderBy: { timestamp: 'asc' },
@@ -187,7 +193,7 @@ export async function liveStatus(now: Date = new Date()) {
   });
 
   return workers.map((w: any) => {
-    const status = currentStatus(w.attendanceEvents, now, todayWorkDate);
+    const status = currentStatus(w.attendanceEvents, now, todayWorkDate, w.shift);
     // Yesterday's finished punches are not today's last event
     const shown = status === 'absent' || status === 'checked-out'
       ? w.attendanceEvents.filter((e: any) => e.workDate === todayWorkDate)

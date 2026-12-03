@@ -88,7 +88,6 @@ router.patch('/:id/approve', async (req: Request, res: Response) => {
     const eventTimestamp = existing.correctedTime || new Date();
     const place = await checkCorrection(existing.workerId, existing.eventType, eventTimestamp);
     if (!place.ok) return res.status(400).json({ error: place.error });
-    const workDate = place.workDate;
 
     // Start a transaction: Update status AND insert attendance event
     const [correction, appliedEvent] = await prisma.$transaction([
@@ -113,7 +112,9 @@ router.patch('/:id/approve', async (req: Request, res: Response) => {
           actorId: (req as any).user?.id,
           syncStatus: 'accepted',
           // hourlyRate is deprecated
-          workDate,
+          workDate: place.workDate,
+          shiftStart: place.shiftStart,
+          shiftEnd: place.shiftEnd,
         }
       })
     ]);

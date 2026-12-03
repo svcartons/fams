@@ -16,6 +16,7 @@ router.get('/', async (_req: Request, res: Response) => {
       prisma.worker.findMany({
         where: { isActive: true },
         include: {
+          shift: true,
           attendanceEvents: {
             where: statusEventsWhere(todayWorkDate),
             orderBy: { timestamp: 'asc' },
@@ -73,7 +74,7 @@ router.get('/', async (_req: Request, res: Response) => {
     const breakWorkers: typeof workers = [];
 
     for (const w of workers) {
-      const status = currentStatus(w.attendanceEvents, now, todayWorkDate);
+      const status = currentStatus(w.attendanceEvents, now, todayWorkDate, w.shift);
       const todayEvents = w.attendanceEvents.filter((e) => e.workDate === todayWorkDate);
       statusMap[status] = (statusMap[status] ?? 0) + 1;
 
@@ -119,7 +120,7 @@ router.get('/', async (_req: Request, res: Response) => {
     const capacityAlertsOn = settingsMap.shiftCapacityAlerts === 'true';
     for (const s of shifts) {
       const present = s.workers.filter((w: any) => {
-        const st = currentStatus(w.attendanceEvents, now, todayWorkDate);
+        const st = currentStatus(w.attendanceEvents, now, todayWorkDate, s);
         return st === 'checked-in' || st === 'tea-break' || st === 'lunch-break';
       }).length;
       const pct = s.capacity > 0 ? Math.round((present / s.capacity) * 100) : 0;
@@ -146,7 +147,7 @@ router.get('/', async (_req: Request, res: Response) => {
 
     const shiftData = shifts.map((s: any) => {
       const present = s.workers.filter((w: any) => {
-        const st = currentStatus(w.attendanceEvents, now, todayWorkDate);
+        const st = currentStatus(w.attendanceEvents, now, todayWorkDate, s);
         return st === 'checked-in' || st === 'tea-break' || st === 'lunch-break';
       }).length;
       return {

@@ -14,7 +14,6 @@ export const SETTINGS_DEFAULTS: Record<string, string> = {
   gracePeriod: '10',
   earlyCheckout: '15',
   maxConsecutiveDays: '6',
-  midnightAlgo: 'true',
   autoBreakLog: 'false',
   weekendMultiplier: '1.5',
   holidayMultiplier: '2.0',

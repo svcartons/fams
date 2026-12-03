@@ -126,8 +126,11 @@ try {
   assert.equal(older.reviewStatus, 'pending');
   assert.ok(older.reviewReasons.includes('out_of_order'));
 
-  // A shift left open past 16 hours is flagged once, and stays accepted after review
-  const stale = await punch({ employeeCode: 'P8', occurredAt: new Date(Date.now() - 20 * 3600000).toISOString() });
+  // Punches remember the shift they were made under; no shift assigned means 9 to 5
+  assert.deepEqual([first.body.shiftStart, first.body.shiftEnd], ['09:00', '17:00']);
+
+  // A shift left open too long is flagged once, and stays accepted after review
+  const stale = await punch({ employeeCode: 'P8', occurredAt: new Date(Date.now() - 40 * 3600000).toISOString() });
   assert.equal(stale.status, 201, JSON.stringify(stale.body));
   await db.attendanceEvent.update({ where: { id: stale.body.id }, data: { reviewStatus: 'none', reviewReasons: null } });
   const { flagForgottenCheckouts } = require('../dist/modules/punches/jobs.js');
@@ -149,16 +152,19 @@ try {
   // Approving the missing check-out clears the flag; a correction that breaks the order is refused
   const p9 = await db.worker.findUnique({ where: { employeeCode: 'P9' } });
   const hoursAgo = (n) => new Date(Date.now() - n * 3600000);
-  const forgotten = await db.attendanceEvent.create({ data: { workerId: p9.id, eventType: 'checked-in', timestamp: hoursAgo(20), workDate: new Date(hoursAgo(20).getTime() + IST).toISOString().slice(0, 10) } });
+  const pastDate = new Date(Date.now() - 3 * 86400000 + IST).toISOString().slice(0, 10);
+  const pastAt = (hm) => new Date(`${pastDate}T${hm}:00+05:30`);
+  const forgotten = await db.attendanceEvent.create({ data: { workerId: p9.id, eventType: 'checked-in', timestamp: pastAt('09:00'), workDate: pastDate } });
   assert.equal(await flagForgottenCheckouts(), 1);
   const correction = (eventType, correctedTime) => db.manualCorrection.create({ data: { workerId: p9.id, requestedBy: 'e2e', reason: 'x', eventType, correctedTime, status: 'pending' } });
   const approve = (id) => call(`/corrections/${id}/approve`, { token: admin, method: 'PATCH' });
-  const fix = await correction('checked-out', hoursAgo(12));
+  const fix = await correction('checked-out', pastAt('17:00'));
   const fixed = await approve(fix.id);
   assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
   assert.equal((await db.attendanceEvent.findUnique({ where: { id: forgotten.id } })).reviewStatus, 'accepted');
   const applied = await db.attendanceEvent.findFirst({ where: { workerId: p9.id, method: 'manual' } });
   assert.equal(applied.workDate, forgotten.workDate);
+  assert.deepEqual([applied.shiftStart, applied.shiftEnd], ['09:00', '17:00']);
   assert.equal((await punch({ employeeCode: 'P9', occurredAt: hoursAgo(0.2).toISOString() })).status, 201);
   const wrong = await correction('checked-in', hoursAgo(0.1));
   assert.deepEqual(await approve(wrong.id), { status: 400, body: { error: 'Worker is already checked in at that time' } });
