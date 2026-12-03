@@ -25,7 +25,8 @@ backend/prisma/*.db-shm
 backend/prisma/*.db-wal
 backend/prisma/generated-client/
 
-# Runtime backups (may contain PII)
+# Database dumps and runtime backups (may contain PII)
+backend/data_dump.json
 backend/backups/
 
 # Built app binaries
