@@ -135,7 +135,7 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
         show('challenge', displayName);
 
         const stats = debug ? createLiveStats() : null;
-        let look: { t: number; ms: number; points?: { x: number; y: number }[] } | null = null;
+        let look: { t: number; ms: number; eyes?: number } | null = null;
 
         const result = await runChallenge(challenge, employeeCode, {
           now: () => performance.now(),
@@ -143,7 +143,7 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
           detectFrame: async () => {
             const t = performance.now();
             const frame = await detectLandmarks(o().videoRef.current!);
-            look = { t, ms: performance.now() - t, points: frame.faces === 1 ? frame.points : undefined };
+            look = { t, ms: performance.now() - t, eyes: frame.faces === 1 ? frame.eyes : undefined };
             return frame;
           },
           verify: async (quick) => {
@@ -157,7 +157,7 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
             o().lastActivityRef.current = Date.now();
             setView({ id, challenge, state, retry: false });
             if (stats && look) {
-              stats.frame(look.t, look.ms, look.points, state);
+              stats.frame(look.t, look.ms, look.eyes, state);
               setReadout(stats.lines());
             }
           },

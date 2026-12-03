@@ -2,7 +2,7 @@
  * Numbers behind one live-check attempt, shown on the kiosk with ?livedebug to tune the
  * thresholds on a real camera. Only eye and timing figures; nothing is stored or sent.
  */
-import { BLINK_CLOSE, BLINK_OPEN, eyeAspectRatio, type LivenessState, type Pt } from './liveness.ts';
+import { BLINK_CLOSE, BLINK_OPEN, type LivenessState } from './liveness.ts';
 
 const RECENT = 24;
 
@@ -22,8 +22,8 @@ export function createLiveStats() {
   const checks: number[] = [];
   const recent: string[] = [];
 
-  /** `t`: when the look started; `ms`: how long detection took; no points: no single face. */
-  function frame(t: number, ms: number, points: Pt[] | undefined, state: LivenessState) {
+  /** `t`: when the look started; `ms`: how long detection took; `eyes` is missing without a single face. */
+  function frame(t: number, ms: number, eyes: number | undefined, state: LivenessState) {
     const learning = step === 'baseline';
     if (state.status === 'running') {
       step = state.step;
@@ -33,13 +33,12 @@ export function createLiveStats() {
     lastT = t;
     detections.push(ms);
 
-    const ear = points ? eyeAspectRatio(points) : null;
-    if (ear === null) missing += 1;
-    else if (learning) open.push(ear);
+    if (eyes === undefined) missing += 1;
+    else if (learning) open.push(eyes);
 
     if (step !== 'blink') return;
     const base = open.reduce((a, b) => a + b, 0) / open.length;
-    const share = ear === null || !open.length ? null : ear / base;
+    const share = eyes === undefined || !open.length ? null : eyes / base;
     if (share !== null) lowest = lowest === null ? share : Math.min(lowest, share);
     recent.push(share === null ? '--' : String(percent(share)));
     if (recent.length > RECENT) recent.shift();

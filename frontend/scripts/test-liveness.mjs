@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { makeChallenge, eyeAspectRatio, yawOffset, createLivenessTracker } from '../src/modules/kiosk/liveness.ts';
+import { makeChallenge, eyeOpenness, yawOffset, createLivenessTracker } from '../src/modules/kiosk/liveness.ts';
 
 /** 68 points with a given eye openness and head turn (yaw > 0 = the worker's right, raw camera image). */
 function points({ ear = 0.3, yaw = 0, x = 320 } = {}) {
@@ -16,7 +16,8 @@ function points({ ear = 0.3, yaw = 0, x = 320 } = {}) {
   p[30] = { x: x - yaw * 60, y: 130 };
   return p;
 }
-const face = (t, o = {}) => ({ t, faces: 1, points: points(o), box: { x: (o.x ?? 320) - 60, y: 60, width: 120, height: 120 } });
+// `ear` is how open the eyes are: 1 = wide open, 0 = shut
+const face = (t, o = {}) => ({ t, faces: 1, points: points(o), eyes: o.ear ?? 0.3, box: { x: (o.x ?? 320) - 60, y: 60, width: 120, height: 120 } });
 const empty = (t) => ({ t, faces: 0 });
 
 /** Feeds frames every 100 ms and remembers the last state. */
@@ -47,8 +48,15 @@ for (let i = 0; i < 50; i++) {
 }
 
 // measures
-assert.ok(Math.abs(eyeAspectRatio(points({ ear: 0.3 })) - 0.3) < 0.01);
-assert.ok(Math.abs(eyeAspectRatio(points({ ear: 0.1 })) - 0.1) < 0.01);
+const scores = (left, right) => [
+  { categoryName: 'jawOpen', score: 0.9 },
+  { categoryName: 'eyeBlinkLeft', score: left },
+  { categoryName: 'eyeBlinkRight', score: right },
+];
+assert.ok(Math.abs(eyeOpenness(scores(0.1, 0.1)) - 0.9) < 1e-9);
+assert.ok(Math.abs(eyeOpenness(scores(0.8, 0.6)) - 0.3) < 1e-9);
+assert.equal(eyeOpenness([]), undefined);
+assert.equal(eyeOpenness(undefined), undefined);
 assert.ok(Math.abs(yawOffset(points({ yaw: 0.25 }), false) - 0.25) < 0.01);
 assert.ok(Math.abs(yawOffset(points({ yaw: 0.25 }), true) + 0.25) < 0.01);
 
@@ -166,6 +174,16 @@ for (const width of [60, 200]) {
   d.run(1700);
   assert.equal(d.run(100, { yaw: -0.3 }).frontal, false, 'head turned');
   assert.equal(d.run(100).frontal, true);
+}
+
+// a look without an eye reading counts as a missed face, never as open or shut eyes
+{
+  const t = createLivenessTracker(challenge(1));
+  const noEyes = (ms) => ({ ...face(ms), eyes: undefined });
+  t.update(face(0));
+  t.update(face(600));
+  assert.equal(t.update(noEyes(700)).blinksSeen, 0);
+  assert.deepEqual(t.update(noEyes(1700)), { status: 'failed', reason: 'face_lost' });
 }
 
 // multiple faces

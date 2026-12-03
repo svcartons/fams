@@ -1,11 +1,13 @@
 /**
  * The live check: blink an exact number of times, then turn the head twice, within a time limit.
- * Pure: it is fed the 68 face points frame by frame, so it is unit-tested without a camera.
+ * Pure: it is fed the face points and eye openness frame by frame, so it is unit-tested without
+ * a camera.
  */
 export type Turn = 'left' | 'right';
 export type Challenge = { blinks: number; turns: [Turn, Turn] };
 export type Pt = { x: number; y: number };
-export type Frame = { t: number; faces: number; points?: Pt[]; box?: { x: number; y: number; width: number; height: number } };
+/** `eyes`: how open they are, 1 = wide open, 0 = shut. */
+export type Frame = { t: number; faces: number; points?: Pt[]; eyes?: number; box?: { x: number; y: number; width: number; height: number } };
 export type FailReason = 'timeout' | 'extra_blink' | 'wrong_turn' | 'face_lost' | 'face_jump' | 'multiple_faces';
 export type LivenessState =
   /** `frontal`: straight on with eyes open, so the face can be identified */
@@ -13,9 +15,9 @@ export type LivenessState =
   | { status: 'passed' }
   | { status: 'failed'; reason: FailReason };
 
-/** Eye openness, as a share of the open-eye baseline. */
-export const BLINK_CLOSE = 0.7;
-export const BLINK_OPEN = 0.85;
+/** Eye openness, as a share of the open-eye baseline. Not yet tuned on real cameras. */
+export const BLINK_CLOSE = 0.6;
+export const BLINK_OPEN = 0.8;
 export const BASELINE_MS = 500;
 /** Wait after the last asked blink, to catch extra ones. */
 export const SETTLE_MS = 1500;
@@ -37,10 +39,12 @@ export function makeChallenge(rand: () => number = Math.random): Challenge {
 
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export function eyeAspectRatio(points: Pt[]): number {
-  const ear = (s: number) =>
-    (dist(points[s + 1], points[s + 5]) + dist(points[s + 2], points[s + 4])) / (2 * dist(points[s], points[s + 3]));
-  return (ear(36) + ear(42)) / 2;
+/** Eye openness from MediaPipe's blink scores (0 = open, 1 = shut), averaged over both eyes. */
+export function eyeOpenness(scores: { categoryName: string; score: number }[] | undefined): number | undefined {
+  const blink = (side: string) => scores?.find((c) => c.categoryName === `eyeBlink${side}`)?.score;
+  const left = blink('Left');
+  const right = blink('Right');
+  return left === undefined || right === undefined ? undefined : 1 - (left + right) / 2;
 }
 
 const eyeCentre = (points: Pt[], s: number): Pt => ({
@@ -79,7 +83,7 @@ export function createLivenessTracker(c: Challenge, opts: { mirrored?: boolean; 
   let startT: number | null = null;
   let lastFaceT = 0;
   let lastBox: Frame['box'];
-  const base = { n: 0, ear: 0, yaw: 0 };
+  const base = { n: 0, eyes: 0, yaw: 0 };
   let step: 'baseline' | 'blink' | 'turn1' | 'turn2' = 'baseline';
   let blinks = 0;
   let closed = false;
@@ -98,7 +102,7 @@ export function createLivenessTracker(c: Challenge, opts: { mirrored?: boolean; 
     if (f.t - startT > timeoutMs) return fail('timeout');
     if (f.faces > 1) return fail('multiple_faces');
     frontal = false;
-    if (f.faces === 0 || !f.points || !f.box) {
+    if (f.faces === 0 || !f.points || !f.box || f.eyes === undefined) {
       // Needs two misses in a row: on a slow tablet one frame can take over a second
       missed += 1;
       return missed >= 2 && f.t - lastFaceT > FACE_LOST_MS ? fail('face_lost') : running();
@@ -109,14 +113,14 @@ export function createLivenessTracker(c: Challenge, opts: { mirrored?: boolean; 
     lastBox = f.box;
     lastFaceT = f.t;
 
-    const ear = eyeAspectRatio(f.points);
+    const eyes = f.eyes;
     const yaw = yawOffset(f.points, opts.mirrored ?? false);
 
-    const straight = () => ear > BLINK_OPEN * base.ear && Math.abs(yaw - base.yaw) <= CENTRE_MAX;
+    const straight = () => eyes > BLINK_OPEN * base.eyes && Math.abs(yaw - base.yaw) <= CENTRE_MAX;
 
     if (step === 'baseline') {
       base.n += 1;
-      base.ear += (ear - base.ear) / base.n;
+      base.eyes += (eyes - base.eyes) / base.n;
       base.yaw += (yaw - base.yaw) / base.n;
       if (f.t - startT >= BASELINE_MS) {
         step = 'blink';
@@ -126,10 +130,10 @@ export function createLivenessTracker(c: Challenge, opts: { mirrored?: boolean; 
     }
 
     if (step === 'blink') {
-      if (!closed && ear < BLINK_CLOSE * base.ear) {
+      if (!closed && eyes < BLINK_CLOSE * base.eyes) {
         if (blinks === c.blinks) return fail('extra_blink');
         closed = true;
-      } else if (closed && ear > BLINK_OPEN * base.ear) {
+      } else if (closed && eyes > BLINK_OPEN * base.eyes) {
         closed = false;
         blinks += 1;
         lastBlinkT = f.t;

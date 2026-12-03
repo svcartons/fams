@@ -2874,7 +2874,7 @@ body { overflow-x: hidden; }
 /* Kiosk live check */
 .fams-kiosk-readout {
   position: absolute;
-  top: 8px;
+  bottom: 84px;
   left: 8px;
   right: 8px;
   z-index: 40;

@@ -69,7 +69,7 @@ function points({ ear = 0.3, yaw = 0 } = {}) {
   return p;
 }
 const box = { x: 260, y: 60, width: 120, height: 120 };
-const one = (o) => ({ faces: 1, points: points(o), box });
+const one = (o) => ({ faces: 1, points: points(o), eyes: o?.ear ?? 0.3, box });
 const repeat = (n, f) => Array.from({ length: n }, () => f);
 const passing = [...repeat(7, one()), one({ ear: 0.1 }), ...repeat(20, one()), ...repeat(3, one({ yaw: -0.3 })), ...repeat(3, one()), one({ yaw: 0.3 })];
 
@@ -135,5 +135,15 @@ assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'passed', distance: 0.
 
 r = deps({ checks: [me], cancelAfter: 3 });
 assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'cancelled' });
+
+// Time already spent looking is not waited again, so slow devices do not miss blinks
+r = deps({ checks: [me], cancelAfter: 3 });
+const waits = [];
+const plain = r.d.detectFrame;
+const wait = r.d.wait;
+r.d.detectFrame = async () => { await wait(150); return plain(); };
+r.d.wait = async (ms) => { waits.push(ms); await wait(ms); };
+await runChallenge(c, 'A', r.d);
+assert.ok(waits.length > 0 && waits.every((ms) => ms === 20), `waits ${waits}`);
 
 console.log('challenge checks passed');
