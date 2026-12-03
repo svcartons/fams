@@ -500,7 +500,6 @@ export interface SystemSettings {
   teaBreakDuration: string;
   lunchBreakDuration: string;
   breakOvertimeAlert: string;
-  standardWorkHours: string;
   overtimeThreshold: string;
   deductBreaks: string;
   perm_supervisor_salary_view: string;
@@ -513,7 +512,6 @@ export interface SystemSettings {
   gracePeriod?: string;
   earlyCheckout?: string;
   maxConsecutiveDays?: string;
-  midnightAlgo?: string;
   autoBreakLog?: string;
   weekendMultiplier?: string;
   holidayMultiplier?: string;

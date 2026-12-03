@@ -19,7 +19,7 @@ const REASONS: Record<string, string> = {
   borderline: 'Borderline face match',
   liveness_off: 'Live check off',
   no_checkout: 'Forgot to check out',
-  long_shift: 'Shift over 14 hours',
+  long_shift: 'Shift over 16 hours',
   long_lunch: 'Lunch over 2 hours',
   second_lunch: 'Second lunch',
   out_of_order: 'Arrived out of order',
