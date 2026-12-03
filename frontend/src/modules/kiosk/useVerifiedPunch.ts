@@ -13,6 +13,7 @@ import { captureSnapshot, detectLandmarks, verifyFace } from './faceEngine';
 import { makeChallenge, type Challenge, type LivenessState } from './liveness';
 import { createChallengeGate } from './challengeGate';
 import { runChallenge } from './runChallenge';
+import { createLiveStats } from './liveStats';
 
 const RETRY_PAUSE_MS = 1500;
 const REVOKED = 'Kiosk token was regenerated or revoked. Unlock this device again.';
@@ -54,6 +55,9 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
   const runRef = useRef(0);
   const [gate] = useState(createChallengeGate);
   const [view, setView] = useState<ChallengeView | null>(null);
+  /** Add ?livedebug to the kiosk address to see the numbers behind each live check. */
+  const [debug] = useState(() => new URLSearchParams(window.location.search).has('livedebug'));
+  const [readout, setReadout] = useState<string[]>([]);
 
   const cancel = useCallback(() => {
     runRef.current += 1;
@@ -130,19 +134,40 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
         o().setWorkerName(displayName);
         show('challenge', displayName);
 
+        const stats = debug ? createLiveStats() : null;
+        let look: { t: number; ms: number; points?: { x: number; y: number }[] } | null = null;
+
         const result = await runChallenge(challenge, employeeCode, {
           now: () => performance.now(),
           wait: sleep,
-          detectFrame: () => detectLandmarks(o().videoRef.current!),
-          verify: (quick) =>
-            verifyFace(o().videoRef.current!, quick || o().runtimeRef.current.useTinyDetector, o().matcherRef.current!),
+          detectFrame: async () => {
+            const t = performance.now();
+            const frame = await detectLandmarks(o().videoRef.current!);
+            look = { t, ms: performance.now() - t, points: frame.faces === 1 ? frame.points : undefined };
+            return frame;
+          },
+          verify: async (quick) => {
+            const t = performance.now();
+            const check = await verifyFace(o().videoRef.current!, quick || o().runtimeRef.current.useTinyDetector, o().matcherRef.current!);
+            stats?.check(performance.now() - t);
+            return check;
+          },
           cancelled: stale,
           onState: (state) => {
             o().lastActivityRef.current = Date.now();
             setView({ id, challenge, state, retry: false });
+            if (stats && look) {
+              stats.frame(look.t, look.ms, look.points, state);
+              setReadout(stats.lines());
+            }
           },
         });
         if (result.kind === 'cancelled') return;
+        if (stats) {
+          stats.end(`asked ${challenge.blinks} blinks · ${result.kind === 'failed' ? `failed ${result.reason}` : 'passed'}`);
+          setReadout(stats.lines());
+          console.info(`[LiveCheck]\n${stats.lines().join('\n')}`);
+        }
 
         if (result.kind === 'passed') {
           const livenessAttempts = gate.passed(Date.now());
@@ -175,8 +200,8 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
         if (!stale()) fail(err?.message || 'Scan failed');
       }
     },
-    [gate]
+    [gate, debug]
   );
 
-  return { confirmed, cancel, faceSeen, view };
+  return { confirmed, cancel, faceSeen, view, readout };
 }
