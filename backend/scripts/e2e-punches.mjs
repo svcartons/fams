@@ -154,7 +154,7 @@ try {
   const hoursAgo = (n) => new Date(Date.now() - n * 3600000);
   const pastDate = new Date(Date.now() - 3 * 86400000 + IST).toISOString().slice(0, 10);
   const pastAt = (hm) => new Date(`${pastDate}T${hm}:00+05:30`);
-  const forgotten = await db.attendanceEvent.create({ data: { workerId: p9.id, eventType: 'checked-in', timestamp: pastAt('09:00'), workDate: pastDate } });
+  const forgotten = await db.attendanceEvent.create({ data: { workerId: p9.id, eventType: 'checked-in', timestamp: pastAt('09:00'), workDate: pastDate, shiftStart: '09:00', shiftEnd: '17:00' } });
   assert.equal(await flagForgottenCheckouts(), 1);
   const correction = (eventType, correctedTime) => db.manualCorrection.create({ data: { workerId: p9.id, requestedBy: 'e2e', reason: 'x', eventType, correctedTime, status: 'pending' } });
   const approve = (id) => call(`/corrections/${id}/approve`, { token: admin, method: 'PATCH' });
@@ -169,6 +169,18 @@ try {
   const wrong = await correction('checked-in', hoursAgo(0.1));
   assert.deepEqual(await approve(wrong.id), { status: 400, body: { error: 'Worker is already checked in at that time' } });
   assert.equal((await db.manualCorrection.findUnique({ where: { id: wrong.id } })).status, 'pending');
+
+  // Moving a worker to another shift does not re-price a day already worked
+  const shift = await db.shift.create({ data: { name: `e2e night ${Date.now()}`, startTime: '20:00', endTime: '06:00', capacity: 5 } });
+  await db.worker.update({ where: { id: p9.id }, data: { shiftId: shift.id, dailyWage: 800, overtimeRate: 100 } });
+  const salary = await call(`/report/salary?month=${pastDate.slice(0, 7)}`, { token: admin });
+  assert.equal(salary.status, 200, JSON.stringify(salary.body));
+  const worked = salary.body.records.find((r) => r.employeeCode === 'P9').dailyBreakdown.find((d) => d.date === pastDate);
+  assert.deepEqual([worked.regularHours, worked.overtimeHours], [8, 0]);
+  assert.equal((await call(`/report/daily?date=${pastDate}`, { token: admin })).status, 200);
+  assert.equal((await call(`/report/month-summary?month=${pastDate.slice(0, 7)}`, { token: admin })).status, 200);
+  await db.worker.update({ where: { id: p9.id }, data: { shiftId: null } });
+  await db.shift.delete({ where: { id: shift.id } });
 
   console.log('punches e2e passed');
 } finally {

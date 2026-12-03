@@ -3,7 +3,6 @@ export const SETTINGS_DEFAULTS: Record<string, string> = {
   teaBreakDuration: '15',
   lunchBreakDuration: '30',
   breakOvertimeAlert: '5',
-  standardWorkHours: '10',
   overtimeThreshold: '10',
   deductBreaks: 'true',
   perm_supervisor_salary_view: 'true',

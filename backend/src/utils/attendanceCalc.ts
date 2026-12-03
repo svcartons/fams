@@ -1,66 +1,96 @@
+/** A day's punches split into normal time (inside the shift) and overtime. No database access. */
+import { ShiftTimes, checkoutDeadline, eventShiftTimes, shiftDateFor, shiftEndAt, shiftStartAt } from './shiftTimes';
+
 export type DayAttendanceStatus = 'complete' | 'incomplete' | 'absent';
 
 export type DayWorkResult = {
   workedHours: number;
+  regularHours: number;
+  overtimeHours: number;
   status: DayAttendanceStatus;
   hasCheckIn: boolean;
 };
 
-type BreakSettings = {
-  /** Leave the time between Lunch and the return scan out of pay. Tea breaks are always paid. */
+export type DayRules = {
+  /** Leave lunch beyond the paid minutes out of pay. Tea breaks are always paid. */
   deductBreaks: boolean;
+  /** Lunch inside shift hours that is paid anyway, once per day */
+  paidLunchMs: number;
+  /** The worker's current shift, for punches saved without their times */
+  shift?: ShiftTimes | null;
 };
 
-/** Compute net worked hours and attendance status for a single work day. */
-export function computeDayWork(
-  dayEvents: Array<{ eventType: string; timestamp: Date }>,
-  settings: BreakSettings,
-  capAtNow = false,
-): DayWorkResult {
-  const hasCheckIn = dayEvents.some((e) => e.eventType === 'checked-in');
-  if (!hasCheckIn) {
-    return { workedHours: 0, status: 'absent', hasCheckIn: false };
-  }
-  const hasCheckOut = dayEvents.some((e) => e.eventType === 'checked-out');
+export type DayEvent = {
+  eventType: string;
+  timestamp: Date;
+  workDate?: string | null;
+  shiftStart?: string | null;
+  shiftEnd?: string | null;
+};
 
-  let dayWorkMs = 0;
-  let paidFrom: Date | null = null;
+/** The shift a day is measured against: the one its first check-in was made under. */
+export function dayShiftTimes(dayEvents: DayEvent[], fallback?: ShiftTimes | null): ShiftTimes {
+  return eventShiftTimes(dayEvents.find((e) => e.eventType === 'checked-in') ?? {}, fallback);
+}
+
+const round = (hours: number) => parseFloat(hours.toFixed(2));
+
+/** Hours and attendance status for one work day. With `now`, a day still running counts up to that moment. */
+export function computeDayWork(dayEvents: DayEvent[], rules: DayRules, now?: Date): DayWorkResult {
+  const first = dayEvents.find((e) => e.eventType === 'checked-in');
+  if (!first) {
+    return { workedHours: 0, regularHours: 0, overtimeHours: 0, status: 'absent', hasCheckIn: false };
+  }
+  const times = dayShiftTimes(dayEvents, rules.shift);
+  const workDate = first.workDate || shiftDateFor(new Date(first.timestamp), times);
+  const from = shiftStartAt(workDate, times).getTime();
+  const to = shiftEndAt(workDate, times).getTime();
+  const inShift = (a: number, b: number) => Math.max(0, Math.min(b, to) - Math.max(a, from));
+
+  let workedMs = 0;
+  let regularMs = 0;
+  let lunchInShiftMs = 0;
+  let paidFrom: number | null = null;
+  let lunchFrom: number | null = null;
   const close = (at: number) => {
-    if (paidFrom) dayWorkMs += Math.max(0, at - new Date(paidFrom).getTime());
+    if (paidFrom !== null && at > paidFrom) {
+      workedMs += at - paidFrom;
+      regularMs += inShift(paidFrom, at);
+    }
     paidFrom = null;
   };
   for (const e of dayEvents) {
+    const at = new Date(e.timestamp).getTime();
     if (e.eventType === 'checked-in') {
-      if (!paidFrom) paidFrom = e.timestamp;
-    } else if (e.eventType === 'checked-out' || (e.eventType === 'lunch-break' && settings.deductBreaks)) {
-      close(new Date(e.timestamp).getTime());
+      if (lunchFrom !== null && rules.deductBreaks) lunchInShiftMs += inShift(lunchFrom, at);
+      lunchFrom = null;
+      if (paidFrom === null) paidFrom = at;
+    } else if (e.eventType === 'checked-out') {
+      close(at);
+      lunchFrom = null;
+    } else if (e.eventType === 'lunch-break') {
+      lunchFrom = at;
+      if (rules.deductBreaks) close(at);
     }
   }
-  if (capAtNow) close(Date.now());
+  if (now && now <= checkoutDeadline(workDate, times)) close(now.getTime());
+  // Never back from lunch: the time before it counts, the lunch does not
+  else if (lunchFrom !== null) close(lunchFrom);
 
+  const paidLunch = Math.min(lunchInShiftMs, rules.paidLunchMs);
+  const regularHours = round((regularMs + paidLunch) / 3600000);
+  const overtimeHours = round((workedMs - regularMs) / 3600000);
   return {
-    workedHours: parseFloat((dayWorkMs / 3600000).toFixed(2)),
-    status: hasCheckOut ? 'complete' : 'incomplete',
-    hasCheckIn,
+    workedHours: round(regularHours + overtimeHours),
+    regularHours,
+    overtimeHours,
+    status: dayEvents.some((e) => e.eventType === 'checked-out') ? 'complete' : 'incomplete',
+    hasCheckIn: true,
   };
 }
 
-/** Split total worked hours into regular (shift) and overtime buckets. */
-export function splitRegularAndOvertime(
-  workedHours: number,
-  standardWorkHours: number,
-  overtimeThreshold: number,
-): { regularHours: number; overtimeHours: number } {
-  if (workedHours <= 0) return { regularHours: 0, overtimeHours: 0 };
-  const regularCap = Math.min(standardWorkHours, overtimeThreshold);
-  if (workedHours <= regularCap) {
-    return { regularHours: parseFloat(workedHours.toFixed(2)), overtimeHours: 0 };
-  }
-  if (workedHours <= overtimeThreshold) {
-    return { regularHours: parseFloat(workedHours.toFixed(2)), overtimeHours: 0 };
-  }
-  return {
-    regularHours: parseFloat(overtimeThreshold.toFixed(2)),
-    overtimeHours: parseFloat((workedHours - overtimeThreshold).toFixed(2)),
-  };
+/** Split a day entered as one total: up to the shift length is normal time. */
+export function splitRegularAndOvertime(workedHours: number, shiftHours: number): { regularHours: number; overtimeHours: number } {
+  const worked = Math.max(0, workedHours);
+  return { regularHours: round(Math.min(worked, shiftHours)), overtimeHours: round(Math.max(0, worked - shiftHours)) };
 }

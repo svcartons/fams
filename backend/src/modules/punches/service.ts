@@ -5,7 +5,7 @@ import { getSettingsMap } from '../../utils/settingsCache';
 import { sendWebhookNotification } from '../../utils/notifications';
 import { writeAuditLog } from '../../utils/audit';
 import { computeDayWork } from '../../utils/attendanceCalc';
-import { buildPayrollSettings } from '../../utils/payrollRules';
+import { buildPayrollSettings, dayRules } from '../../utils/payrollRules';
 import { AUTO_PUNCH_COOLDOWN_MS, currentStatus, decidePunch, openShift, placeCorrection, type PunchDecision, type PunchType } from './punchRules';
 import { getTodayWorkDate, statusEventsWhere } from './rollover';
 import { mergeReview, oldPunchFlags, reviewFields, withoutReason } from './rules';
@@ -317,7 +317,7 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
         orderBy: { timestamp: 'asc' },
       });
       const payroll = buildPayrollSettings(settings);
-      const worked = computeDayWork(todayEvents, payroll).workedHours;
+      const worked = computeDayWork(todayEvents, dayRules(payroll, worker.shift)).workedHours;
       if (worked > payroll.overtimeThreshold) {
         sendWebhookNotification(
           'notif_overtime_alert',

@@ -1,10 +1,10 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
 import { getIp } from '../utils/helpers';
-import { getTodayWorkDate } from '../modules/punches';
+import { getTodayWorkDate, openShift } from '../modules/punches';
 import { getSettingsMap } from '../utils/settingsCache';
-import { buildPayrollSettings } from '../utils/payrollRules';
-import { computeDayWork } from '../utils/attendanceCalc';
+import { buildPayrollSettings, dayRules, type PayrollSettings } from '../utils/payrollRules';
+import { computeDayWork, type DayEvent } from '../utils/attendanceCalc';
 import {
   assertWorkDateEditable,
   buildSalaryPeriodReport,
@@ -18,16 +18,9 @@ async function getPayrollSettings() {
   return buildPayrollSettings(settings);
 }
 
-function breakSettings(ps: Awaited<ReturnType<typeof getPayrollSettings>>) {
-  return {
-    deductBreaks: ps.deductBreaks,
-  };
-}
-
 function buildDaySummaryForWorkers(
-  workers: Array<{ attendanceEvents: Array<{ eventType: string; timestamp: Date }> }>,
-  settings: ReturnType<typeof breakSettings>,
-  capAtNow: boolean,
+  workers: Array<{ attendanceEvents: DayEvent[] }>,
+  ps: PayrollSettings,
 ) {
   let complete = 0;
   let incomplete = 0;
@@ -35,7 +28,7 @@ function buildDaySummaryForWorkers(
   let present = 0;
 
   for (const w of workers) {
-    const day = computeDayWork(w.attendanceEvents, settings, capAtNow);
+    const day = computeDayWork(w.attendanceEvents, dayRules(ps));
     if (day.status === 'absent') absent += 1;
     else if (day.status === 'complete') {
       complete += 1;
@@ -60,8 +53,7 @@ router.get('/daily', async (req: Request, res: Response) => {
       dateStr && dateStr.match(/^\d{4}-\d{2}-\d{2}$/) ? dateStr : await getTodayWorkDate();
 
     const ps = await getPayrollSettings();
-    const bs = breakSettings(ps);
-    const isToday = workDateStr === await getTodayWorkDate();
+    const now = new Date();
 
     const workers = await prisma.worker.findMany({
       where: {
@@ -71,6 +63,7 @@ router.get('/daily', async (req: Request, res: Response) => {
         ],
       },
       include: {
+        shift: true,
         attendanceEvents: {
           where: { workDate: workDateStr },
           orderBy: { timestamp: 'asc' },
@@ -114,9 +107,9 @@ router.get('/daily', async (req: Request, res: Response) => {
         }
       }
       if (lunchStart) lunches.push(fmtTime(lunchStart));
-      if (currentCheckIn && isToday) totalPresenceMs += Math.max(0, Date.now() - currentCheckIn.getTime());
+      if (currentCheckIn && openShift(events, now, w.shift)) totalPresenceMs += Math.max(0, now.getTime() - currentCheckIn.getTime());
 
-      const dayWork = computeDayWork(events, bs, isToday);
+      const dayWork = computeDayWork(events, dayRules(ps, w.shift), now);
       const netWorkMs = Math.round(dayWork.workedHours * 3600000);
 
       return {
@@ -134,7 +127,7 @@ router.get('/daily', async (req: Request, res: Response) => {
       };
     });
 
-    const summary = buildDaySummaryForWorkers(workers, bs, isToday);
+    const summary = buildDaySummaryForWorkers(workers, ps);
 
     res.json({ date: workDateStr, summary, records });
   } catch (err) {
@@ -151,9 +144,7 @@ router.get('/month-summary', async (req: Request, res: Response) => {
       : [new Date().getFullYear(), new Date().getMonth() + 1];
 
     const daysInMonth = new Date(y, m, 0).getDate();
-    const todayWorkDate = await getTodayWorkDate();
     const ps = await getPayrollSettings();
-    const bs = breakSettings(ps);
 
     const workers = await prisma.worker.findMany({
       where: { isActive: true },
@@ -185,7 +176,7 @@ router.get('/month-summary', async (req: Request, res: Response) => {
       const dayWorkers = workers.map((w) => ({
         attendanceEvents: w.attendanceEvents.filter((e) => e.workDate === date),
       }));
-      const summary = buildDaySummaryForWorkers(dayWorkers, bs, date === todayWorkDate);
+      const summary = buildDaySummaryForWorkers(dayWorkers, ps);
       days.push({ date, ...summary });
     }
 

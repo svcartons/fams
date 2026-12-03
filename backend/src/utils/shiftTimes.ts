@@ -37,6 +37,10 @@ export function shiftEndAt(workDate: string, times: ShiftTimes): Date {
   return end;
 }
 
+export function shiftHours(times: ShiftTimes): number {
+  return (shiftEndAt('2000-01-01', times).getTime() - shiftStartAt('2000-01-01', times).getTime()) / HOUR_MS;
+}
+
 export function checkoutDeadline(workDate: string, times: ShiftTimes): Date {
   return new Date(shiftStartAt(workDate, times).getTime() + CHECKOUT_MS);
 }
