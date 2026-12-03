@@ -1,5 +1,4 @@
 import express from 'express';
-import path from 'path';
 import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
@@ -12,7 +11,6 @@ import reportRoutes from './routes/report';
 import settingsRoutes from './routes/settings';
 import shiftsRoutes from './routes/shifts';
 import authRoutes, { stopLoginAttemptPruner } from './routes/auth';
-import terminalsRoutes from './routes/terminals';
 import { authenticateToken, ipWhitelistMiddleware, httpsEnforcementMiddleware } from './middleware/authMiddleware';
 import { createServer } from 'http';
 import { closeSocketServer, initSocket } from './socket';
@@ -76,13 +74,7 @@ app.use(helmet({
 }));
 // Gzip compression — reduces JSON responses by 60–80%, cuts memory for large payloads
 // Threshold: only compress responses > 1 KB (skip tiny health-check pings)
-app.use(compression({
-  threshold: 1024,
-  filter: (req, res) => {
-    if (req.path.startsWith('/models')) return false;
-    return compression.filter(req, res);
-  },
-}));
+app.use(compression({ threshold: 1024 }));
 app.use(cors({
   origin: (origin, callback) => {
     if (isAllowedOrigin(origin)) {
@@ -97,15 +89,6 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-// Face-api model weights for mobile kiosk (one-time download from phone)
-app.use('/models', express.static(path.join(__dirname, '../public/models'), {
-  maxAge: '7d',
-  setHeaders(res) {
-    res.setHeader('Cache-Control', 'public, max-age=604800');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-  },
-}));
-
 // Routes
 app.use('/api/auth', authRoutes);
 
@@ -118,7 +101,6 @@ app.use('/api/dashboard', authenticateToken, dashboardRoutes);
 app.use('/api/report', authenticateToken, reportRoutes);
 app.use('/api/settings', settingsRoutes); // Permission checks are now inside the router
 app.use('/api/shifts', authenticateToken, shiftsRoutes);
-app.use('/api/terminals', terminalsRoutes);
 
 // Root — browsers often probe http://LAPTOP_IP:3007/ before /api/health
 app.get('/', (_req, res) => {

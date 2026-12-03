@@ -1296,38 +1296,10 @@ function PermissionsSection({
       tag: { label: "Sensitive", color: "amber" },
     },
     {
-      key: "viewAnalytics",
-      settingKey: "perm_supervisor_view_analytics",
-      title: "Inspect Analytics Portals",
-      description: "Access overview dashboard statistics, trends, and charts.",
-    },
-    {
-      key: "sendNotifications",
-      settingKey: "perm_supervisor_send_notifications",
-      title: "Broadcast Alerts",
-      description:
-        "Deliver broad updates and announcements to supervisor nodes.",
-    },
-    {
-      key: "manageHolidays",
-      settingKey: "perm_supervisor_manage_holidays",
-      title: "Modify Public Holidays",
-      description:
-        "Enable modification of custom holidays and wage multipliers.",
-    },
-    {
       key: "viewAuditLog",
       settingKey: "perm_supervisor_view_audit",
       title: "Inspect System Audit Logs",
       description: "Inspect immutable records tracking administrator actions.",
-    },
-    {
-      key: "accessKioskConfig",
-      settingKey: "perm_supervisor_kiosk_config",
-      title: "Calibrate Edge Sensors",
-      description:
-        "Access restricted neural confidence limits and camera options.",
-      tag: { label: "Admin Only", color: "red" },
     },
   ];
 
@@ -2495,13 +2467,7 @@ function IntegrationsSection() {
 
 // ── Section: System & Network ──────────────────────────────────────────────────
 
-function SystemSection({
-  settings,
-  onSettingChange,
-}: {
-  settings: SystemSettings;
-  onSettingChange: (key: keyof SystemSettings, val: string) => void;
-}) {
+function SystemSection({ settings }: { settings: SystemSettings }) {
   const [stats, setStats] = useState<any>(null);
   const [showDbUrl, setShowDbUrl] = useState(false);
 
@@ -2612,30 +2578,6 @@ function SystemSection({
         </div>
       </Card>
 
-      <Card>
-        <CardHeader
-          title="Throttling & Debug Logs"
-          description="Configure request rate limiting parameters."
-        />
-        <div className="fams-settings-card-body fams-settings-grid fams-settings-grid-2">
-          <div className="space-y-1.5">
-            <label className="fams-settings-label">Rate Limiting Window</label>
-            <NumberInput
-              value={settings.sys_rate_limit_window || "15"}
-              onChange={(v) => onSettingChange("sys_rate_limit_window", v)}
-              suffix="mins"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="fams-settings-label">Max Requests Allowed</label>
-            <NumberInput
-              value={settings.sys_rate_limit_max || "100"}
-              onChange={(v) => onSettingChange("sys_rate_limit_max", v)}
-              suffix="reqs"
-            />
-          </div>
-        </div>
-      </Card>
     </div>
   );
 }
@@ -3024,10 +2966,7 @@ export function Settings() {
       <AuditSection settings={settings} onSettingChange={handleSettingChange} />
     ),
     system: (
-      <SystemSection
-        settings={settings}
-        onSettingChange={handleSettingChange}
-      />
+      <SystemSection settings={settings} />
     ),
     danger: (
       <span data-tour="settings-danger">

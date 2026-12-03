@@ -15,7 +15,6 @@ export interface AuthUser {
   id: string;
   username: string;
   role: string;
-  terminalId?: string;
   authType?: 'user' | 'terminal';
 }
 
@@ -53,10 +52,6 @@ export function clearSessionCookie(res: Response): void {
   res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`);
 }
 
-export function hashTerminalToken(token: string): string {
-  return crypto.createHash('sha256').update(token).digest('hex');
-}
-
 /** Constant-time comparison of two secrets of any length. */
 export function tokensMatch(supplied: string, expected: string | null | undefined): boolean {
   if (!supplied || !expected) return false;
@@ -65,13 +60,11 @@ export function tokensMatch(supplied: string, expected: string | null | undefine
   return crypto.timingSafeEqual(a, b);
 }
 
-/** The only routes a kiosk or terminal token may call. */
+/** The only routes the kiosk token may call. */
 const TERMINAL_ROUTES = new Set([
   'GET /api/workers/faces',
   'POST /api/attendance',
   'POST /api/attendance/bulk-sync',
-  'POST /api/terminals/heartbeat',
-  'GET /api/terminals/sync-pack',
 ]);
 
 export function isTerminalRouteAllowed(method: string, originalUrl: string): boolean {
@@ -92,34 +85,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
     return res.status(401).json({ error: 'Access token required' });
   }
 
-  // 1. Mobile terminal tokens (paired devices)
-  if (token.startsWith('fams-terminal-')) {
-    try {
-      const terminal = await prisma.mobileTerminal.findFirst({
-        where: {
-          status: 'active',
-          OR: [{ tokenHash: hashTerminalToken(token) }, { token }],
-        },
-      });
-      if (terminal) {
-        if (terminalScopeDenied(req, res)) return;
-        // @ts-ignore
-        req.user = {
-          id: terminal.id,
-          username: terminal.name,
-          role: 'terminal',
-          terminalId: terminal.id,
-          authType: 'terminal',
-        } as AuthUser;
-        return next();
-      }
-    } catch (dbErr) {
-      console.error('[Terminal Auth Error]', dbErr);
-    }
-  }
-
-  // 2. Browser kiosk credential (`fams-kiosk-*` from Settings → regenerate)
-  // Must run outside the terminal-prefix branch — legacy tokens never start with fams-terminal-.
+  // 1. Browser kiosk credential (`fams-kiosk-*` from Settings → regenerate)
   try {
     const kioskSetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_kiosk_token' } });
     if (tokensMatch(token, kioskSetting?.value)) {
@@ -132,7 +98,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
     console.error('[Kiosk Auth Error]', dbErr);
   }
 
-  // 3. Otherwise verify as supervisor/admin JWT
+  // 2. Otherwise verify as supervisor/admin JWT
   jwt.verify(token, JWT_SECRET, (err, user) => {
     if (err) {
       return res.status(403).json({ error: 'Invalid or expired token' });
@@ -152,7 +118,6 @@ export const authorizeRoles = (...roles: string[]) => (req: Request, res: Respon
 };
 
 export const requireUser = authorizeRoles('admin', 'hr', 'supervisor');
-export const requireTerminal = authorizeRoles('terminal');
 
 export const requireAdmin = (req: Request, res: Response, next: NextFunction) => {
   // @ts-ignore
@@ -196,7 +161,7 @@ function ipInCidr(ip: string, cidr: string): boolean {
 
 export const ipWhitelistMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   // Factory floor devices (mobile kiosks, terminals) always use /api/* — never block API on LAN
-  if (req.path === '/' || req.path.startsWith('/api/') || req.path.startsWith('/models')) {
+  if (req.path === '/' || req.path.startsWith('/api/')) {
     return next();
   }
 

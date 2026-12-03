@@ -1,7 +1,6 @@
 import { Server as SocketIOServer } from 'socket.io';
 import { Server as HttpServer } from 'http';
 import jwt from 'jsonwebtoken';
-import crypto from 'crypto';
 import prisma from './db';
 import { isAllowedOrigin } from './utils/allowedOrigins';
 import { logger } from './utils/logger';
@@ -53,25 +52,6 @@ export const initSocket = (server: HttpServer) => {
         ?.slice('fams_session='.length);
       const token = supplied || (cookieToken ? decodeURIComponent(cookieToken) : null);
       if (!token) return rejectAuth(next, 'missing_token', 'Authentication required');
-
-      const terminal = await prisma.mobileTerminal.findFirst({
-        where: {
-          status: 'active',
-          OR: [
-            { tokenHash: crypto.createHash('sha256').update(token).digest('hex') },
-            { token },
-          ],
-        },
-      });
-      if (terminal) {
-        socket.data.user = {
-          id: terminal.id,
-          username: terminal.name,
-          role: 'terminal',
-          terminalId: terminal.id,
-        };
-        return next();
-      }
 
       const secret = process.env.JWT_SECRET || 'fams-development-only-secret-change-me';
       let claims: { id?: string; role?: string };

@@ -5,6 +5,8 @@ import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import { authenticateToken, clearSessionCookie, setSessionCookie } from '../middleware/authMiddleware';
 import { getIp } from '../utils/helpers';
+import { LoginLockout } from '../utils/loginLockout';
+import { getSettingsMap } from '../utils/settingsCache';
 import { sendWebhookNotification } from '../utils/notifications';
 import { generateTotpSecret, verifyTotp } from '../utils/totp';
 import { ensureKioskTokenSetting } from '../utils/ensureKioskToken';
@@ -43,22 +45,23 @@ async function isOrgMfaEnabled(): Promise<boolean> {
 }
 
 /** When the user has MFA enrolled, require a valid TOTP before issuing a session. */
+/** Returns false when no MFA response was sent, else why the request was stopped. */
 function enforceEnrolledMfa(
   res: Response,
   user: { mfaEnabled?: boolean; mfaSecret?: string | null },
   otp: unknown
-): boolean {
+): false | 'required' | 'invalid' {
   if (!user.mfaEnabled) return false;
   if (!otp) {
     res.status(401).json({
       error: 'MFA_REQUIRED: Enter your authenticator code',
       code: 'MFA_REQUIRED',
     });
-    return true;
+    return 'required';
   }
   if (!user.mfaSecret || !verifyTotp(user.mfaSecret, String(otp))) {
     res.status(401).json({ error: 'Invalid authenticator code', code: 'MFA_INVALID' });
-    return true;
+    return 'invalid';
   }
   return false;
 }
@@ -96,10 +99,8 @@ async function issueAuthResponse(res: Response, user: AuthUserPayload) {
   });
 }
 
-// Brute-force protection: simple in-memory store for dev
-const loginAttempts = new Map<string, { count: number, lockUntil: number }>();
-
-// Prune loginAttempts map every hour to prevent memory leaks
+// Brute-force protection for password sign-in (per address and per account)
+const loginLockout = new LoginLockout();
 const intervalKey = 'loginAttemptsInterval';
 
 export function stopLoginAttemptPruner(): void {
@@ -111,14 +112,19 @@ export function stopLoginAttemptPruner(): void {
 }
 
 stopLoginAttemptPruner();
-(global as any)[intervalKey] = setInterval(() => {
-  const now = Date.now();
-  for (const [ip, attempt] of loginAttempts.entries()) {
-    if (attempt.lockUntil < now && attempt.count > 0) {
-      loginAttempts.delete(ip);
-    }
+(global as any)[intervalKey] = setInterval(() => loginLockout.prune(), 60 * 60 * 1000);
+
+async function lockoutSettings(): Promise<{ maxAttempts: number; durationMins: number }> {
+  try {
+    const settings = await getSettingsMap();
+    return {
+      maxAttempts: Math.max(1, Number(settings.sec_lockout_attempts) || 5),
+      durationMins: Math.max(1, Number(settings.sec_lockout_duration) || 15),
+    };
+  } catch {
+    return { maxAttempts: 5, durationMins: 15 };
   }
-}, 60 * 60 * 1000);
+}
 
 // Helper for basic URL sanitization
 const isValidUrl = (url?: string) => {
@@ -140,28 +146,32 @@ const validatePasswordLength = async (password: string): Promise<{ isValid: bool
 // POST /api/auth/login
 router.post('/login', async (req: Request, res: Response) => {
   const ip = getIp(req);
-  const now = Date.now();
+  const { username, password, otp } = req.body || {};
+  const keys = LoginLockout.keysFor(ip, username);
 
-  // Check rate limit
-  const attempt = loginAttempts.get(ip);
-  if (attempt && attempt.lockUntil > now) {
-    try {
-      const durationSetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_lockout_duration' } });
-      const durationMins = durationSetting ? Number(durationSetting.value) : 15;
-      return res.status(429).json({ error: `Too many failed attempts. Try again in ${durationMins} minutes.` });
-    } catch (e) {
-      return res.status(429).json({ error: 'Too many failed attempts. Try again in 15 minutes.' });
-    }
+  const lockedMs = loginLockout.lockedForMs(keys);
+  if (lockedMs > 0) {
+    return res.status(429).json({
+      error: `Too many failed attempts. Try again in ${Math.ceil(lockedMs / 60000)} minutes.`,
+    });
   }
 
+  const recordFailure = async () => {
+    const { maxAttempts, durationMins } = await lockoutSettings();
+    const count = loginLockout.recordFailure(keys, maxAttempts, durationMins * 60 * 1000);
+    sendWebhookNotification(
+      'notif_login_failed',
+      `⚠️ *Failed Login Attempt*\n• Username: \`${username}\`\n• IP Address: \`${ip}\`\n• Attempts: \`${count}/${maxAttempts}\`${count >= maxAttempts ? ' *(LOCKED)*' : ''}`
+    ).catch(() => {});
+  };
+
   try {
-    const { username, password, otp } = req.body;
     if (!username || !password) {
       return res.status(400).json({ error: 'Username and password required' });
     }
 
     const user = await prisma.user.findUnique({ where: { username } });
-    
+
     // Check if user exists and password is valid (Google-only accounts have no password)
     let isValid = false;
     if (user?.passwordHash) {
@@ -169,37 +179,15 @@ router.post('/login', async (req: Request, res: Response) => {
     }
 
     if (!isValid) {
-      // Record failed attempt using DB settings
-      let maxAttempts = 5;
-      let durationMins = 15;
-      try {
-        const lockoutSetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_lockout_attempts' } });
-        if (lockoutSetting) maxAttempts = Number(lockoutSetting.value);
-
-        const durationSetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_lockout_duration' } });
-        if (durationSetting) durationMins = Number(durationSetting.value);
-      } catch (dbErr) {
-        // Fallback to defaults
-      }
-
-      const count = (attempt?.count || 0) + 1;
-      const lockUntil = count >= maxAttempts ? now + durationMins * 60 * 1000 : 0;
-      loginAttempts.set(ip, { count, lockUntil });
-
-      // Dispatch failed login alert
-      sendWebhookNotification(
-        'notif_login_failed',
-        `⚠️ *Failed Login Attempt*\n• Username: \`${username}\`\n• IP Address: \`${ip}\`\n• Attempts: \`${count}/${maxAttempts}\`${count >= maxAttempts ? ' *(IP LOCKED)*' : ''}`
-      ).catch(() => {});
-
+      await recordFailure();
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    if (enforceEnrolledMfa(res, user!, otp)) return;
+    const mfa = enforceEnrolledMfa(res, user!, otp);
+    if (mfa === 'invalid') await recordFailure();
+    if (mfa) return;
 
-    // Success: Reset rate limit
-    loginAttempts.delete(ip);
-
+    loginLockout.clear(keys);
     return issueAuthResponse(res, user!);
   } catch (err) {
     res.status(500).json({ error: 'Login failed' });

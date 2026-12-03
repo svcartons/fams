@@ -124,7 +124,6 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
     return res.status(403).json({ error: 'Attendance event creation is not permitted for this account' });
   }
   const actorName = authUser?.username || 'System';
-  const terminalId = authUser?.terminalId || null;
   const clientEventId = typeof req.body.clientEventId === 'string' ? req.body.clientEventId : null;
   const occurredAt = req.body.occurredAt ? new Date(req.body.occurredAt) : new Date();
   if (Number.isNaN(occurredAt.getTime())) {
@@ -188,7 +187,6 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
         occurredAt,
         receivedAt: new Date(),
         workDate,
-        terminalId,
         actorId: isTerminal ? null : authUser?.id,
         clientEventId,
         syncStatus: 'accepted',
@@ -263,15 +261,7 @@ router.post('/bulk-sync', authenticateToken, async (req: Request, res: Response)
   if (authUser?.role !== 'terminal') {
     return res.status(403).json({ error: 'Only registered attendance terminals may bulk sync events' });
   }
-  const actorName = authUser.username || 'Mobile Terminal';
-  const resolvedTerminalId: string | null = authUser.terminalId || null;
-
-  if (resolvedTerminalId) {
-    await prisma.mobileTerminal.update({
-      where: { id: resolvedTerminalId },
-      data: { pendingQueueSize: 0, lastSeenAt: new Date() },
-    });
-  }
+  const actorName = authUser.username || 'Kiosk Terminal';
 
   const { events } = req.body;
   if (!Array.isArray(events) || events.length === 0) {
@@ -392,7 +382,6 @@ router.post('/bulk-sync', authenticateToken, async (req: Request, res: Response)
           occurredAt: eventTimestamp,
           receivedAt: new Date(),
           workDate: eventWorkDate,
-          terminalId: resolvedTerminalId,
           clientEventId,
           deviceSequence: deviceSequence == null ? null : Number(deviceSequence),
           syncStatus: 'accepted',
@@ -419,7 +408,7 @@ router.post('/bulk-sync', authenticateToken, async (req: Request, res: Response)
     data: {
       actor: actorName,
       action: 'Bulk Attendance Sync',
-      target: resolvedTerminalId ? `Terminal ${resolvedTerminalId}` : 'Mobile Device',
+      target: 'Kiosk',
       details: `Synced ${events.length} offline events: ${merged} merged, ${skipped} skipped, ${failed} failed.`,
       ipAddress: getIp(req),
     },
@@ -427,7 +416,7 @@ router.post('/bulk-sync', authenticateToken, async (req: Request, res: Response)
 
   try {
     const { getIO } = require('../socket');
-    getIO().emit('bulk_sync_complete', { terminalId: resolvedTerminalId, merged, skipped, failed });
+    getIO().emit('bulk_sync_complete', { merged, skipped, failed });
   } catch (_) {}
 
   res.status(200).json({ merged, skipped, failed, total: events.length, results });

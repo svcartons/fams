@@ -58,6 +58,16 @@ Export of audit archives remains available.
 ## System
 
 - Log level from Settings (`sys_log_level`)
+- Request rate limit from Settings (`sys_rate_limit_window`, `sys_rate_limit_max`); sign-in requests use a fixed limit in code (50 per 15 minutes per address)
+
+## Role permissions
+
+These supervisor permissions were never checked by the API, so they are hidden:
+
+- View analytics (`perm_supervisor_view_analytics`)
+- Send notifications (`perm_supervisor_send_notifications`)
+- Manage holidays (`perm_supervisor_manage_holidays`)
+- Kiosk configuration (`perm_supervisor_kiosk_config`); kiosk settings stay admin-only
 - Gzip compression toggle (`sys_compression`)
 
 Backups schedule fields and rate limits remain.
