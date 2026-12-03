@@ -13,7 +13,7 @@ const jwt = require('jsonwebtoken');
 const db = new PrismaClient();
 const PORT = 3012;
 const U = `http://127.0.0.1:${PORT}/api`;
-const CODES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'];
+const CODES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9'];
 
 await db.punchSnapshot.deleteMany();
 await db.attendanceEvent.deleteMany();
@@ -145,6 +145,24 @@ try {
   assert.equal(board.find((w) => w.id === 'P3').status, 'lunch-break');
   assert.equal((await call('/dashboard', { token: admin })).status, 200);
   assert.equal((await call('/workers/P3/summary', { token: admin })).status, 200);
+
+  // Approving the missing check-out clears the flag; a correction that breaks the order is refused
+  const p9 = await db.worker.findUnique({ where: { employeeCode: 'P9' } });
+  const hoursAgo = (n) => new Date(Date.now() - n * 3600000);
+  const forgotten = await db.attendanceEvent.create({ data: { workerId: p9.id, eventType: 'checked-in', timestamp: hoursAgo(20), workDate: new Date(hoursAgo(20).getTime() + IST).toISOString().slice(0, 10) } });
+  assert.equal(await flagForgottenCheckouts(), 1);
+  const correction = (eventType, correctedTime) => db.manualCorrection.create({ data: { workerId: p9.id, requestedBy: 'e2e', reason: 'x', eventType, correctedTime, status: 'pending' } });
+  const approve = (id) => call(`/corrections/${id}/approve`, { token: admin, method: 'PATCH' });
+  const fix = await correction('checked-out', hoursAgo(12));
+  const fixed = await approve(fix.id);
+  assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
+  assert.equal((await db.attendanceEvent.findUnique({ where: { id: forgotten.id } })).reviewStatus, 'accepted');
+  const applied = await db.attendanceEvent.findFirst({ where: { workerId: p9.id, method: 'manual' } });
+  assert.equal(applied.workDate, forgotten.workDate);
+  assert.equal((await punch({ employeeCode: 'P9', occurredAt: hoursAgo(0.2).toISOString() })).status, 201);
+  const wrong = await correction('checked-in', hoursAgo(0.1));
+  assert.deepEqual(await approve(wrong.id), { status: 400, body: { error: 'Worker is already checked in at that time' } });
+  assert.equal((await db.manualCorrection.findUnique({ where: { id: wrong.id } })).status, 'pending');
 
   console.log('punches e2e passed');
 } finally {

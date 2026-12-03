@@ -74,3 +74,13 @@ export function mergeReview(fields: Partial<ReturnType<typeof reviewFields>>, ex
     livenessAttempts: fields.livenessAttempts ?? null,
   };
 }
+
+/** The review columns once a reason no longer applies. */
+export function withoutReason(reviewReasons: string | null, reason: string) {
+  const left = (reviewReasons?.split(',') ?? []).filter((r) => r !== reason);
+  return {
+    reviewReasons: left.length ? left.join(',') : null,
+    // "Live check off" is a note and never keeps a punch waiting
+    reviewStatus: left.some((r) => r !== 'liveness_off') ? ('pending' as const) : ('accepted' as const),
+  };
+}

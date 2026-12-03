@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
 import { getIp } from '../utils/helpers';
-import { getWorkDateForTimestamp } from '../modules/punches';
+import { checkCorrection, resolveForgottenFlag } from '../modules/punches';
 import { requireUser } from '../middleware/authMiddleware';
 import { writeAuditLog } from '../utils/audit';
 
@@ -86,7 +86,9 @@ router.patch('/:id/approve', async (req: Request, res: Response) => {
     }
 
     const eventTimestamp = existing.correctedTime || new Date();
-    const workDate = await getWorkDateForTimestamp(eventTimestamp);
+    const place = await checkCorrection(existing.workerId, existing.eventType, eventTimestamp);
+    if (!place.ok) return res.status(400).json({ error: place.error });
+    const workDate = place.workDate;
 
     // Start a transaction: Update status AND insert attendance event
     const [correction, appliedEvent] = await prisma.$transaction([
@@ -121,6 +123,8 @@ router.patch('/:id/approve', async (req: Request, res: Response) => {
       data: { appliedEventId: appliedEvent.id },
       include: { worker: true },
     });
+
+    if (existing.eventType === 'checked-out') await resolveForgottenFlag(existing.workerId, eventTimestamp);
 
     await prisma.auditLog.create({
       data: {

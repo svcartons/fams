@@ -127,3 +127,26 @@ export function shiftEndAt(workDate: string, shift: { startTime: string; endTime
   if (shift.endTime < shift.startTime) end.setTime(end.getTime() + 24 * 60 * 60 * 1000);
   return end;
 }
+
+/** Whether a manual punch fits between the others, and which work day it belongs to. `events` are oldest first. */
+export function placeCorrection(
+  events: AttendanceEventLite[],
+  add: { eventType: string; timestamp: Date },
+  workDate: string,
+): { ok: true; workDate: string } | { ok: false; error: string } {
+  const at = add.timestamp;
+  const open = openShift(events.filter((e) => e.timestamp <= at), at);
+  const next = events.find((e) => e.timestamp > at);
+  const away = !!open && (!!open.lunchStartedAt || open.last.eventType === 'tea-break');
+  const refuse = (error: string) => ({ ok: false as const, error });
+
+  if (add.eventType === 'checked-in') {
+    if (open && !away) return refuse('Worker is already checked in at that time');
+    if (next?.eventType === 'checked-in') return refuse('There is already a check-in right after that time');
+  } else if (!open) {
+    return refuse('There is no check-in before that time');
+  } else if (add.eventType === 'checked-out' && next?.eventType === 'checked-out') {
+    return refuse('There is already a check-out right after that time');
+  }
+  return { ok: true, workDate: open?.workDate ?? workDate };
+}

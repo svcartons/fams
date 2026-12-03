@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { reviewReasons, reviewFields, validSnapshot, AlertLimiter, mergeReview, oldPunchFlags } = require('../dist/modules/punches/rules.js');
+const { reviewReasons, reviewFields, validSnapshot, AlertLimiter, mergeReview, oldPunchFlags, withoutReason } = require('../dist/modules/punches/rules.js');
 
 assert.deepEqual(reviewReasons({}), []);
 assert.deepEqual(reviewReasons({ livenessAttempts: 1 }), []);
@@ -54,5 +54,9 @@ assert.deepEqual(oldPunchFlags(hoursAgo(0.9), now, false), []);
 assert.deepEqual(oldPunchFlags(hoursAgo(1.1), now, false), ['old_time']);
 assert.deepEqual(oldPunchFlags(hoursAgo(71), now, true), []);
 assert.deepEqual(oldPunchFlags(hoursAgo(73), now, true), ['old_time']);
+
+assert.deepEqual(withoutReason('no_checkout', 'no_checkout'), { reviewReasons: null, reviewStatus: 'accepted' });
+assert.deepEqual(withoutReason('retried,no_checkout', 'no_checkout'), { reviewReasons: 'retried', reviewStatus: 'pending' });
+assert.deepEqual(withoutReason('liveness_off,no_checkout', 'no_checkout'), { reviewReasons: 'liveness_off', reviewStatus: 'accepted' });
 
 console.log('punch review checks passed');

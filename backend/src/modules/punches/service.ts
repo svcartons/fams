@@ -6,9 +6,9 @@ import { sendWebhookNotification } from '../../utils/notifications';
 import { writeAuditLog } from '../../utils/audit';
 import { computeDayWork } from '../../utils/attendanceCalc';
 import { buildPayrollSettings } from '../../utils/payrollRules';
-import { AUTO_PUNCH_COOLDOWN_MS, MAX_SHIFT_MS, currentStatus, decidePunch, type PunchDecision, type PunchType } from './punchRules';
+import { AUTO_PUNCH_COOLDOWN_MS, MAX_SHIFT_MS, currentStatus, decidePunch, openShift, placeCorrection, type PunchDecision, type PunchType } from './punchRules';
 import { getTodayWorkDate, getWorkDateForTimestamp, statusEventsWhere } from './rollover';
-import { mergeReview, oldPunchFlags, reviewFields } from './rules';
+import { mergeReview, oldPunchFlags, reviewFields, withoutReason } from './rules';
 import { savePunchPhoto } from './photos';
 
 export type PunchActor = { id?: string; username?: string; role: string; ipAddress: string };
@@ -113,6 +113,27 @@ function logRefusal(actor: PunchActor, employeeCode: string, reason: string, occ
     details: JSON.stringify({ reason, occurredAt }),
     ipAddress: actor.ipAddress,
   });
+}
+
+/** Where a manual correction goes among the worker's punches, or why it does not fit. */
+export async function checkCorrection(workerId: string, eventType: string, at: Date) {
+  const events = await prisma.attendanceEvent.findMany({
+    where: { workerId, timestamp: { gte: new Date(at.getTime() - MAX_SHIFT_MS), lte: new Date(at.getTime() + MAX_SHIFT_MS) } },
+    orderBy: { timestamp: 'asc' },
+  });
+  return placeCorrection(events, { eventType, timestamp: at }, await getWorkDateForTimestamp(at));
+}
+
+/** A check-out has been added at `at`: the shift it closes is no longer forgotten. */
+export async function resolveForgottenFlag(workerId: string, at: Date): Promise<void> {
+  const events = await prisma.attendanceEvent.findMany({
+    where: { workerId, timestamp: { gte: new Date(at.getTime() - MAX_SHIFT_MS), lt: at } },
+    orderBy: { timestamp: 'asc' },
+  });
+  const open = openShift(events, at);
+  const opening = events.find((e) => e.timestamp.getTime() === open?.startedAt.getTime());
+  if (!opening || !opening.reviewReasons?.split(',').includes('no_checkout')) return;
+  await prisma.attendanceEvent.update({ where: { id: opening.id }, data: withoutReason(opening.reviewReasons, 'no_checkout') });
 }
 
 function emitWorkerScanned(worker: any, event: any, status: string) {

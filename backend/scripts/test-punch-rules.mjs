@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { decidePunch, openShift, currentStatus, forgottenShifts, shiftEndAt } = require('../dist/modules/punches/punchRules.js');
+const { decidePunch, openShift, currentStatus, forgottenShifts, shiftEndAt, placeCorrection } = require('../dist/modules/punches/punchRules.js');
 
 /** Indian time. */
 const t = (s) => new Date(s.replace(' ', 'T') + ':00+05:30');
@@ -75,5 +75,17 @@ assert.deepEqual(forgottenShifts([in9, lunch1, back], t('2026-12-03 17:00')), []
 
 assert.equal(shiftEndAt('2026-12-03', day).toISOString(), t('2026-12-03 18:00').toISOString());
 assert.equal(shiftEndAt('2026-12-03', night).toISOString(), t('2026-12-04 06:00').toISOString());
+
+// Manual corrections keep the punches in order
+const add = (eventType, when) => ({ eventType, timestamp: t(when) });
+assert.deepEqual(placeCorrection([in9], add('checked-out', '2026-12-04 00:30'), '2026-12-04'), { ok: true, workDate: '2026-12-03' });
+assert.equal(placeCorrection([in9], add('checked-in', '2026-12-03 11:00'), '2026-12-03').error, 'Worker is already checked in at that time');
+assert.equal(placeCorrection([in9], add('checked-in', '2026-12-03 08:00'), '2026-12-03').error, 'There is already a check-in right after that time');
+assert.equal(placeCorrection([], add('checked-out', '2026-12-03 18:00'), '2026-12-03').error, 'There is no check-in before that time');
+assert.equal(placeCorrection([in9, out6], add('checked-out', '2026-12-03 13:00'), '2026-12-03').error, 'There is already a check-out right after that time');
+assert.deepEqual(placeCorrection([in9, out6], add('lunch-break', '2026-12-03 13:00'), '2026-12-03'), { ok: true, workDate: '2026-12-03' });
+assert.equal(placeCorrection([in9, lunch1, out6], add('checked-in', '2026-12-03 14:00'), '2026-12-03').ok, true);
+assert.equal(placeCorrection([], add('lunch-break', '2026-12-03 13:00'), '2026-12-03').error, 'There is no check-in before that time');
+assert.equal(placeCorrection([], add('checked-in', '2026-12-03 09:00'), '2026-12-03').ok, true);
 
 console.log('punch rule checks passed');
