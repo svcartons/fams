@@ -424,6 +424,7 @@ router.post('/factory-reset', authenticateToken, async (req: Request, res: Respo
 
     // Use a transaction to safely delete all operational records
     await prisma.$transaction([
+      prisma.punchSnapshot.deleteMany(),
       prisma.attendanceEvent.deleteMany(),
       prisma.dailyOverride.deleteMany(),
       prisma.manualCorrection.deleteMany(),

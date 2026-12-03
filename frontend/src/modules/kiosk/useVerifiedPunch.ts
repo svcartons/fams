@@ -134,7 +134,8 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
           now: () => performance.now(),
           wait: sleep,
           detectFrame: () => detectLandmarks(o().videoRef.current!),
-          verify: () => verifyFace(o().videoRef.current!, o().runtimeRef.current.useTinyDetector, o().matcherRef.current!),
+          verify: (quick) =>
+            verifyFace(o().videoRef.current!, quick || o().runtimeRef.current.useTinyDetector, o().matcherRef.current!),
           cancelled: stale,
           onState: (state) => {
             o().lastActivityRef.current = Date.now();
@@ -144,9 +145,9 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
         if (result.kind === 'cancelled') return;
 
         if (result.kind === 'passed') {
-          gate.passed();
+          const livenessAttempts = gate.passed(Date.now());
           return await punch({
-            snapshot: photo(), livenessAttempts: turn.attempt, matchDistance: result.distance, threshold, livenessEnabled: true,
+            snapshot: photo(), livenessAttempts, matchDistance: result.distance, threshold, livenessEnabled: true,
           });
         }
 

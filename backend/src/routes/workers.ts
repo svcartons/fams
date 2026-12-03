@@ -11,6 +11,7 @@ import {
   parseFaceDescriptors,
   serializeFaceDescriptors,
 } from '../utils/faceDescriptor';
+import { deleteWorkerPhotos } from '../modules/punches';
 
 const router = Router();
 
@@ -301,6 +302,7 @@ router.delete('/:id', authenticateToken, async (req: Request, res: Response) => 
         avatarPhoto: null
       }
     });
+    await deleteWorkerPhotos(worker.id);
     
     await prisma.auditLog.create({
       data: {

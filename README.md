@@ -128,7 +128,7 @@ After the idle timeout (default 30 seconds) with no face, the kiosk goes to slee
 
 ### Live check
 
-Before a punch, the worker blinks a random number of times (1–5, exactly) and then turns their head twice, each turn randomly left or right, all within 15 seconds. They then face the camera so the kiosk can confirm it is still the same person. After three failed attempts the punch is refused, the worker waits 30 seconds, the refusal is written to the audit log with a photo, and an alert is sent if notifications are on. Refusals made while the tablet is offline are shown but not logged. Switch it off under Settings → AI & Kiosk.
+Before a punch, the worker blinks a random number of times (1–5, exactly) and then turns their head twice, each turn randomly left or right, all within 15 seconds. The kiosk keeps identifying the face while it is straight on, and once more at the end, so a photo cannot be swapped for a helper's face. A pass within 10 minutes of a failure is flagged for review. After three failed attempts the punch is refused, the worker waits 30 seconds, the refusal is written to the audit log with a photo, and an alert is sent if notifications are on. Refusals made while the tablet is offline are shown but not logged. Switch it off under Settings → AI & Kiosk.
 
 ### Punch photos and review
 
@@ -177,7 +177,7 @@ All routes are under `/api`. Most require a session or kiosk token.
 
 - To restore, stop the backend, then run `pg_restore --clean --if-exists -d fams_db <file>.dump` inside the `fams-backup` container. Test a restore now and then.
 - Hosts without Docker Compose (Render, for example) need their own database backups.
-- Deleting a worker deactivates them and removes their face data and photo; attendance history is kept.
+- Deleting a worker deactivates them and removes their face data, photo and punch photos; attendance history is kept.
 
 ## Tests
 

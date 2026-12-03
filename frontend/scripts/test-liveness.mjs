@@ -60,7 +60,7 @@ assert.ok(Math.abs(yawOffset(points({ yaw: 0.25 }), true) + 0.25) < 0.01);
   assert.equal(d.state.status, 'running');
   assert.equal(d.state.blinksSeen, 1);
   d.blink();
-  d.run(900);
+  d.run(1600);
   assert.equal(d.state.step, 'turn1');
   d.run(300, { yaw: -0.3 });
   assert.equal(d.state.step, 'turn2');
@@ -75,7 +75,7 @@ assert.ok(Math.abs(yawOffset(points({ yaw: 0.25 }), true) + 0.25) < 0.01);
   const d = driver(challenge(1, ['left', 'left']));
   d.run(600);
   d.blink();
-  d.run(900);
+  d.run(1600);
   assert.equal(d.run(1000, { yaw: -0.3 }).step, 'turn2', 'holding the turn does not count twice');
   d.run(300);
   assert.equal(d.run(300, { yaw: -0.3 }).status, 'passed');
@@ -96,12 +96,12 @@ assert.ok(Math.abs(yawOffset(points({ yaw: 0.25 }), true) + 0.25) < 0.01);
   const d = driver(challenge(1));
   d.run(600);
   d.blink();
-  d.run(900);
+  d.run(1600);
   assert.deepEqual(d.run(200, { yaw: 0.3 }), { status: 'failed', reason: 'wrong_turn' });
   const e = driver(challenge(1));
   e.run(600);
   e.blink();
-  e.run(900);
+  e.run(1600);
   e.run(300, { yaw: -0.3 });
   e.run(300);
   assert.deepEqual(e.run(200, { yaw: -0.3 }), { status: 'failed', reason: 'wrong_turn' });
@@ -125,7 +125,9 @@ assert.ok(Math.abs(yawOffset(points({ yaw: 0.25 }), true) + 0.25) < 0.01);
   assert.deepEqual(t.update(empty(1951)), { status: 'failed', reason: 'face_lost' });
   const u = createLivenessTracker(challenge(1));
   u.update(face(0));
-  assert.deepEqual(u.update(face(1200)), { status: 'failed', reason: 'face_lost' }, 'a gap with no frames counts too');
+  assert.equal(u.update(face(1700)).status, 'running', 'a slow frame with the face still there is not a lost face');
+  assert.equal(u.update(empty(2900)).status, 'running', 'one missed frame after a slow one is forgiven');
+  assert.deepEqual(u.update(empty(3000)), { status: 'failed', reason: 'face_lost' });
 }
 
 // face jump fails
@@ -134,6 +136,36 @@ assert.ok(Math.abs(yawOffset(points({ yaw: 0.25 }), true) + 0.25) < 0.01);
   t.update(face(0));
   assert.equal(t.update(face(100, { x: 370 })).status, 'running');
   assert.deepEqual(t.update(face(200, { x: 440 })), { status: 'failed', reason: 'face_jump' });
+}
+
+// a face that keeps blinking, as a looping clip would, never gets past the blink step
+for (const n of [1, 2, 5]) {
+  const d = driver(challenge(n));
+  d.run(600);
+  for (let i = 0; i < 8 && d.state?.status !== 'failed'; i++) {
+    d.blink();
+    d.run(900);
+  }
+  assert.deepEqual(d.state, { status: 'failed', reason: 'extra_blink' }, `blinking every 1.2 s with ${n} asked`);
+}
+
+// a face that suddenly changes size is not the same face
+for (const width of [60, 200]) {
+  const t = createLivenessTracker(challenge(1));
+  t.update(face(0));
+  const other = { ...face(100), box: { x: 320 - width / 2, y: 120 - width / 2, width, height: width } };
+  assert.deepEqual(t.update(other), { status: 'failed', reason: 'face_jump' });
+}
+
+// the tracker says when the face is straight on and can be identified
+{
+  const d = driver(challenge(1));
+  assert.equal(d.run(200).frontal, false, 'not before the baseline');
+  assert.equal(d.run(500).frontal, true);
+  assert.equal(d.run(100, { ear: 0.1 }).frontal, false, 'eyes closed');
+  d.run(1700);
+  assert.equal(d.run(100, { yaw: -0.3 }).frontal, false, 'head turned');
+  assert.equal(d.run(100).frontal, true);
 }
 
 // multiple faces

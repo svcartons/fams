@@ -49,7 +49,9 @@ export async function detectLandmarks(video: HTMLVideoElement) {
 
 /** Who is in front of the camera right now. */
 export async function verifyFace(video: HTMLVideoElement, useTiny: boolean, matcher: faceapi.FaceMatcher) {
-  const all = await faceapi.detectAllFaces(video, detectorOptions(useTiny)).withFaceLandmarks().withFaceDescriptors();
+  // With the tiny detector, use the live-check options so boxes compare with the frames'
+  const options = useTiny ? liveOptions() : detectorOptions(false);
+  const all = await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
   if (all.length !== 1) return { faces: all.length };
   const match = matcher.findBestMatch(all[0].descriptor);
   return { faces: 1, box: all[0].detection.box, label: match.label, distance: match.distance };

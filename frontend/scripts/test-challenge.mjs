@@ -32,8 +32,26 @@ g.failed(9000);
 g.begin('B', 9100);
 assert.deepEqual(g.begin('A', 9200), { attempt: 1 });
 g.failed(9300);
-g.passed();
+g.passed(9350);
 assert.deepEqual(g.begin('A', 9400), { attempt: 1 });
+
+// A pass soon after a failure is reported as a retry, even if the count restarted
+g = createChallengeGate();
+g.begin('A', 0);
+assert.equal(g.passed(100), 1);
+g.begin('A', 1000);
+g.failed(2000);
+g.begin('A', 20_000);
+assert.equal(g.passed(21_000), 2, 'stepping away does not clear the history');
+g.begin('B', 22_000);
+assert.equal(g.passed(23_000), 1);
+g.begin('A', 700_000);
+assert.equal(g.passed(700_100), 1, 'forgotten after ten minutes');
+g.begin('A', 800_000);
+g.failed(800_100);
+g.failed(800_200);
+g.begin('A', 800_300);
+assert.equal(g.passed(800_400), 3);
 
 // A challenge run
 function points({ ear = 0.3, yaw = 0 } = {}) {
@@ -53,25 +71,32 @@ function points({ ear = 0.3, yaw = 0 } = {}) {
 const box = { x: 260, y: 60, width: 120, height: 120 };
 const one = (o) => ({ faces: 1, points: points(o), box });
 const repeat = (n, f) => Array.from({ length: n }, () => f);
-const passing = [...repeat(7, one()), one({ ear: 0.1 }), ...repeat(11, one()), ...repeat(3, one({ yaw: -0.3 })), ...repeat(3, one()), one({ yaw: 0.3 })];
+const passing = [...repeat(7, one()), one({ ear: 0.1 }), ...repeat(20, one()), ...repeat(3, one({ yaw: -0.3 })), ...repeat(3, one()), one({ yaw: 0.3 })];
 
-function deps({ frames = passing, checks, cancelAfter = Infinity }) {
-  let t = 0, f = 0, v = 0;
+const me = { faces: 1, box, label: 'A', distance: 0.4 };
+const unknown = { faces: 1, box, label: 'unknown', distance: 0.7 };
+function deps({ frames = passing, checks, during = [me], cancelAfter = Infinity, slow = 0 }) {
+  let t = 0, f = 0, v = 0, q = 0;
   const states = [];
+  const calls = { quick: 0 };
   return {
     states,
+    calls,
     d: {
       now: () => t,
       wait: async (ms) => { t += ms; },
       detectFrame: async () => frames[Math.min(f++, frames.length - 1)],
-      verify: async () => checks[Math.min(v++, checks.length - 1)],
+      verify: async (quick) => {
+        if (quick) { calls.quick++; return during[Math.min(q++, during.length - 1)]; }
+        t += slow;
+        return checks[Math.min(v++, checks.length - 1)];
+      },
       cancelled: () => f >= cancelAfter,
       onState: (s) => states.push(s),
     },
   };
 }
 const c = { blinks: 1, turns: ['left', 'right'] };
-const me = { faces: 1, box, label: 'A', distance: 0.4 };
 
 let r = deps({ checks: [{ faces: 1, box, label: 'unknown', distance: 0.7 }, me] });
 assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'passed', distance: 0.4 });
@@ -89,6 +114,25 @@ r = deps({ checks: [{ faces: 0 }] });
 assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'failed', reason: 'face_lost' });
 r = deps({ frames: [one()], checks: [me] });
 assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'failed', reason: 'timeout' });
+// Identity is checked during the challenge, not only at the end
+r = deps({ checks: [me] });
+await runChallenge(c, 'A', r.d);
+assert.ok(r.calls.quick >= 3, `after the baseline, the blink and the return to centre (${r.calls.quick})`);
+r = deps({ checks: [me], during: [me, unknown] });
+assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'failed', reason: 'not_recognised' }, 'a photo shown only at the start and end');
+r = deps({ checks: [me], during: [me, { ...me, label: 'B' }] });
+assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'failed', reason: 'face_jump' });
+r = deps({ checks: [me], during: [me, unknown, me] });
+assert.equal((await runChallenge(c, 'A', r.d)).kind, 'passed', 'one unclear look is forgiven');
+r = deps({ checks: [me], during: [{ faces: 0 }] });
+assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'failed', reason: 'not_recognised' }, 'never identified during the check');
+r = deps({ checks: [me], during: [me, { ...me, box: { ...box, x: 230, width: 200 } }] });
+assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'failed', reason: 'face_jump' });
+
+// A slow tablet still gets several looks after the turns
+r = deps({ checks: [{ faces: 0 }, unknown, me], slow: 2000 });
+assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'passed', distance: 0.4 });
+
 r = deps({ checks: [me], cancelAfter: 3 });
 assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'cancelled' });
 

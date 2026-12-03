@@ -8,7 +8,8 @@ export type Pt = { x: number; y: number };
 export type Frame = { t: number; faces: number; points?: Pt[]; box?: { x: number; y: number; width: number; height: number } };
 export type FailReason = 'timeout' | 'extra_blink' | 'wrong_turn' | 'face_lost' | 'face_jump' | 'multiple_faces';
 export type LivenessState =
-  | { status: 'running'; step: 'baseline' | 'blink' | 'turn1' | 'turn2'; blinksSeen: number }
+  /** `frontal`: straight on with eyes open, so the face can be identified */
+  | { status: 'running'; step: 'baseline' | 'blink' | 'turn1' | 'turn2'; blinksSeen: number; frontal: boolean }
   | { status: 'passed' }
   | { status: 'failed'; reason: FailReason };
 
@@ -17,7 +18,7 @@ export const BLINK_CLOSE = 0.7;
 export const BLINK_OPEN = 0.85;
 export const BASELINE_MS = 500;
 /** Wait after the last asked blink, to catch extra ones. */
-export const SETTLE_MS = 800;
+export const SETTLE_MS = 1500;
 /** Change in head turn from the starting pose that counts as a turn. */
 export const TURN_MIN = 0.18;
 /** How close to the starting pose the head must come back between turns. */
@@ -25,6 +26,8 @@ export const CENTRE_MAX = 0.08;
 export const FACE_LOST_MS = 1000;
 /** Allowed movement of the face box between frames, as a share of its width. */
 export const JUMP_RATIO = 0.5;
+/** Allowed change of the face box width between frames from the same detector. */
+export const RESIZE_RATIO = 1.5;
 export const TIMEOUT_MS = 15000;
 
 export function makeChallenge(rand: () => number = Math.random): Challenge {
@@ -65,6 +68,12 @@ export function faceJumped(from: Box, to: Box): boolean {
   return moved > JUMP_RATIO * from.width;
 }
 
+/** The face box changed size too suddenly. Only compare boxes from the same detector. */
+export function faceResized(from: Box, to: Box): boolean {
+  const ratio = to.width / from.width;
+  return ratio > RESIZE_RATIO || ratio < 1 / RESIZE_RATIO;
+}
+
 export function createLivenessTracker(c: Challenge, opts: { mirrored?: boolean; timeoutMs?: number } = {}) {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
   let startT: number | null = null;
@@ -77,30 +86,42 @@ export function createLivenessTracker(c: Challenge, opts: { mirrored?: boolean; 
   let lastBlinkT = 0;
   let centred = true;
   let done: LivenessState | null = null;
+  let missed = 0;
+  let frontal = false;
 
   const fail = (reason: FailReason): LivenessState => (done = { status: 'failed', reason });
-  const running = (): LivenessState => ({ status: 'running', step, blinksSeen: blinks });
+  const running = (): LivenessState => ({ status: 'running', step, blinksSeen: blinks, frontal });
 
   function update(f: Frame): LivenessState {
     if (done) return done;
     if (startT === null) startT = lastFaceT = f.t;
     if (f.t - startT > timeoutMs) return fail('timeout');
     if (f.faces > 1) return fail('multiple_faces');
-    if (f.t - lastFaceT > FACE_LOST_MS) return fail('face_lost');
-    if (f.faces === 0 || !f.points || !f.box) return running();
+    frontal = false;
+    if (f.faces === 0 || !f.points || !f.box) {
+      // Needs two misses in a row: on a slow tablet one frame can take over a second
+      missed += 1;
+      return missed >= 2 && f.t - lastFaceT > FACE_LOST_MS ? fail('face_lost') : running();
+    }
+    missed = 0;
 
-    if (lastBox && faceJumped(lastBox, f.box)) return fail('face_jump');
+    if (lastBox && (faceJumped(lastBox, f.box) || faceResized(lastBox, f.box))) return fail('face_jump');
     lastBox = f.box;
     lastFaceT = f.t;
 
     const ear = eyeAspectRatio(f.points);
     const yaw = yawOffset(f.points, opts.mirrored ?? false);
 
+    const straight = () => ear > BLINK_OPEN * base.ear && Math.abs(yaw - base.yaw) <= CENTRE_MAX;
+
     if (step === 'baseline') {
       base.n += 1;
       base.ear += (ear - base.ear) / base.n;
       base.yaw += (yaw - base.yaw) / base.n;
-      if (f.t - startT >= BASELINE_MS) step = 'blink';
+      if (f.t - startT >= BASELINE_MS) {
+        step = 'blink';
+        frontal = straight();
+      }
       return running();
     }
 
@@ -114,20 +135,26 @@ export function createLivenessTracker(c: Challenge, opts: { mirrored?: boolean; 
         lastBlinkT = f.t;
       }
       if (!closed && blinks === c.blinks && f.t - lastBlinkT >= SETTLE_MS) step = 'turn1';
+      frontal = !closed && straight();
       return running();
     }
 
     const delta = yaw - base.yaw;
     if (!centred) {
       centred = Math.abs(delta) <= CENTRE_MAX;
+      frontal = centred && straight();
       return running();
     }
-    if (Math.abs(delta) < TURN_MIN) return running();
+    if (Math.abs(delta) < TURN_MIN) {
+      frontal = straight();
+      return running();
+    }
     const turned: Turn = delta > 0 ? 'right' : 'left';
     if (turned !== c.turns[step === 'turn1' ? 0 : 1]) return fail('wrong_turn');
     if (step === 'turn2') return (done = { status: 'passed' });
     step = 'turn2';
     centred = false;
+    frontal = false;
     return running();
   }
 

@@ -155,6 +155,16 @@ try {
   assert.equal((await db.attendanceEvent.findUnique({ where: { id: old.body.id } })).reviewStatus, 'accepted');
   assert.ok(await db.auditLog.findFirst({ where: { details: { contains: 'accepted: photo expired unreviewed' } } }));
 
+  // Removing a worker, or a factory reset, removes their punch photos
+  const admin = staff('admin');
+  const r2 = await db.worker.findUnique({ where: { employeeCode: 'R2' } });
+  assert.ok((await db.punchSnapshot.count({ where: { workerId: r2.id } })) > 0);
+  assert.equal((await call('/workers/R2', { token: admin, method: 'DELETE' })).status, 200);
+  assert.equal(await db.punchSnapshot.count({ where: { workerId: r2.id } }), 0);
+  assert.ok((await db.punchSnapshot.count()) > 0);
+  assert.equal((await call('/settings/factory-reset', { token: admin, method: 'POST' })).status, 200);
+  assert.equal(await db.punchSnapshot.count(), 0);
+
   console.log('punch review e2e passed');
 } finally {
   server.kill();
