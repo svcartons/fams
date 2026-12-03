@@ -12,6 +12,8 @@ export type KioskRuntimeSettings = {
   useTinyDetector: boolean;
   multifaceAlert: boolean;
   autoRetry: number;
+  livenessEnabled: boolean;
+  photoRetentionDays: number;
 };
 
 export const defaultRuntime: KioskRuntimeSettings = {
@@ -25,6 +27,8 @@ export const defaultRuntime: KioskRuntimeSettings = {
   useTinyDetector: false,
   multifaceAlert: true,
   autoRetry: 3,
+  livenessEnabled: true,
+  photoRetentionDays: 60,
 };
 
 export function parseRuntimeSettings(settings: Partial<Record<string, string | undefined>>): KioskRuntimeSettings {
@@ -39,5 +43,7 @@ export function parseRuntimeSettings(settings: Partial<Record<string, string | u
     useTinyDetector: settings.ai_model === 'tiny_face',
     multifaceAlert: settings.ai_multiface_alert !== 'false',
     autoRetry: Math.max(0, Number(settings.ai_auto_retry || 3) || 0),
+    livenessEnabled: settings.ai_liveness_enabled !== 'false',
+    photoRetentionDays: Number(settings.snapshot_retention_days || 60) || 60,
   };
 }

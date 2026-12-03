@@ -2870,3 +2870,69 @@ body { overflow-x: hidden; }
 }
 
 .fams-print-header { display: none; }
+
+/* Kiosk live check */
+.fams-kiosk-challenge {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  transform: translateX(-50%);
+  width: min(92%, 520px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.82);
+  color: white;
+  text-align: center;
+}
+
+.fams-kiosk-challenge-icon {
+  width: 64px;
+  height: 64px;
+}
+
+.fams-kiosk-challenge-title {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.fams-kiosk-challenge-detail {
+  font-size: 18px;
+  opacity: 0.85;
+}
+
+.fams-kiosk-challenge-bar {
+  width: 100%;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+
+.fams-kiosk-challenge-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  animation-name: fams-kiosk-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes fams-kiosk-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.fams-kiosk-stage-notice {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.75;
+}

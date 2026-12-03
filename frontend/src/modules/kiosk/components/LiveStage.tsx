@@ -1,6 +1,8 @@
 import { forwardRef, type PointerEvent, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle, WifiOff, XCircle } from 'lucide-react';
 import type { KioskStatus } from '../rules';
+import type { ChallengeView } from '../useVerifiedPunch';
+import { ChallengeOverlay } from './ChallengeOverlay';
 
 type Props = {
   chrome: ReactNode;
@@ -8,13 +10,15 @@ type Props = {
   message: string;
   workerName: string;
   clock: string;
+  challenge: ChallengeView | null;
+  photoRetentionDays: number;
   onSleepTap(e: PointerEvent<HTMLDivElement>): void;
   onWake(): void;
 };
 
 /** Keeps the <video> mounted across scanning, results and sleep. */
 export const LiveStage = forwardRef<HTMLVideoElement, Props>(function LiveStage(
-  { chrome, status, message, workerName, clock, onSleepTap, onWake },
+  { chrome, status, message, workerName, clock, challenge, photoRetentionDays, onSleepTap, onWake },
   videoRef
 ) {
   const feedback =
@@ -30,11 +34,14 @@ export const LiveStage = forwardRef<HTMLVideoElement, Props>(function LiveStage(
         <div className="fams-kiosk-stage-footer">
           <span className="fams-kiosk-stage-label">
             {status === 'processing' ? 'Processing…' : status === 'sleeping' ? 'Sleeping' : message || 'Face the camera'}
+            <span className="fams-kiosk-stage-notice">Punch photos are kept for {photoRetentionDays} days</span>
           </span>
           {status === 'processing' && (
             <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
           )}
         </div>
+
+        {status === 'challenge' && challenge && <ChallengeOverlay view={challenge} />}
 
         {status === 'sleeping' && (
           <div

@@ -57,6 +57,14 @@ export function yawOffset(points: Pt[], mirrored: boolean): number {
   return mirrored ? -offset : offset;
 }
 
+type Box = NonNullable<Frame['box']>;
+
+/** The face moved too far between two looks to be sure it is the same person. */
+export function faceJumped(from: Box, to: Box): boolean {
+  const moved = Math.hypot(to.x + to.width / 2 - (from.x + from.width / 2), to.y + to.height / 2 - (from.y + from.height / 2));
+  return moved > JUMP_RATIO * from.width;
+}
+
 export function createLivenessTracker(c: Challenge, opts: { mirrored?: boolean; timeoutMs?: number } = {}) {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
   let startT: number | null = null;
@@ -81,13 +89,7 @@ export function createLivenessTracker(c: Challenge, opts: { mirrored?: boolean; 
     if (f.t - lastFaceT > FACE_LOST_MS) return fail('face_lost');
     if (f.faces === 0 || !f.points || !f.box) return running();
 
-    if (lastBox) {
-      const moved = Math.hypot(
-        f.box.x + f.box.width / 2 - (lastBox.x + lastBox.width / 2),
-        f.box.y + f.box.height / 2 - (lastBox.y + lastBox.height / 2)
-      );
-      if (moved > JUMP_RATIO * lastBox.width) return fail('face_jump');
-    }
+    if (lastBox && faceJumped(lastBox, f.box)) return fail('face_jump');
     lastBox = f.box;
     lastFaceT = f.t;
 

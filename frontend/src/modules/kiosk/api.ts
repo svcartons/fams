@@ -3,6 +3,7 @@ export {
   getSettings,
   getFaceDescriptors,
   logAttendance,
+  reportLivenessFailed,
   bulkSyncAttendance,
   kioskGooglePair,
   getGoogleClientId,

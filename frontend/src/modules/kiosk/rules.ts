@@ -40,6 +40,7 @@ export type KioskStatus =
   | 'loading'
   | 'scanning'
   | 'processing'
+  | 'challenge'
   | 'sleeping'
   | 'empty_roster'
   | 'success'
@@ -50,9 +51,9 @@ export type KioskStatus =
   | 'error';
 
 /** States where the kiosk is in use and keeps the display on. */
-export const AWAKE_STATES: KioskStatus[] = ['scanning', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'];
+export const AWAKE_STATES: KioskStatus[] = ['scanning', 'challenge', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'];
 /** States that need a live camera. */
-export const CAMERA_STATES: KioskStatus[] = ['scanning', 'processing', 'multiface', 'scan_failed'];
+export const CAMERA_STATES: KioskStatus[] = ['scanning', 'challenge', 'processing', 'multiface', 'scan_failed'];
 
 export function isAuthFailure(err: unknown): boolean {
   const status = (err as { status?: number })?.status;

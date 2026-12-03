@@ -224,7 +224,18 @@ export const getFaceDescriptors = () =>
   >('/workers/faces');
 
 // --- Attendance ---
-export const logAttendance = (data: { employeeCode: string; eventType: string; method?: string; confidence?: number; clientEventId?: string; occurredAt?: string }) =>
+export type PunchEvidenceFields = {
+  snapshot?: string;
+  livenessAttempts?: number;
+  matchDistance?: number;
+  threshold?: number;
+  livenessEnabled?: boolean;
+};
+
+export const reportLivenessFailed = (body: { employeeCode: string; reason: string; snapshot?: string; occurredAt?: string }) =>
+  fetchJson<{ ok: boolean }>('/attendance/liveness-failed', { method: 'POST', body: JSON.stringify(body) });
+
+export const logAttendance = (data: { employeeCode: string; eventType: string; method?: string; confidence?: number; clientEventId?: string; occurredAt?: string } & PunchEvidenceFields) =>
   fetchJson<any>('/attendance', {
     method: 'POST',
     body: JSON.stringify(data),
@@ -238,7 +249,7 @@ export type BulkSyncEvent = {
   timestamp: string;
   clientEventId: string;
   deviceSequence?: number | null;
-};
+} & PunchEvidenceFields;
 
 export const bulkSyncAttendance = (events: BulkSyncEvent[]) =>
   fetchJson<{
@@ -537,6 +548,9 @@ export interface SystemSettings {
   ai_model_cache_mb?: string;
   ai_landmarks?: string;
   ai_liveness?: string;
+  ai_liveness_enabled?: string;
+  snapshot_retention_days?: string;
+  notif_spoof_attempt?: string;
   ai_rfid_fallback?: string;
   ai_multiface_alert?: string;
   kiosk_camera_res?: string;

@@ -37,6 +37,7 @@ assert.equal(isAuthFailure({ status: 401 }), true);
 assert.equal(isAuthFailure({ status: 403 }), true);
 assert.equal(isAuthFailure({ status: 500 }), false);
 assert.equal(isAuthFailure(null), false);
+assert.ok(AWAKE_STATES.includes('challenge') && CAMERA_STATES.includes('challenge'), 'a live check keeps screen and camera on');
 assert.ok(CAMERA_STATES.every((s) => AWAKE_STATES.includes(s)), 'camera states are awake states');
 
 console.log('kiosk rule checks passed');

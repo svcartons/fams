@@ -16,17 +16,55 @@ export type DetectResult =
   | { kind: 'multiface' }
   | { kind: 'match'; detection: faceapi.WithFaceDescriptor<faceapi.WithFaceLandmarks<{ detection: faceapi.FaceDetection }, faceapi.FaceLandmarks68>> };
 
-export async function loadModels(useTiny: boolean): Promise<void> {
-const loads: Promise<void>[] = [
+/** The live check needs frames every 100 ms or so, which only the tiny detector manages. */
+const liveOptions = () => new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.4 });
+
+const detectorOptions = (useTiny: boolean) =>
+  useTiny
+    ? new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 })
+    : new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 });
+
+export async function loadModels(useTiny: boolean, liveness: boolean): Promise<void> {
+  const loads: Promise<void>[] = [
     faceapi.nets.faceLandmark68Net.loadFromUri('/models'),
     faceapi.nets.faceRecognitionNet.loadFromUri('/models'),
   ];
-  if (useTiny) {
-    loads.push(faceapi.nets.tinyFaceDetector.loadFromUri('/models'));
-  } else {
-    loads.push(faceapi.nets.ssdMobilenetv1.loadFromUri('/models'));
-  }
+  if (useTiny || liveness) loads.push(faceapi.nets.tinyFaceDetector.loadFromUri('/models'));
+  if (!useTiny) loads.push(faceapi.nets.ssdMobilenetv1.loadFromUri('/models'));
   await Promise.all(loads);
+  if (liveness) {
+    // The first inference is slow; run it now so it does not count as a lost face
+    const blank = document.createElement('canvas');
+    blank.width = blank.height = 320;
+    await faceapi.detectAllFaces(blank, liveOptions()).withFaceLandmarks();
+  }
+}
+
+/** Face points only, for the live check. */
+export async function detectLandmarks(video: HTMLVideoElement) {
+  const all = await faceapi.detectAllFaces(video, liveOptions()).withFaceLandmarks();
+  const first = all[0];
+  return { faces: all.length, points: first?.landmarks.positions, box: first?.detection.box };
+}
+
+/** Who is in front of the camera right now. */
+export async function verifyFace(video: HTMLVideoElement, useTiny: boolean, matcher: faceapi.FaceMatcher) {
+  const all = await faceapi.detectAllFaces(video, detectorOptions(useTiny)).withFaceLandmarks().withFaceDescriptors();
+  if (all.length !== 1) return { faces: all.length };
+  const match = matcher.findBestMatch(all[0].descriptor);
+  return { faces: 1, box: all[0].detection.box, label: match.label, distance: match.distance };
+}
+
+/** A small JPEG of the current frame, kept small enough that ten fit in one sync request. */
+export function captureSnapshot(video: HTMLVideoElement): string | undefined {
+  if (!video.videoWidth) return undefined;
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = Math.round((320 * video.videoHeight) / video.videoWidth);
+  const g = canvas.getContext('2d');
+  if (!g) return undefined;
+  g.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return [0.7, 0.4].map((q) => canvas.toDataURL('image/jpeg', q)).find((url) => url.length <= 90_000);
 }
 
 /** Builds the matcher for the enrolled roster and the employee-code-to-name map. */
@@ -56,9 +94,7 @@ export async function detect(
   video: HTMLVideoElement,
   rt: Pick<KioskRuntimeSettings, 'useTinyDetector' | 'multifaceAlert'>
 ): Promise<DetectResult> {
-  const options = rt.useTinyDetector
-    ? new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 })
-    : new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 });
+  const options = detectorOptions(rt.useTinyDetector);
 
   if (rt.multifaceAlert) {
     const all = await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();

@@ -14,4 +14,9 @@ assert.equal(parseRuntimeSettings({ ai_multiface_alert: 'false' }).multifaceAler
 assert.equal(parseRuntimeSettings({ kiosk_offline_mode: 'true' }).offlineMode, true);
 assert.equal(parseRuntimeSettings({ ai_threshold: '0.9' }).threshold, 0.6);
 
+assert.equal(defaultRuntime.livenessEnabled, true);
+assert.equal(parseRuntimeSettings({ ai_liveness_enabled: 'false' }).livenessEnabled, false);
+assert.equal(parseRuntimeSettings({}).photoRetentionDays, 60);
+assert.equal(parseRuntimeSettings({ snapshot_retention_days: '30' }).photoRetentionDays, 30);
+
 console.log('kiosk settings checks passed');
