@@ -72,6 +72,10 @@ model AttendanceEvent {
   clientEventId String?      @unique
   deviceSequence Int?
   syncStatus String          @default("accepted")
+  reviewStatus String        @default("none") // none | pending | accepted
+  reviewReasons String?
+  livenessAttempts Int?
+  snapshot   PunchSnapshot?
   worker     Worker          @relation(fields: [workerId], references: [id])
   terminal   MobileTerminal? @relation(fields: [terminalId], references: [id])
 
@@ -80,6 +84,23 @@ model AttendanceEvent {
   @@index([workerId, timestamp])
   @@index([workerId, workDate])
   @@index([terminalId])
+  @@index([reviewStatus])
+}
+
+/// Encrypted photo of a punch, a refused punch or a rejected one.
+model PunchSnapshot {
+  id       String           @id @default(cuid())
+  eventId  String?          @unique
+  event    AttendanceEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  workerId String
+  kind     String // punch | refused | rejected
+  takenAt  DateTime
+  image    String
+  deviceIp String?
+  createdAt DateTime        @default(now())
+
+  @@index([workerId, takenAt])
+  @@index([createdAt])
 }
 
 model DailyOverride {

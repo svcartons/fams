@@ -224,7 +224,18 @@ export const getFaceDescriptors = () =>
   >('/workers/faces');
 
 // --- Attendance ---
-export const logAttendance = (data: { employeeCode: string; eventType: string; method?: string; confidence?: number; clientEventId?: string; occurredAt?: string }) =>
+export type PunchEvidenceFields = {
+  snapshot?: string;
+  livenessAttempts?: number;
+  matchDistance?: number;
+  threshold?: number;
+  livenessEnabled?: boolean;
+};
+
+export const reportLivenessFailed = (body: { employeeCode: string; reason: string; snapshot?: string; occurredAt?: string }) =>
+  fetchJson<{ ok: boolean }>('/attendance/liveness-failed', { method: 'POST', body: JSON.stringify(body) });
+
+export const logAttendance = (data: { employeeCode: string; eventType: string; method?: string; confidence?: number; clientEventId?: string; occurredAt?: string } & PunchEvidenceFields) =>
   fetchJson<any>('/attendance', {
     method: 'POST',
     body: JSON.stringify(data),
@@ -238,7 +249,7 @@ export type BulkSyncEvent = {
   timestamp: string;
   clientEventId: string;
   deviceSequence?: number | null;
-};
+} & PunchEvidenceFields;
 
 export const bulkSyncAttendance = (events: BulkSyncEvent[]) =>
   fetchJson<{
@@ -537,6 +548,9 @@ export interface SystemSettings {
   ai_model_cache_mb?: string;
   ai_landmarks?: string;
   ai_liveness?: string;
+  ai_liveness_enabled?: string;
+  snapshot_retention_days?: string;
+  notif_spoof_attempt?: string;
   ai_rfid_fallback?: string;
   ai_multiface_alert?: string;
   kiosk_camera_res?: string;
@@ -726,3 +740,24 @@ export const updateShift = (id: string, data: Partial<Omit<Shift, 'id'>>) =>
 export const deleteShift = (id: string) =>
   fetchJson<{ message: string; workersUnassigned: number }>(`/shifts/${id}`, { method: 'DELETE' });
 
+
+export type ReviewPending = {
+  eventId: string;
+  workerId: string;
+  workerName: string;
+  employeeCode: string;
+  eventType: string;
+  timestamp: string;
+  device: string | null;
+  reasons: string[];
+  snapshotId: string | null;
+};
+export type ReviewRefused = { snapshotId: string; employeeCode: string | null; workerName: string | null; takenAt: string };
+
+export const getReviewQueue = () => fetchJson<{ pending: ReviewPending[]; refused: ReviewRefused[] }>('/review');
+export const getReviewCount = () => fetchJson<{ pending: number }>('/review/count');
+export const getSnapshot = (id: string) => fetchJson<{ image: string }>(`/review/snapshot/${encodeURIComponent(id)}`);
+export const getReferencePhoto = (workerId: string) => fetchJson<{ image: string | null }>(`/review/reference/${encodeURIComponent(workerId)}`);
+export const acceptPunch = (eventId: string) => fetchJson<{ ok: boolean }>(`/review/${encodeURIComponent(eventId)}/accept`, { method: 'POST' });
+export const rejectPunch = (eventId: string, reason: string) =>
+  fetchJson<{ ok: boolean }>(`/review/${encodeURIComponent(eventId)}/reject`, { method: 'POST', body: JSON.stringify({ reason }) });

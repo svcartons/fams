@@ -1,4 +1,5 @@
 /** Offline punch queue for the web kiosk (IndexedDB with localStorage fallback). */
+import { trimPhotos, type PunchEvidence } from './punch';
 
 export type KioskQueuedEvent = {
   localId: string;
@@ -9,11 +10,13 @@ export type KioskQueuedEvent = {
   method: string;
   confidence: number | null;
   timestamp: string;
-};
+} & PunchEvidence;
 
 const DB_NAME = 'fams_kiosk';
 const STORE = 'offline_queue';
 const LS_KEY = 'fams_kiosk_offline_queue';
+/** localStorage holds about 5 MB; photos give way first, punches never. */
+const LS_PHOTO_CHARS = 3_000_000;
 
 function makeId(): string {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -32,7 +35,11 @@ function readLocalStorage(): KioskQueuedEvent[] {
 }
 
 function writeLocalStorage(items: KioskQueuedEvent[]): void {
-  localStorage.setItem(LS_KEY, JSON.stringify(items));
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(trimPhotos(items, LS_PHOTO_CHARS)));
+  } catch {
+    localStorage.setItem(LS_KEY, JSON.stringify(trimPhotos(items, 0)));
+  }
 }
 
 function openDb(): Promise<IDBDatabase | null> {
@@ -118,7 +125,7 @@ export async function enqueueOfflinePunch(event: {
   method?: string;
   confidence?: number | null;
   timestamp?: string;
-}): Promise<KioskQueuedEvent> {
+} & PunchEvidence): Promise<KioskQueuedEvent> {
   const item: KioskQueuedEvent = {
     localId: makeId(),
     clientEventId: event.clientEventId || makeId(),
@@ -128,6 +135,11 @@ export async function enqueueOfflinePunch(event: {
     method: event.method || 'face',
     confidence: event.confidence ?? null,
     timestamp: event.timestamp || new Date().toISOString(),
+    snapshot: event.snapshot,
+    livenessAttempts: event.livenessAttempts,
+    matchDistance: event.matchDistance,
+    threshold: event.threshold,
+    livenessEnabled: event.livenessEnabled,
   };
 
   const ok = await idbPut(item);

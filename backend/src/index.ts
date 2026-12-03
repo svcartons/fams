@@ -11,7 +11,8 @@ import reportRoutes from './routes/report';
 import settingsRoutes from './routes/settings';
 import shiftsRoutes from './routes/shifts';
 import authRoutes, { stopLoginAttemptPruner } from './routes/auth';
-import { authenticateToken, ipWhitelistMiddleware, httpsEnforcementMiddleware } from './middleware/authMiddleware';
+import { authenticateToken, authorizeRoles, ipWhitelistMiddleware, httpsEnforcementMiddleware } from './middleware/authMiddleware';
+import { reviewRoutes } from './modules/review';
 import { createServer } from 'http';
 import { closeSocketServer, initSocket } from './socket';
 import { initMaintenanceSchedulers, stopMaintenanceSchedulers } from './utils/maintenance';
@@ -101,6 +102,7 @@ app.use('/api/dashboard', authenticateToken, dashboardRoutes);
 app.use('/api/report', authenticateToken, reportRoutes);
 app.use('/api/settings', settingsRoutes); // Permission checks are now inside the router
 app.use('/api/shifts', authenticateToken, shiftsRoutes);
+app.use('/api/review', authenticateToken, authorizeRoles('admin', 'supervisor'), reviewRoutes);
 
 // Root — browsers often probe http://LAPTOP_IP:3007/ before /api/health
 app.get('/', (_req, res) => {

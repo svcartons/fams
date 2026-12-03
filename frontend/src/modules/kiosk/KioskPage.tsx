@@ -3,7 +3,6 @@ import * as faceapi from 'face-api.js';
 import {
   getFaceDescriptors,
   getSettings,
-  bulkSyncAttendance,
   type SystemSettings,
 } from './api';
 import {
@@ -12,28 +11,24 @@ import {
   clearStoredKioskToken,
 } from './token';
 import {
-  getPendingCount,
-  getQueuedEvents,
-  removeQueuedByClientEventIds,
-} from './offlineQueue';
-import {
   CAMERA_STATES,
   isAuthFailure,
   type KioskStatus,
 } from './rules';
 import { defaultRuntime, parseRuntimeSettings, type KioskRuntimeSettings } from './settings';
-import { syncQueue } from './punch';
 import { buildMatcher, loadModels, type RosterEntry } from './faceEngine';
 import { useCamera } from './useCamera';
 import { useSleep } from './useSleep';
 import { useScanLoop } from './useScanLoop';
+import { useVerifiedPunch } from './useVerifiedPunch';
+import { useOfflineSync } from './useOfflineSync';
 import { KioskChrome } from './components/KioskChrome';
 import { PairingScreen } from './components/PairingScreen';
 import { StatusScreen } from './components/StatusScreen';
 import { LiveStage } from './components/LiveStage';
 
 const FACE_REFRESH_MS = 7 * 60 * 1000;
-const QUEUE_SYNC_POLL_MS = 45_000;
+const REVOKED = 'Kiosk token was regenerated or revoked. Unlock this device again.';
 
 function formatClock(d: Date) {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -52,8 +47,6 @@ export function KioskPage() {
   const [status, setStatus] = useState<KioskStatus>('loading');
   const [message, setMessage] = useState('Loading…');
   const [workerName, setWorkerName] = useState('');
-  const [online, setOnline] = useState(navigator.onLine);
-  const [pendingCount, setPendingCount] = useState(0);
   const [clock, setClock] = useState(() => formatClock(new Date()));
   const [pairError, setPairError] = useState<string | null>(null);
   const [runtime, setRuntime] = useState<KioskRuntimeSettings>(defaultRuntime);
@@ -80,15 +73,13 @@ export function KioskPage() {
     []
   );
 
-  const refreshPendingCount = useCallback(async () => {
-    try {
-      setPendingCount(await getPendingCount());
-    } catch {
-      /* ignore */
-    }
-  }, []);
+  const { online, pendingCount, refreshPendingCount, sync: syncOfflineQueue } = useOfflineSync({
+    enabled: runtime.offlineMode,
+    polling: ['scanning', 'challenge', 'sleeping', 'processing', 'success', 'offline', 'duplicate', 'scan_failed'].includes(status),
+    onAuthFailure: () => forceRePair(REVOKED),
+  });
 
-  const scan = useScanLoop({
+  const punch = useVerifiedPunch({
     videoRef,
     statusRef,
     runtimeRef,
@@ -98,10 +89,24 @@ export function KioskPage() {
     setStatus,
     setMessage,
     setWorkerName,
-    goToSleep: () => goToSleep(),
     forceRePair: (reason) => forceRePair(reason),
     refreshPendingCount,
     resumeAfter: (ms) => resumeAfter(ms),
+    releaseHold: () => scan.resetHold(),
+  });
+
+  const scan = useScanLoop({
+    videoRef,
+    statusRef,
+    runtimeRef,
+    matcherRef: faceMatcherRef,
+    lastActivityRef,
+    setStatus,
+    setMessage,
+    goToSleep: () => goToSleep(),
+    resumeAfter: (ms) => resumeAfter(ms),
+    onFaceSeen: punch.faceSeen,
+    onConfirmed: punch.confirmed,
   });
   const stopScanLoop = scan.stop;
   const startScanLoop = scan.start;
@@ -124,8 +129,9 @@ export function KioskPage() {
 
   const stopCameraAndScan = useCallback(() => {
     stopScanLoop();
+    punch.cancel();
     camera.stop();
-  }, [stopScanLoop, camera.stop]);
+  }, [stopScanLoop, punch.cancel, camera.stop]);
 
   const forceRePair = useCallback(
     (reason: string) => {
@@ -176,20 +182,6 @@ export function KioskPage() {
     nameByCodeRef.current = names;
   }, []);
 
-  const syncOfflineQueue = useCallback(async () => {
-    const outcome = await syncQueue({
-      getQueued: getQueuedEvents,
-      bulkSync: bulkSyncAttendance,
-      remove: removeQueuedByClientEventIds,
-      isOnline: () => navigator.onLine,
-    });
-    if ('auth' in outcome) {
-      forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
-    } else if ('removed' in outcome) {
-      await refreshPendingCount();
-    }
-  }, [forceRePair, refreshPendingCount]);
-
   const startScanner = useCallback(async () => {
     setStatus('loading');
     setMessage('Starting scanner…');
@@ -201,7 +193,7 @@ export function KioskPage() {
         settings = await getSettings();
       } catch (err) {
         if (isAuthFailure(err)) {
-          forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
+          forceRePair(REVOKED);
           return;
         }
         settings = { ai_threshold: '0.55', ai_multiface_alert: 'true' };
@@ -212,14 +204,14 @@ export function KioskPage() {
       setRuntime(rt);
       runtimeRef.current = rt;
 
-      await loadModels(rt.useTinyDetector);
+      await loadModels(rt.useTinyDetector, rt.livenessEnabled);
 
       let descriptors: Array<{ employeeCode: string; name: string; descriptor: number[] }>;
       try {
         descriptors = await getFaceDescriptors();
       } catch (err) {
         if (isAuthFailure(err)) {
-          forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
+          forceRePair(REVOKED);
           return;
         }
         throw err;
@@ -282,7 +274,6 @@ export function KioskPage() {
     void initialize();
   }, [startScanner]);
 
-
   // Own the camera while scanning or showing a result over the video
   useEffect(() => {
     const needsCamera = CAMERA_STATES.includes(status);
@@ -295,23 +286,9 @@ export function KioskPage() {
     }
   }, [status, cameraReady, camera.start, camera.hasStream, startScanLoop, scan.isActive]);
 
-  useEffect(() => {
-    const onOnline = () => {
-      setOnline(true);
-      if (runtimeRef.current.offlineMode) void syncOfflineQueue();
-    };
-    const onOffline = () => setOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, [syncOfflineQueue]);
-
   // Periodic face roster refresh
   useEffect(() => {
-    if (!['scanning', 'sleeping', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(status)) {
+    if (!['scanning', 'challenge', 'sleeping', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(status)) {
       return;
     }
     const id = setInterval(async () => {
@@ -327,22 +304,12 @@ export function KioskPage() {
         applyRoster(descriptors, runtimeRef.current.threshold);
       } catch (err) {
         if (isAuthFailure(err)) {
-          forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
+          forceRePair(REVOKED);
         }
       }
     }, FACE_REFRESH_MS);
     return () => clearInterval(id);
   }, [status, applyRoster, forceRePair, stopCameraAndScan]);
-
-  // Periodic offline sync while active
-  useEffect(() => {
-    if (!runtime.offlineMode) return;
-    if (!['scanning', 'sleeping', 'processing', 'success', 'offline', 'duplicate', 'scan_failed'].includes(status)) return;
-    const id = setInterval(() => {
-      void syncOfflineQueue();
-    }, QUEUE_SYNC_POLL_MS);
-    return () => clearInterval(id);
-  }, [runtime.offlineMode, status, syncOfflineQueue]);
 
   useEffect(() => {
     const id = setInterval(() => setClock(formatClock(new Date())), 1000);
@@ -386,6 +353,8 @@ export function KioskPage() {
       message={message}
       workerName={workerName}
       clock={clock}
+      challenge={punch.view}
+      photoRetentionDays={runtime.photoRetentionDays}
       onSleepTap={onSleepTap}
       onWake={wake}
     />

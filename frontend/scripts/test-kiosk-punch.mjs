@@ -3,7 +3,7 @@
  * Needs Node 22.18+ (runs TypeScript). Run: node frontend/scripts/test-kiosk-punch.mjs
  */
 import assert from 'node:assert/strict';
-import { recordPunch, postWithRetry, syncQueue } from '../src/modules/kiosk/punch.ts';
+import { recordPunch, postWithRetry, syncQueue, chunk, trimPhotos } from '../src/modules/kiosk/punch.ts';
 
 const payload = { employeeCode: 'E1', eventType: 'auto', method: 'face', confidence: 90, clientEventId: 'c1', occurredAt: '2026-12-03T05:00:00.000Z' };
 const err = (status, message = 'boom') => Object.assign(new Error(message), { status });
@@ -72,6 +72,7 @@ t = deps({ responses: [err(500, 'a'), err(500, 'b')] });
 await assert.rejects(postWithRetry(payload, 1, t.d), /b/);
 
 // Offline sync
+const warn = console.warn;
 const q = [{ clientEventId: 'a', employeeCode: 'E1', eventType: 'auto', method: 'face', confidence: 1, timestamp: 't' }, { clientEventId: 'b' }, { clientEventId: 'c' }];
 let removed = [];
 const sd = (bulk, online = true, queued = q) => ({
@@ -88,6 +89,55 @@ assert.deepEqual(
 );
 assert.deepEqual(removed, ['a', 'b']);
 assert.deepEqual(await syncQueue(sd(async () => { throw err(401); })), { auth: true });
+console.warn = () => {};
 assert.deepEqual(await syncQueue(sd(async () => { throw err(500); })), { removed: 0 });
+console.warn = warn;
+
+// A queued punch keeps its photo and flag fields
+const evidence = { snapshot: 'data:image/jpeg;base64,x', livenessAttempts: 2, matchDistance: 0.4, threshold: 0.55, livenessEnabled: true };
+t = deps({ online: false });
+await recordPunch({ ...payload, ...evidence }, 'Ravi', opts({ offlineMode: true }), t.d);
+assert.deepEqual(t.log.queued[0], { clientEventId: 'c1', employeeCode: 'E1', workerName: 'Ravi', eventType: 'auto', method: 'face', confidence: 90, timestamp: payload.occurredAt, ...evidence });
+
+// batches of 10, oldest punch first
+assert.deepEqual(chunk(Array.from({ length: 25 }, (_, i) => i), 10).map((c) => c.length), [10, 10, 5]);
+assert.deepEqual(chunk([], 10), []);
+const many = Array.from({ length: 25 }, (_, i) => ({ clientEventId: `p${i}`, timestamp: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), ...evidence }));
+const shuffled = [...many].reverse();
+let calls = [];
+const gone = [];
+const batching = (fail) => ({
+  getQueued: async () => shuffled,
+  bulkSync: async (events) => {
+    calls.push(events);
+    const e = fail(calls.length);
+    if (e) throw e;
+    return { results: events.map((x) => ({ clientEventId: x.clientEventId, status: 'merged' })) };
+  },
+  remove: async (ids) => { gone.push(...ids); },
+  isOnline: () => true,
+});
+const warnings = [];
+console.warn = (...args) => warnings.push(args);
+assert.deepEqual(await syncQueue(batching((n) => n === 2 && err(500))), { removed: 15 });
+assert.equal(warnings.length, 1, 'the failed batch is logged');
+console.warn = warn;
+assert.deepEqual(calls.map((c) => c.length), [10, 10, 5]);
+assert.equal(calls[0][0].clientEventId, 'p0', 'oldest first, whatever order storage returns');
+assert.equal(calls[2][4].clientEventId, 'p24');
+assert.equal(calls[0][0].snapshot, evidence.snapshot);
+assert.equal(calls[0][0].livenessAttempts, 2);
+assert.equal(calls[0][0].threshold, 0.55);
+assert.ok(gone.includes('p0') && gone.includes('p24') && !gone.includes('p10'), 'a failed batch does not block the rest');
+calls = [];
+assert.deepEqual(await syncQueue(batching((n) => n === 2 && err(401))), { auth: true });
+assert.equal(calls.length, 2, 'nothing more is sent after the token is refused');
+
+// Near-full storage drops the oldest photos, never the punches
+const photos = [{ id: 1, snapshot: 'aaaa' }, { id: 2, snapshot: 'bbbb' }, { id: 3 }, { id: 4, snapshot: 'cccc' }];
+assert.deepEqual(trimPhotos(photos, 8), [{ id: 1 }, { id: 2, snapshot: 'bbbb' }, { id: 3 }, { id: 4, snapshot: 'cccc' }]);
+assert.deepEqual(trimPhotos(photos, 0).map((p) => p.snapshot), [undefined, undefined, undefined, undefined]);
+assert.deepEqual(trimPhotos(photos, 12), photos);
+assert.equal(photos[0].snapshot, 'aaaa', 'the input is not changed');
 
 console.log('kiosk punch checks passed');

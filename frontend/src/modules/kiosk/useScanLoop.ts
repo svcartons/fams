@@ -1,41 +1,26 @@
 /**
- * The scan loop: detect, confirm a match twice, record the punch and show the result.
- * A run counter discards any detection or punch result that finishes after the loop stopped.
+ * The scan loop: detect, confirm a match twice and hand it to the punch flow.
+ * A run counter discards any detection that finishes after the loop stopped.
  */
 import { useCallback, useRef, type MutableRefObject, type RefObject } from 'react';
 import type * as faceapi from 'face-api.js';
-import { logAttendance } from './api';
-import { enqueueOfflinePunch } from './offlineQueue';
 import { EMPTY_SCANS_TO_RELEASE, nextConfirm, type KioskStatus, type Pending } from './rules';
 import type { KioskRuntimeSettings } from './settings';
-import { recordPunch, type PunchDeps } from './punch';
 import { detect } from './faceEngine';
-
-function sleep(ms: number): Promise<void> {
-  return new Promise<void>((r) => setTimeout(r, ms));
-}
-
-const punchDeps: PunchDeps = {
-  post: logAttendance,
-  enqueue: enqueueOfflinePunch,
-  isOnline: () => navigator.onLine,
-  wait: sleep,
-};
 
 export type ScanLoopOptions = {
   videoRef: RefObject<HTMLVideoElement | null>;
   statusRef: MutableRefObject<KioskStatus>;
   runtimeRef: MutableRefObject<KioskRuntimeSettings>;
   matcherRef: MutableRefObject<faceapi.FaceMatcher | null>;
-  nameByCodeRef: MutableRefObject<Map<string, string>>;
   lastActivityRef: MutableRefObject<number>;
   setStatus(s: KioskStatus): void;
   setMessage(m: string): void;
-  setWorkerName(n: string): void;
   goToSleep(): void;
-  forceRePair(reason: string): void;
-  refreshPendingCount(): Promise<void>;
   resumeAfter(ms: number): void;
+  onFaceSeen(): void;
+  /** The same worker matched twice. */
+  onConfirmed(match: { employeeCode: string; distance: number }): Promise<void>;
 };
 
 export function useScanLoop(opts: ScanLoopOptions) {
@@ -92,6 +77,7 @@ export function useScanLoop(opts: ScanLoopOptions) {
 
         // Any face keeps the kiosk awake
         o().lastActivityRef.current = Date.now();
+        o().onFaceSeen();
         if (heldWorkerRef.current) heldWorkerRef.current.emptyScans = 0;
 
         if (result.kind === 'quality') {
@@ -130,42 +116,9 @@ export function useScanLoop(opts: ScanLoopOptions) {
         }
         pendingConfirmRef.current = null;
 
-        o().setStatus('processing');
         heldWorkerRef.current = { employeeCode: bestMatch.label, emptyScans: 0 };
-
-        const confidence = Math.round((1 - bestMatch.distance) * 100);
-        const clientEventId = globalThis.crypto?.randomUUID?.() || `kiosk-${now}`;
-        const occurredAt = new Date().toISOString();
-        const displayName = o().nameByCodeRef.current.get(bestMatch.label) || bestMatch.label;
-
-        const outcome = await recordPunch(
-          { employeeCode: bestMatch.label, eventType: 'auto', method: 'face', confidence, clientEventId, occurredAt },
-          displayName,
-          { retries: o().runtimeRef.current.autoRetry, offlineMode: o().runtimeRef.current.offlineMode },
-          punchDeps
-        );
-        if (outcome.kind === 'auth') {
-          o().forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
-          return;
-        }
-        if (outcome.kind === 'offline' && outcome.queuedLocally) await o().refreshPendingCount();
-        if (run !== scanRunRef.current) return; // slept meanwhile; the punch is still recorded or queued
-        if (outcome.kind === 'failed') {
-          heldWorkerRef.current = null; // let them try again
-          o().setStatus('scan_failed');
-          o().setMessage(outcome.message);
-        } else {
-          o().setWorkerName(outcome.workerName);
-          o().setStatus(outcome.kind === 'offline' ? 'offline' : outcome.kind);
-          o().setMessage(
-            outcome.kind === 'duplicate'
-              ? 'This scan was already recorded'
-              : outcome.kind === 'offline'
-                ? 'Saved on this device and waiting to sync'
-                : outcome.message
-          );
-        }
-        o().resumeAfter(4000);
+        // Waits for the live check and the punch, so no other scan runs meanwhile
+        await o().onConfirmed({ employeeCode: bestMatch.label, distance: bestMatch.distance });
       } catch (err: any) {
         console.error(err);
         if (run !== scanRunRef.current) return;

@@ -1459,8 +1459,26 @@ function AIKioskSection({
             onChange={(v) =>
               onSettingChange("ai_multiface_alert", v ? "true" : "false")
             }
-            last
           />
+          <ToggleRow
+            title="Require blink and head turn"
+            description="Before a punch, the worker blinks and turns their head as asked, within 15 seconds. Stops photos and recorded videos."
+            checked={settings.ai_liveness_enabled !== "false"}
+            onChange={(v) =>
+              onSettingChange("ai_liveness_enabled", v ? "true" : "false")
+            }
+          />
+          <div className="px-5 py-4 space-y-1.5">
+            <label className="fams-settings-label">Keep punch photos</label>
+            <NumberInput
+              value={settings.snapshot_retention_days || "60"}
+              onChange={(v) => onSettingChange("snapshot_retention_days", v)}
+              suffix="days"
+            />
+            <p className="fams-settings-hint">
+              Every punch stores an encrypted photo for review. Unreviewed punches are accepted when their photo expires.
+            </p>
+          </div>
         </div>
       </Card>
 
@@ -2043,6 +2061,15 @@ function NotificationsSection({
             onChange={(v) =>
               onSettingChange("notif_missed_punch", v ? "true" : "false")
             }
+          />
+          <ToggleRow
+            title="Failed Live Check"
+            description="Notify supervisors when the kiosk refuses a punch after three failed checks."
+            checked={settings.notif_spoof_attempt !== "false"}
+            onChange={(v) =>
+              onSettingChange("notif_spoof_attempt", v ? "true" : "false")
+            }
+            tag={{ label: "Security", color: "red" }}
           />
           <ToggleRow
             title="Authentication Failure Alerts"
