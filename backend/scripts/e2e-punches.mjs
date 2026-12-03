@@ -13,7 +13,7 @@ const jwt = require('jsonwebtoken');
 const db = new PrismaClient();
 const PORT = 3012;
 const U = `http://127.0.0.1:${PORT}/api`;
-const CODES = ['P1', 'P2', 'P3'];
+const CODES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'];
 
 await db.punchSnapshot.deleteMany();
 await db.attendanceEvent.deleteMany();
@@ -61,7 +61,7 @@ try {
   const out = await punch({ occurredAt: ago(40) });
   assert.equal(out.status, 201);
   assert.equal(out.body.eventType, 'checked-out');
-  assert.deepEqual(await punch({ eventType: 'checked-out', occurredAt: ago(30) }), { status: 400, body: { error: 'Worker is already checked-out today' } });
+  assert.deepEqual(await punch({ eventType: 'checked-out', occurredAt: ago(30) }), { status: 400, body: { error: 'Worker is already checked-out' } });
   assert.deepEqual(await punch({ employeeCode: 'NOPE' }), { status: 404, body: { error: 'Worker not found' } });
   assert.equal((await punch({ eventType: 'nap' })).status, 400);
   assert.equal((await punch({ occurredAt: new Date(Date.now() + 10 * 60_000).toISOString() })).status, 400);
@@ -84,14 +84,47 @@ try {
   const synced = await bulk([queued('P3', 'auto', 55, 1), { ...queued('P1', 'auto', 20, 2), clientEventId: id }, queued('NOPE', 'auto', 50, 3)]);
   assert.equal(synced.status, 200);
   const byIndex = [...synced.body.results].sort((a, b) => a.index - b.index).map((r) => r.status);
-  assert.deepEqual(byIndex, ['merged', 'skipped', 'failed']);
+  assert.deepEqual(byIndex, ['merged', 'skipped', 'rejected']);
+  assert.equal(synced.body.rejected, 1);
 
-  // QUIRK: offline sync saves a repeated check-in that the live route would refuse
-  const repeat = await bulk([queued('P3', 'checked-in', 15, 4), queued('P3', 'checked-in', 10, 5)]);
-  assert.deepEqual(repeat.body.results.map((r) => r.status), ['merged', 'merged']);
+  // Offline sync refuses a repeat just as the live route does
+  const repeat = await bulk([queued('P4', 'checked-in', 15, 4), queued('P4', 'checked-in', 10, 5)]);
+  assert.deepEqual(repeat.body.results.map((r) => r.status), ['merged', 'rejected']);
 
-  // QUIRK: a deactivated worker can still punch
-  assert.equal((await punch({ employeeCode: 'P2', occurredAt: ago(30) })).status, 201);
+  const stored = (employeeCode) => db.attendanceEvent.findMany({ where: { worker: { employeeCode } }, orderBy: { timestamp: 'asc' } });
+  const refusals = (target) => db.auditLog.findMany({ where: { action: 'PUNCH_REFUSED', target }, orderBy: { createdAt: 'asc' } });
+
+  // A deactivated worker is refused, live and offline, and both are logged with the punch time
+  const logged = (await refusals('P2')).length;
+  assert.deepEqual(await punch({ employeeCode: 'P2', occurredAt: ago(30) }), { status: 409, body: { error: 'Worker is deactivated' } });
+  assert.equal((await refusals('P2')).length, logged + 1);
+  const late = queued('P2', 'auto', 25, 6);
+  assert.equal((await bulk([late])).body.results[0].status, 'rejected');
+  assert.ok((await refusals('P2')).at(-1).details.includes(late.timestamp));
+
+  // Two requests for one worker at the same moment store one punch
+  const pair = await Promise.all([punch({ employeeCode: 'P5', occurredAt: ago(30) }), punch({ employeeCode: 'P5', occurredAt: ago(30) })]);
+  assert.deepEqual(pair.map((r) => r.status).sort(), [200, 201]);
+  assert.equal((await stored('P5')).length, 1);
+
+  // Lunch: ignored within the cooldown, then started and ended by the next scan
+  const lunch = (min, eventType) => punch({ employeeCode: 'P6', eventType, occurredAt: ago(min) });
+  assert.equal((await lunch(40, 'auto')).status, 201);
+  assert.equal((await lunch(39, 'lunch-break')).body.syncStatus, 'duplicate');
+  assert.equal((await stored('P6')).length, 1);
+  const started = await lunch(30, 'lunch-break');
+  assert.equal(started.status, 201, JSON.stringify(started.body));
+  assert.equal(started.body.lunch, 'started');
+  const ended = await lunch(25, 'auto');
+  assert.equal(ended.body.eventType, 'checked-in');
+  assert.equal(ended.body.lunch, 'ended');
+
+  // An offline punch that arrives after a later one is saved and flagged
+  assert.equal((await punch({ employeeCode: 'P7', occurredAt: ago(20) })).status, 201);
+  assert.equal((await bulk([queued('P7', 'auto', 50, 7)])).body.results[0].status, 'merged');
+  const [older] = await stored('P7');
+  assert.equal(older.reviewStatus, 'pending');
+  assert.ok(older.reviewReasons.includes('out_of_order'));
 
   console.log('punches e2e passed');
 } finally {

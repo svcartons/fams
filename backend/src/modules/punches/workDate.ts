@@ -35,30 +35,6 @@ export type AttendanceEventLite = {
   timestamp: Date;
 };
 
-/**
- * Resolve auto event type using today's work context.
- * Prior work days do not affect today's first scan.
- */
-export function resolveAutoEventType(
-  latest: AttendanceEventLite | null | undefined,
-  todayWorkDate: string,
-): 'checked-in' | 'checked-out' {
-  if (!latest) return 'checked-in';
-
-  const latestWorkDate = latest.workDate || computeWorkDate(new Date(latest.timestamp), true);
-  if (latestWorkDate < todayWorkDate) {
-    return 'checked-in';
-  }
-
-  if (['tea-break', 'lunch-break'].includes(latest.eventType)) {
-    return 'checked-in';
-  }
-  if (latest.eventType === 'checked-in') {
-    return 'checked-out';
-  }
-  return 'checked-in';
-}
-
 /** Status for live dashboard from today's events only. */
 export function statusFromTodayEvents(
   todayEvents: AttendanceEventLite[],

@@ -1,5 +1,5 @@
 /** What a punch means. No database access. */
-import { AttendanceEventLite, computeWorkDate, resolveAutoEventType } from './workDate';
+import { AttendanceEventLite, computeWorkDate } from './workDate';
 
 export const AUTO_PUNCH_COOLDOWN_MS = 3 * 60 * 1000;
 /** A scan this long after check-in or less is still part of that shift. */
@@ -92,36 +92,4 @@ export function decidePunch(input: {
 
   const rejoined = !open && eventType === 'checked-in' ? rejoinedDate(events, at, input.workDate, input.shift) : null;
   return { ok: true, eventType, workDate: open?.workDate ?? rejoined ?? input.workDate, flags, lunch };
-}
-
-function dayBefore(workDate: string): string {
-  const d = new Date(`${workDate}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
-}
-
-/**
- * Decide what an automatic punch means and which work day it belongs to.
- * An overnight-shift worker with an open check-in from the previous work day
- * is checking out of that day, not starting a new one.
- */
-export function resolveAutoPunch(input: {
-  latestOnDay: AttendanceEventLite | null;
-  previous: AttendanceEventLite | null;
-  at: Date;
-  workDate: string;
-  shift: { startTime: string; endTime: string } | null;
-}): { eventType: 'checked-in' | 'checked-out'; workDate: string } {
-  const { latestOnDay, previous, at, workDate, shift } = input;
-  if (
-    !latestOnDay &&
-    shift &&
-    shift.endTime < shift.startTime &&
-    previous?.eventType === 'checked-in' &&
-    previous.workDate === dayBefore(workDate) &&
-    at.getTime() - previous.timestamp.getTime() < MAX_SHIFT_MS
-  ) {
-    return { eventType: 'checked-out', workDate: previous.workDate };
-  }
-  return { eventType: resolveAutoEventType(latestOnDay, workDate), workDate };
 }

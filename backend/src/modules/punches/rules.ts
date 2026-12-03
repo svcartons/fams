@@ -56,3 +56,21 @@ export class AlertLimiter {
     return true;
   }
 }
+
+export const OLD_PUNCH_ONLINE_MS = 60 * 60 * 1000;
+export const OLD_PUNCH_OFFLINE_MS = 72 * 60 * 60 * 1000;
+
+/** A kiosk punch timed long before it arrived usually means the tablet clock is wrong. */
+export function oldPunchFlags(at: Date, receivedAt: Date, offline: boolean): string[] {
+  return receivedAt.getTime() - at.getTime() > (offline ? OLD_PUNCH_OFFLINE_MS : OLD_PUNCH_ONLINE_MS) ? ['old_time'] : [];
+}
+
+/** The review columns with further reasons added; any added reason puts the punch in front of a supervisor. */
+export function mergeReview(fields: Partial<ReturnType<typeof reviewFields>>, extra: string[]) {
+  const reasons = [...(fields.reviewReasons ? fields.reviewReasons.split(',') : []), ...extra];
+  return {
+    reviewStatus: fields.reviewStatus === 'pending' || extra.length ? 'pending' : 'none',
+    reviewReasons: reasons.length ? reasons.join(',') : null,
+    livenessAttempts: fields.livenessAttempts ?? null,
+  };
+}
