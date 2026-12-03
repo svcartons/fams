@@ -14,7 +14,6 @@
 
 - Web addresses and the Prisma schema do not change. No new dependencies.
 - Three PRs: Tasks 1–2 (move, behaviour unchanged), Tasks 3–8 (rules), Task 9 (Lunch). Each starts from `main` after the one before is merged. No push or PR without the user's go-ahead.
-- No mention of Claude in PR bodies or commit messages (no co-author or "generated with" lines).
 - Values: normal hours `10`, overtime threshold `10`; shift limit `16 h`; punch cooldown `3 min`; rejoin gap `2 h`; long shift `14 h`; long lunch `2 h`; old punch `1 h` online, `72 h` offline; Lunch selection `20 s`; rejected list kept `7 days`.
 - Modules import each other only through `index.ts`. Pure files have no database access.
 - Flagged punches still count in attendance and pay.
