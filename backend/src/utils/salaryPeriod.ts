@@ -2,7 +2,7 @@ import prisma from '../db';
 import { getSettingsMap } from './settingsCache';
 import { buildPayrollSettings, computeDailyPayFromSplit, type PayrollSettings } from './payrollRules';
 import { computeDayWork, splitRegularAndOvertime } from './attendanceCalc';
-import { computeWorkDate, getTodayWorkDate, useMidnightRollover } from './workDate';
+import { computeWorkDate, getTodayWorkDate, useMidnightRollover } from '../modules/punches';
 
 export type SalaryDayBreakdown = {
   date: string;

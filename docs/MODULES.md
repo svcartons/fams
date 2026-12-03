@@ -61,7 +61,7 @@ frontend/src/
 | Step | What | Why this order |
 |---|---|---|
 | 1 ✅ | **kiosk** (frontend): split `KioskMode.tsx` into camera, scanner, punch, sleep and screen parts. **Done:** `frontend/src/modules/kiosk/` holds `KioskPage.tsx`, `useCamera.ts`, `useScanLoop.ts`, `useSleep.ts`, `faceEngine.ts`, `punch.ts`, `rules.ts`, `settings.ts`, `offlineQueue.ts`, `token.ts`, `wakeLock.ts`, `api.ts`, `index.ts` and `components/` (KioskChrome, PairingScreen, StatusScreen, LiveStage) | The live check is next, and it would add about 300 lines to an already mixed 1,067-line file |
-| 2 | **punches** (backend): move the punch-recording logic out of `attendance.ts` into `punches/service.ts`, shared by live punches and offline sync | The live check adds photos and flags here |
+| 2 ✅ | **punches** (backend). **Done:** `backend/src/modules/punches/` holds `routes.ts` (`/api/attendance`), `service.ts` (live punches and offline sync), `punchRules.ts` and `workDate.ts` (pure), `rollover.ts`, `jobs.ts` (photo retention, missed check-out alert), and the review flags, photos and refusals | The live check adds photos and flags here |
 | 3 ✅ | **Live check and punch review**. **Done** (lean scope, ahead of step 2): the live check is in `frontend/src/modules/kiosk/`, flags, photos and expiry in `backend/src/modules/punches/`, and review in `backend/src/modules/review/` and `frontend/src/modules/review/` | The feature, landed in modules |
 | 4 | **settings**: split `Settings.tsx` into the sections each module owns | The largest file, but low risk; do it the next time settings change |
 | 5 | **payroll**, then **auth**, then the rest | Only when a feature touches them |

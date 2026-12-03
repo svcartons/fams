@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
-import { getTodayWorkDate, statusFromTodayEvents } from '../utils/workDate';
+import { getTodayWorkDate, statusFromTodayEvents } from '../modules/punches';
 import { computeDayWork } from '../utils/attendanceCalc';
 import { buildPayrollSettings } from '../utils/payrollRules';
 import { sendWebhookNotification } from '../utils/notifications';

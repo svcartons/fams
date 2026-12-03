@@ -1,7 +1,9 @@
-/** Deletes punch photos past their retention period. */
+/** Scheduled punch jobs: photo retention and the missed check-out alert. */
 import prisma from '../../db';
 import { writeAuditLog } from '../../utils/audit';
 import { getSettingsMap } from '../../utils/settingsCache';
+import { sendWebhookNotification } from '../../utils/notifications';
+import { getTodayWorkDate } from './rollover';
 
 export async function enforceSnapshotRetention(): Promise<void> {
   const settings = await getSettingsMap();
@@ -25,4 +27,36 @@ export async function enforceSnapshotRetention(): Promise<void> {
     });
   }
   await prisma.punchSnapshot.deleteMany({ where });
+}
+
+/** Check shifts past end time without check-out — fire missed punch alerts. */
+export async function checkMissedPunches(): Promise<void> {
+  const settings = await getSettingsMap();
+  if (settings.notif_missed_punch !== 'true') return;
+
+  const now = new Date();
+  const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const shifts = await prisma.shift.findMany();
+  const activeShift = shifts.find((s) => s.endTime <= currentTime && s.startTime <= currentTime);
+  if (!activeShift) return;
+
+  const workDate = await getTodayWorkDate();
+  const openWorkers = await prisma.worker.findMany({
+    where: { isActive: true, shiftId: activeShift.id },
+    include: {
+      attendanceEvents: { where: { workDate }, orderBy: { timestamp: 'desc' }, take: 1 },
+    },
+  });
+
+  const missed = openWorkers.filter((w) => {
+    const last = w.attendanceEvents[0];
+    return last && ['checked-in', 'tea-break', 'lunch-break'].includes(last.eventType);
+  });
+
+  if (missed.length > 0) {
+    await sendWebhookNotification(
+      'notif_missed_punch',
+      `⏰ **Missed Punch Alert**\n${missed.length} worker(s) still checked in after shift \`${activeShift.name}\` ended at ${activeShift.endTime}.`,
+    );
+  }
 }

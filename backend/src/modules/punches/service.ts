@@ -1,23 +1,42 @@
-import { Router, Request, Response } from 'express';
-import prisma from '../db';
-import { getIp } from '../utils/helpers';
-import {
-  getTodayWorkDate,
-  getWorkDateForTimestamp,
-  statusFromTodayEvents,
-} from '../utils/workDate';
-import { getSettingsMap } from '../utils/settingsCache';
-import { sendWebhookNotification } from '../utils/notifications';
-import { authenticateToken } from '../middleware/authMiddleware';
-import { writeAuditLog } from '../utils/audit';
-import { findRecentPunch, resolveAutoPunch } from '../utils/punchRules';
-import { recordRefusedPunch, reviewFields, savePunchPhoto } from '../modules/punches';
+/** Recording punches, live and from the offline queue. */
+import prisma from '../../db';
+import { getSettingsMap } from '../../utils/settingsCache';
+import { sendWebhookNotification } from '../../utils/notifications';
+import { writeAuditLog } from '../../utils/audit';
+import { AUTO_PUNCH_COOLDOWN_MS, resolveAutoPunch } from './punchRules';
+import { getTodayWorkDate, getWorkDateForTimestamp } from './rollover';
+import { statusFromTodayEvents } from './workDate';
+import { reviewFields } from './rules';
+import { savePunchPhoto } from './photos';
 
-const router = Router();
+export type PunchActor = { id?: string; username?: string; role: string; ipAddress: string };
+
+export type SyncResult = {
+  index: number;
+  clientEventId?: string;
+  employeeCode: string;
+  status: 'merged' | 'skipped' | 'failed';
+  reason?: string;
+};
+
+/** Any punch for this worker less than the cooldown before or after `at`. */
+export function findRecentPunch(workerId: string, at: Date) {
+  return prisma.attendanceEvent.findFirst({
+    where: {
+      workerId,
+      timestamp: {
+        gt: new Date(at.getTime() - AUTO_PUNCH_COOLDOWN_MS),
+        lt: new Date(at.getTime() + AUTO_PUNCH_COOLDOWN_MS),
+      },
+    },
+    orderBy: { timestamp: 'desc' },
+    include: { worker: true },
+  });
+}
 
 function emitWorkerScanned(worker: any, event: any, status: string) {
   try {
-    const { getIO } = require('../socket');
+    const { getIO } = require('../../socket');
     getIO().emit('worker_scanned', {
       id: worker.employeeCode,
       name: worker.name,
@@ -32,115 +51,109 @@ function emitWorkerScanned(worker: any, event: any, status: string) {
   }
 }
 
-// GET /api/attendance - get all recent events (with worker info)
-router.get('/', authenticateToken, async (req: Request, res: Response) => {
-  const limit = parseInt(req.query.limit as string) || 50;
-  try {
-    const events = await prisma.attendanceEvent.findMany({
-      take: limit,
-      orderBy: { timestamp: 'desc' },
-      include: { worker: true },
-    });
-    res.json(events);
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch attendance events' });
-  }
-});
+export function recentEvents(limit: number) {
+  return prisma.attendanceEvent.findMany({
+    take: limit,
+    orderBy: { timestamp: 'desc' },
+    include: { worker: true },
+  });
+}
 
-// GET /api/attendance/live - today's status per worker (resets each work day)
-router.get('/live', authenticateToken, async (_req: Request, res: Response) => {
-  try {
-    const todayWorkDate = await getTodayWorkDate();
+/** Today's punches of one worker, or null when the worker is unknown. */
+export async function workerToday(employeeCode: string) {
+  const worker = await prisma.worker.findUnique({ where: { employeeCode } });
+  if (!worker) return null;
+  const todayWorkDate = await getTodayWorkDate();
+  return prisma.attendanceEvent.findMany({
+    where: { workerId: worker.id, workDate: todayWorkDate },
+    orderBy: { timestamp: 'asc' },
+  });
+}
 
-    const workers = await prisma.worker.findMany({
-      where: { isActive: true },
-      include: {
-        attendanceEvents: {
-          where: { workDate: todayWorkDate },
-          orderBy: { timestamp: 'asc' },
-        },
+/** Today's status per worker (resets each work day). */
+export async function liveStatus(now: Date = new Date()) {
+  const todayWorkDate = await getTodayWorkDate();
+
+  const workers = await prisma.worker.findMany({
+    where: { isActive: true },
+    include: {
+      attendanceEvents: {
+        where: { workDate: todayWorkDate },
+        orderBy: { timestamp: 'asc' },
       },
-    });
+    },
+  });
 
-    const now = new Date();
+  return workers.map((w: any) => {
+    const todayEvents = w.attendanceEvents;
+    const status = statusFromTodayEvents(todayEvents);
+    const latest = todayEvents[todayEvents.length - 1];
 
-    const live = workers.map((w: any) => {
-      const todayEvents = w.attendanceEvents;
-      const status = statusFromTodayEvents(todayEvents);
-      const latest = todayEvents[todayEvents.length - 1];
+    let duration = '-';
+    let durationMins = 0;
 
-      let duration = '-';
-      let durationMins = 0;
+    if (latest && ['checked-in', 'tea-break', 'lunch-break'].includes(status)) {
+      const diffMs = now.getTime() - new Date(latest.timestamp).getTime();
+      const mins = Math.floor(diffMs / 60000);
+      const hrs = Math.floor(mins / 60);
+      const remMins = mins % 60;
+      duration = hrs > 0 ? `${hrs}h ${remMins}m` : `${mins}m`;
+      durationMins = mins;
+    } else if (status === 'checked-out') {
+      duration = 'Out';
+    }
 
-      if (latest && ['checked-in', 'tea-break', 'lunch-break'].includes(status)) {
-        const diffMs = now.getTime() - new Date(latest.timestamp).getTime();
-        const mins = Math.floor(diffMs / 60000);
-        const hrs = Math.floor(mins / 60);
-        const remMins = mins % 60;
-        duration = hrs > 0 ? `${hrs}h ${remMins}m` : `${mins}m`;
-        durationMins = mins;
-      } else if (status === 'checked-out') {
-        duration = 'Out';
-      }
+    return {
+      id: w.employeeCode,
+      name: w.name,
+      department: w.department,
+      role: w.role,
+      status,
+      lastEvent: latest ? new Date(latest.timestamp).toISOString() : null,
+      method: latest?.method ?? '-',
+      duration,
+      durationMins,
+      avatarPhoto: w.avatarPhoto,
+      workDate: todayWorkDate,
+    };
+  });
+}
 
-      return {
-        id: w.employeeCode,
-        name: w.name,
-        department: w.department,
-        role: w.role,
-        status,
-        lastEvent: latest ? new Date(latest.timestamp).toISOString() : null,
-        method: latest?.method ?? '-',
-        duration,
-        durationMins,
-        avatarPhoto: w.avatarPhoto,
-        workDate: todayWorkDate,
-      };
-    });
-
-    res.json(live);
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch live status' });
-  }
-});
-
-// POST /api/attendance - log a new attendance event
-router.post('/', authenticateToken, async (req: Request, res: Response) => {
-  const { employeeCode, eventType, method, confidence } = req.body;
+export async function logPunch(input: any, actor: PunchActor): Promise<{ status: number; body: object }> {
+  const { employeeCode, eventType, method, confidence } = input;
   if (!employeeCode || !eventType) {
-    return res.status(400).json({ error: 'Missing employeeCode or eventType' });
+    return { status: 400, body: { error: 'Missing employeeCode or eventType' } };
   }
 
   const validEvents = ['checked-in', 'tea-break', 'lunch-break', 'checked-out', 'auto'];
   if (!validEvents.includes(eventType)) {
-    return res.status(400).json({ error: `Invalid eventType. Must be one of: ${validEvents.join(', ')}` });
+    return { status: 400, body: { error: `Invalid eventType. Must be one of: ${validEvents.join(', ')}` } };
   }
 
-  const authUser = (req as any).user;
-  const isTerminal = authUser?.role === 'terminal';
+  const isTerminal = actor.role === 'terminal';
   if (isTerminal && method === 'manual') {
-    return res.status(403).json({ error: 'Terminals cannot create manual attendance events' });
+    return { status: 403, body: { error: 'Terminals cannot create manual attendance events' } };
   }
-  if (!isTerminal && !['admin', 'hr', 'supervisor'].includes(authUser?.role)) {
-    return res.status(403).json({ error: 'Attendance event creation is not permitted for this account' });
+  if (!isTerminal && !['admin', 'hr', 'supervisor'].includes(actor.role)) {
+    return { status: 403, body: { error: 'Attendance event creation is not permitted for this account' } };
   }
-  const actorName = authUser?.username || 'System';
-  const clientEventId = typeof req.body.clientEventId === 'string' ? req.body.clientEventId : null;
-  const occurredAt = req.body.occurredAt ? new Date(req.body.occurredAt) : new Date();
+  const actorName = actor.username || 'System';
+  const clientEventId = typeof input.clientEventId === 'string' ? input.clientEventId : null;
+  const occurredAt = input.occurredAt ? new Date(input.occurredAt) : new Date();
   if (Number.isNaN(occurredAt.getTime())) {
-    return res.status(400).json({ error: 'Invalid occurredAt timestamp' });
+    return { status: 400, body: { error: 'Invalid occurredAt timestamp' } };
   }
   if (occurredAt.getTime() > Date.now() + 5 * 60 * 1000) {
-    return res.status(400).json({ error: 'Attendance events cannot be more than 5 minutes in the future' });
+    return { status: 400, body: { error: 'Attendance events cannot be more than 5 minutes in the future' } };
   }
   const normalizedConfidence = confidence == null ? null : Number(confidence);
   if (normalizedConfidence != null && (!Number.isFinite(normalizedConfidence) || normalizedConfidence < 0 || normalizedConfidence > 100)) {
-    return res.status(400).json({ error: 'confidence must be a number between 0 and 100' });
+    return { status: 400, body: { error: 'confidence must be a number between 0 and 100' } };
   }
 
   if (clientEventId) {
     const existingEvent = await prisma.attendanceEvent.findUnique({ where: { clientEventId } });
-    if (existingEvent) return res.status(200).json({ ...existingEvent, syncStatus: 'duplicate' });
+    if (existingEvent) return { status: 200, body: { ...existingEvent, syncStatus: 'duplicate' } };
   }
 
   try {
@@ -156,14 +169,14 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
         },
       },
     });
-    if (!worker) return res.status(404).json({ error: 'Worker not found' });
+    if (!worker) return { status: 404, body: { error: 'Worker not found' } };
 
     const latestOnDay = worker.attendanceEvents[0] ?? null;
 
     let finalEventType = eventType;
     if (eventType === 'auto') {
       const recent = await findRecentPunch(worker.id, occurredAt);
-      if (recent) return res.status(200).json({ ...recent, syncStatus: 'duplicate' });
+      if (recent) return { status: 200, body: { ...recent, syncStatus: 'duplicate' } };
 
       const previous = await prisma.attendanceEvent.findFirst({
         where: { workerId: worker.id, timestamp: { lte: occurredAt } },
@@ -175,7 +188,7 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
     }
 
     if (latestOnDay && latestOnDay.eventType === finalEventType) {
-      return res.status(400).json({ error: `Worker is already ${finalEventType} today` });
+      return { status: 400, body: { error: `Worker is already ${finalEventType} today` } };
     }
 
     const event = await prisma.attendanceEvent.create({
@@ -188,17 +201,17 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
         occurredAt,
         receivedAt: new Date(),
         workDate,
-        actorId: isTerminal ? null : authUser?.id,
+        actorId: isTerminal ? null : actor.id,
         clientEventId,
         syncStatus: 'accepted',
-        ...(isTerminal ? reviewFields(req.body) : {}),
+        ...(isTerminal ? reviewFields(input) : {}),
       },
       include: { worker: true },
     });
 
     if (isTerminal) {
       await savePunchPhoto({
-        workerId: worker.id, eventId: event.id, kind: 'punch', snapshot: req.body.snapshot, takenAt: occurredAt, deviceIp: getIp(req),
+        workerId: worker.id, eventId: event.id, kind: 'punch', snapshot: input.snapshot, takenAt: occurredAt, deviceIp: actor.ipAddress,
       });
     }
 
@@ -207,7 +220,7 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
       action: method === 'manual' ? 'Manual Event' : 'Face Recognition',
       target: `${worker.name} (${worker.employeeCode})`,
       details: `${finalEventType} via ${method ?? 'face'}${confidence ? ` (confidence: ${confidence}%)` : ''} [${workDate}]`,
-      ipAddress: getIp(req),
+      ipAddress: actor.ipAddress,
     });
 
     emitWorkerScanned(worker, event, finalEventType);
@@ -236,82 +249,20 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
       }
     }
 
-    res.status(201).json({ ...event, syncStatus: 'accepted' });
+    return { status: 201, body: { ...event, syncStatus: 'accepted' } };
   } catch (err) {
-    res.status(500).json({ error: 'Failed to log event' });
+    return { status: 500, body: { error: 'Failed to log event' } };
   }
-});
+}
 
-// GET /api/attendance/worker/:employeeCode/today - today's log for a specific worker
-router.get('/worker/:employeeCode/today', authenticateToken, async (req: Request, res: Response) => {
-  try {
-    const worker = await prisma.worker.findUnique({ where: { employeeCode: String(req.params.employeeCode) } });
-    if (!worker) return res.status(404).json({ error: 'Worker not found' });
-
-    const todayWorkDate = await getTodayWorkDate();
-
-    const events = await prisma.attendanceEvent.findMany({
-      where: {
-        workerId: worker.id,
-        workDate: todayWorkDate,
-      },
-      orderBy: { timestamp: 'asc' },
-    });
-
-    res.json(events);
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch worker attendance' });
-  }
-});
-
-// POST /api/attendance/liveness-failed - the kiosk gave up on a live check
-router.post('/liveness-failed', authenticateToken, async (req: Request, res: Response) => {
-  const authUser = (req as any).user;
-  if (authUser?.role !== 'terminal') {
-    return res.status(403).json({ error: 'Only registered attendance terminals may report live checks' });
-  }
-  const { employeeCode, reason, snapshot } = req.body;
-  if (typeof employeeCode !== 'string' || !employeeCode || typeof reason !== 'string' || !reason) {
-    return res.status(400).json({ error: 'Missing employeeCode or reason' });
-  }
-  const at = req.body.occurredAt ? new Date(req.body.occurredAt) : new Date();
-  try {
-    const found = await recordRefusedPunch({
-      employeeCode,
-      reason: reason.slice(0, 40),
-      snapshot,
-      occurredAt: Number.isNaN(at.getTime()) || at.getTime() > Date.now() + 5 * 60 * 1000 ? new Date() : at,
-      actor: authUser.username || 'Kiosk Terminal',
-      ipAddress: getIp(req),
-    });
-    if (!found) return res.status(404).json({ error: 'Worker not found' });
-    res.json({ ok: true });
-  } catch (err) {
-    console.error('[Liveness Failed]', err);
-    res.status(500).json({ error: 'Failed to record the live check' });
-  }
-});
-
-router.post('/bulk-sync', authenticateToken, async (req: Request, res: Response) => {
-  const authUser = (req as any).user;
-  if (authUser?.role !== 'terminal') {
-    return res.status(403).json({ error: 'Only registered attendance terminals may bulk sync events' });
-  }
-  const actorName = authUser.username || 'Kiosk Terminal';
-
-  const { events } = req.body;
-  if (!Array.isArray(events) || events.length === 0) {
-    return res.status(400).json({ error: 'events must be a non-empty array' });
-  }
-  if (events.length > 500) {
-    return res.status(400).json({ error: 'Bulk sync limit is 500 events per request' });
-  }
+export async function syncPunches(events: any[], actor: PunchActor) {
+  const actorName = actor.username || 'Kiosk Terminal';
 
   const sorted = events
     .map((event, index) => ({ event, index }))
     .sort((a, b) => new Date(a.event.timestamp).getTime() - new Date(b.event.timestamp).getTime());
 
-  const results: Array<{ index: number; clientEventId?: string; employeeCode: string; status: 'merged' | 'skipped' | 'failed'; reason?: string }> = [];
+  const results: SyncResult[] = [];
   let merged = 0, skipped = 0, failed = 0;
 
   for (let i = 0; i < sorted.length; i++) {
@@ -426,7 +377,7 @@ router.post('/bulk-sync', authenticateToken, async (req: Request, res: Response)
       });
 
       await savePunchPhoto({
-        workerId: worker.id, eventId: created.id, kind: 'punch', snapshot: e.snapshot, takenAt: eventTimestamp, deviceIp: getIp(req),
+        workerId: worker.id, eventId: created.id, kind: 'punch', snapshot: e.snapshot, takenAt: eventTimestamp, deviceIp: actor.ipAddress,
       });
 
       emitWorkerScanned(worker, created, finalEventType);
@@ -451,16 +402,14 @@ router.post('/bulk-sync', authenticateToken, async (req: Request, res: Response)
       action: 'Bulk Attendance Sync',
       target: 'Kiosk',
       details: `Synced ${events.length} offline events: ${merged} merged, ${skipped} skipped, ${failed} failed.`,
-      ipAddress: getIp(req),
+      ipAddress: actor.ipAddress,
     },
   });
 
   try {
-    const { getIO } = require('../socket');
+    const { getIO } = require('../../socket');
     getIO().emit('bulk_sync_complete', { merged, skipped, failed });
   } catch (_) {}
 
-  res.status(200).json({ merged, skipped, failed, total: events.length, results });
-});
-
-export default router;
+  return { merged, skipped, failed, total: events.length, results };
+}

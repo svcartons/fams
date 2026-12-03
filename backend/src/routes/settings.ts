@@ -3,7 +3,7 @@ import prisma from '../db';
 import { authenticateToken, getRequestToken, tokensMatch } from '../middleware/authMiddleware';
 import jwt from 'jsonwebtoken';
 import { sendWebhookNotification } from '../utils/notifications';
-import { clearWorkDateCache } from '../utils/workDate';
+import { clearWorkDateCache } from '../modules/punches';
 import { clearSettingsCache, getSettingsMap } from '../utils/settingsCache';
 import { mergeSettings } from '../utils/settingsDefaults';
 import { generatePayrollExportFile } from '../utils/maintenance';
