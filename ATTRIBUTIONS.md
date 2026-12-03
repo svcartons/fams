@@ -24,6 +24,11 @@ This document contains a comprehensive list of third-party software, libraries, 
 *   **Description**: JavaScript API for face detection and face recognition in the browser implemented on top of tensorflow.js.
 *   **Usage**: Powering the Edge AI Kiosk for landmark detection and biometric matching.
 
+### MediaPipe Tasks Vision and Face Landmarker model
+*   **License**: [Apache-2.0](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE)
+*   **Description**: Google's on-device face landmark model, which scores how closed each eye is.
+*   **Usage**: Counting blinks in the kiosk live check. Library and model are served by this site.
+
 ### TensorFlow.js
 *   **License**: [Apache-2.0](https://github.com/tensorflow/tfjs/blob/master/LICENSE)
 *   **Description**: A library for machine learning in JavaScript.

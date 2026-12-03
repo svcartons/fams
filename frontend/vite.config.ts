@@ -2,16 +2,33 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { copyFileSync, mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+/** Serves MediaPipe's engine from this site. Copied from the installed package, not committed. */
+function mediapipeEngine() {
+  const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+  return {
+    name: 'copy-mediapipe-engine',
+    buildStart() {
+      mkdirSync(at('./public/mediapipe'), { recursive: true });
+      for (const file of ['vision_wasm_internal.js', 'vision_wasm_internal.wasm']) {
+        copyFileSync(at(`./node_modules/@mediapipe/tasks-vision/wasm/${file}`), at(`./public/mediapipe/${file}`));
+      }
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [
+    mediapipeEngine(),
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['vite.svg'],
       workbox: {
-        globIgnores: ['**/models/**', '**/vendor-faceapi*.js'],
+        globIgnores: ['**/models/**', '**/mediapipe/**', '**/vendor-faceapi*.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {

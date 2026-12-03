@@ -9,6 +9,7 @@
     "test": "node scripts/test-kiosk-rules.mjs && node scripts/test-kiosk-settings.mjs && node scripts/test-kiosk-punch.mjs && node scripts/test-wake-lock.mjs && node scripts/test-liveness.mjs && node scripts/test-challenge.mjs && node scripts/test-deploy-routes.mjs && node scripts/test-live-stats.mjs"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.3",
     "@popperjs/core": "2.11.8",
     "@radix-ui/react-accordion": "1.2.3",
     "@radix-ui/react-alert-dialog": "1.1.6",

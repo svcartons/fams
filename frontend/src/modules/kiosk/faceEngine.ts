@@ -2,6 +2,7 @@
 import * as faceapi from 'face-api.js';
 import { assessFaceQuality } from '../../app/utils/faceQuality';
 import type { KioskRuntimeSettings } from './settings';
+import { loadEyeModel, measureEyes } from './eyeModel';
 
 export type RosterEntry = {
   employeeCode: string;
@@ -30,6 +31,7 @@ export async function loadModels(useTiny: boolean, liveness: boolean): Promise<v
     faceapi.nets.faceRecognitionNet.loadFromUri('/models'),
   ];
   if (useTiny || liveness) loads.push(faceapi.nets.tinyFaceDetector.loadFromUri('/models'));
+  if (liveness) loads.push(loadEyeModel().then(() => undefined));
   if (!useTiny) loads.push(faceapi.nets.ssdMobilenetv1.loadFromUri('/models'));
   await Promise.all(loads);
   if (liveness) {
@@ -40,11 +42,12 @@ export async function loadModels(useTiny: boolean, liveness: boolean): Promise<v
   }
 }
 
-/** Face points only, for the live check. */
+/** Face points and eye openness, for the live check. */
 export async function detectLandmarks(video: HTMLVideoElement) {
   const all = await faceapi.detectAllFaces(video, liveOptions()).withFaceLandmarks();
   const first = all[0];
-  return { faces: all.length, points: first?.landmarks.positions, box: first?.detection.box };
+  const eyes = all.length === 1 ? await measureEyes(video) : undefined;
+  return { faces: all.length, points: first?.landmarks.positions, box: first?.detection.box, eyes };
 }
 
 /** Who is in front of the camera right now. */

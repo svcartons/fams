@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+# Copied from the installed package at build time
+frontend/public/mediapipe/
 .pnp
 .pnp.js
 

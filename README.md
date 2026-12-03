@@ -128,6 +128,8 @@ After the idle timeout (default 30 seconds) with no face, the kiosk goes to slee
 
 ### Live check
 
+Blinks are measured with Google's MediaPipe face model (about 18 MB, served by this site and downloaded when a kiosk first starts the check); face recognition uses face-api.js.
+
 Before a punch, the worker blinks a random number of times (1–5, exactly) and then turns their head twice, each turn randomly left or right, all within 15 seconds. The kiosk keeps identifying the face while it is straight on, and once more at the end, so a photo cannot be swapped for a helper's face. A pass within 10 minutes of a failure is flagged for review. After three failed attempts the punch is refused, the worker waits 30 seconds, the refusal is written to the audit log with a photo, and an alert is sent if notifications are on. Refusals made while the tablet is offline are shown but not logged. Switch it off under Settings → AI & Kiosk.
 
 ### Punch photos and review

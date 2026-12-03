@@ -14,6 +14,8 @@ import {
 } from './liveness.ts';
 
 export const FRAME_GAP_MS = 100;
+/** Shortest pause between looks, so the screen can redraw on a slow device. */
+const MIN_GAP_MS = 20;
 /** How often a face that stays straight on is identified again. */
 export const IDENTITY_EVERY_MS = 800;
 const MIN_IDENTIFIED = 2;
@@ -86,7 +88,8 @@ export async function runChallenge(c: Challenge, employeeCode: string, deps: Cha
         }
       }
     }
-    await deps.wait(FRAME_GAP_MS);
+    // Only wait out what is left of the gap: detection time already counts
+    await deps.wait(Math.max(MIN_GAP_MS, FRAME_GAP_MS - (deps.now() - t)));
     if (deps.cancelled()) return cancelled;
   }
 
