@@ -122,7 +122,15 @@ Camera access requires HTTPS, except on `localhost`. The Docker setup serves pla
 4. A worker's distance is the **average** over their samples. A match must be below the threshold (`ai_threshold`, 0.30–0.60, default 0.55). **Lower is stricter.**
 5. Two consecutive matches of the same worker start the live check (or record the punch, when the check is off).
 
-The kiosk records only check-in and check-out. Each accepted punch flips the previous state for that work day. A worker must leave the frame before the kiosk punches them again, and the server ignores automatic punches within 3 minutes of that worker's last punch. 
+Each accepted punch flips the worker's state: check-in, then check-out. A worker must leave the frame before the kiosk punches them again, and the server ignores punches within 3 minutes of that worker's last one.
+
+### Lunch, long shifts and refused punches
+
+- **Lunch:** tap **Lunch**, then face the camera. The next normal scan ends lunch. The actual time away is not paid (switch off under Settings → "Don't pay lunch time"). Tea breaks are paid.
+- **Hours:** up to 10 hours are normal time and the rest is overtime, paid at each worker's overtime rate. Settings saved before this default keep their old values until changed.
+- **After midnight:** a scan up to 16 hours after check-in checks out of that shift, on the date it started. After 16 hours the shift is flagged as forgotten and the next scan starts a new one.
+- **Flagged for review:** forgotten check-out, a shift over 14 hours, lunch over 2 hours, a second lunch, an offline punch that arrived after later ones, and a kiosk time more than 1 hour old (72 hours for offline punches).
+- **Refused:** deactivated workers, repeated punches and other punches the server cannot take are written to the audit log. The kiosk lists refused offline punches under "not accepted".
 
 After the idle timeout (default 30 seconds) with no face, the kiosk goes to sleep: the camera turns off and the screen goes black. Only a double-tap wakes it, so people walking past are not punched. Switching away from the kiosk tab also puts it to sleep. The display stays on for **Screen off after** minutes (default 5) and is then left to the tablet to turn off. Browsers only allow this on HTTPS. Over plain HTTP the tablet's own screen timeout decides instead, and it only counts touches, not faces: a short timeout can turn the display off while workers are scanning, which puts the kiosk to sleep mid-queue. Over HTTP, set the tablet's timeout to cover your busiest stretch (30 minutes, for example), or serve FAMS over HTTPS.
 
@@ -147,7 +155,7 @@ Under Settings → AI & Kiosk: match threshold, detector model, scan interval, r
 
 ## Work dates
 
-Work dates are computed in IST. A worker on an overnight shift who checks out within 16 hours of checking in is counted on the day they checked in. With `midnightAlgo` on (default) a new work day starts at midnight; with it off, at 06:00. For night shifts without an assigned overnight shift, turn it off.
+Work dates are computed in IST. A check-out within 16 hours of checking in is counted on the day the shift started. With `midnightAlgo` on (default) a new work day starts at midnight; with it off, at 06:00. For night shifts without an assigned overnight shift, turn it off.
 
 ## API overview
 
@@ -185,7 +193,7 @@ All routes are under `/api`. Most require a session or kiosk token.
 
 ```bash
 cd backend && npm test    # type check, build, regression scripts
-cd frontend && npm test   # kiosk rules, live check and offline queue (Node 22.18 or newer)
+cd frontend && npm test   # kiosk rules, live check, lunch and offline queue (Node 22.18 or newer)
 ```
 
 GitHub Actions runs both, plus the frontend build, on every pull request.

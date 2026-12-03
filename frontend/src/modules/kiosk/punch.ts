@@ -37,7 +37,7 @@ export function trimPhotos<T extends { snapshot?: string }>(queue: T[], maxPhoto
 
 export type PunchPayload = {
   employeeCode: string;
-  eventType: 'auto';
+  eventType: 'auto' | 'lunch-break';
   method: 'face';
   confidence: number;
   clientEventId: string;
@@ -62,7 +62,7 @@ export type PunchDeps = {
 };
 
 export type PunchOutcome =
-  | { kind: 'success'; workerName: string; message: 'Checked in' | 'Checked out' }
+  | { kind: 'success'; workerName: string; message: 'Checked in' | 'Checked out' | 'Lunch started' | 'Lunch ended' }
   | { kind: 'duplicate'; workerName: string }
   /** Saved for later: on this device (queuedLocally) or by the server */
   | { kind: 'offline'; workerName: string; queuedLocally: boolean }
@@ -95,7 +95,7 @@ export async function recordPunch(
       clientEventId: p.clientEventId,
       employeeCode: p.employeeCode,
       workerName: displayName,
-      eventType: 'auto',
+      eventType: p.eventType,
       method: 'face',
       confidence: p.confidence,
       timestamp: p.occurredAt,
@@ -114,7 +114,11 @@ export async function recordPunch(
     if (response.online === false || response.queued === true) {
       return { kind: 'offline', workerName, queuedLocally: false };
     }
-    return { kind: 'success', workerName, message: event.eventType === 'checked-in' ? 'Checked in' : 'Checked out' };
+    const message =
+      event.lunch === 'started' ? 'Lunch started'
+        : event.lunch === 'ended' ? 'Lunch ended'
+          : event.eventType === 'checked-in' ? 'Checked in' : 'Checked out';
+    return { kind: 'success', workerName, message };
   } catch (err: any) {
     if (isAuthFailure(err)) return { kind: 'auth' };
     if (opts.offlineMode && !isRefusal(err)) return queueLocally();

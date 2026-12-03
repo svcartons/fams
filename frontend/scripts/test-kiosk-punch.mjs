@@ -73,6 +73,15 @@ assert.deepEqual(await recordPunch(payload, 'Ravi', opts({ retries: 3, offlineMo
 assert.equal(t.log.posts, 1);
 assert.equal(t.log.queued.length, 0);
 
+// Lunch: the request, the messages and the offline copy
+t = deps({ responses: [{ eventType: 'lunch-break', lunch: 'started' }] });
+assert.equal((await recordPunch({ ...payload, eventType: 'lunch-break' }, 'Ravi', opts(), t.d)).message, 'Lunch started');
+t = deps({ responses: [{ eventType: 'checked-in', lunch: 'ended' }] });
+assert.equal((await recordPunch(payload, 'Ravi', opts(), t.d)).message, 'Lunch ended');
+t = deps({ online: false });
+await recordPunch({ ...payload, eventType: 'lunch-break' }, 'Ravi', opts({ offlineMode: true }), t.d);
+assert.equal(t.log.queued[0].eventType, 'lunch-break');
+
 // postWithRetry rethrows the last error
 t = deps({ responses: [err(500, 'a'), err(500, 'b')] });
 await assert.rejects(postWithRetry(payload, 1, t.d), /b/);
