@@ -1912,7 +1912,7 @@ body { overflow-x: hidden; }
   letter-spacing: 0.01em;
 }
 
-.fams-kiosk-idle-overlay,
+.fams-kiosk-sleep-overlay,
 .fams-kiosk-feedback {
   position: absolute;
   inset: 0;
@@ -1924,23 +1924,28 @@ body { overflow-x: hidden; }
   text-align: center;
 }
 
-.fams-kiosk-idle-overlay {
-  background: rgba(15, 23, 42, 0.72);
-  backdrop-filter: blur(6px);
+.fams-kiosk-sleep-overlay {
+  /* Cover the whole screen, header included, so the display draws as little as possible */
+  position: fixed;
+  z-index: 50;
+  background: #000;
+  color: rgba(255, 255, 255, 0.35);
   cursor: pointer;
-  color: white;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.fams-kiosk-idle-title {
-  font-size: clamp(1.5rem, 4vw, 2.25rem);
-  font-weight: 700;
+.fams-kiosk-sleep-clock {
+  font-size: clamp(2rem, 8vw, 4rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
 
-.fams-kiosk-idle-copy {
+.fams-kiosk-sleep-copy {
   margin-top: 8px;
   font-size: 15px;
-  opacity: 0.85;
 }
 
 .fams-kiosk-feedback {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import * as faceapi from 'face-api.js';
 import {
   CheckCircle,
@@ -35,9 +35,12 @@ import { assessFaceQuality } from '../utils/faceQuality';
 import {
   clampThreshold,
   confirmWindowMs,
-  nextScanDelayMs,
   EMPTY_SCANS_TO_RELEASE,
+  isDoubleTap,
+  screenOffDelayMs,
+  type Tap,
 } from '../utils/kioskRules';
+import { createWakeLock } from '../utils/wakeLock';
 import { PwaInstallButton } from './PwaInstallButton';
 
 const cameraConstraints: Record<string, MediaTrackConstraints> = {
@@ -84,7 +87,7 @@ type KioskStatus =
   | 'loading'
   | 'scanning'
   | 'processing'
-  | 'idle'
+  | 'sleeping'
   | 'empty_roster'
   | 'success'
   | 'offline'
@@ -93,10 +96,16 @@ type KioskStatus =
   | 'scan_failed'
   | 'error';
 
+/** States where the kiosk is in use and keeps the display on. */
+const AWAKE_STATES: KioskStatus[] = ['scanning', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'];
+/** States that need a live camera. */
+const CAMERA_STATES: KioskStatus[] = ['scanning', 'processing', 'multiface', 'scan_failed'];
+
 type KioskRuntimeSettings = {
   threshold: number;
   scanIntervalMs: number;
   idleTimeoutSec: number;
+  screenOffMs: number;
   cameraRes: string;
   offlineMode: boolean;
   useLandmarks: boolean;
@@ -109,6 +118,7 @@ const defaultRuntime: KioskRuntimeSettings = {
   threshold: 0.55,
   scanIntervalMs: 800,
   idleTimeoutSec: 30,
+  screenOffMs: 5 * 60_000,
   cameraRes: '720p',
   offlineMode: false,
   useLandmarks: true,
@@ -122,6 +132,7 @@ function parseRuntimeSettings(settings: Partial<SystemSettings>): KioskRuntimeSe
     threshold: clampThreshold(settings.ai_threshold),
     scanIntervalMs: Number(settings.ai_scan_interval || 800) || 800,
     idleTimeoutSec: Number(settings.kiosk_idle_timeout || 30) || 30,
+    screenOffMs: screenOffDelayMs(settings.kiosk_screen_off_min),
     cameraRes: settings.kiosk_camera_res || '720p',
     offlineMode: settings.kiosk_offline_mode === 'true',
     useLandmarks: true, // always on for accurate alignment
@@ -141,9 +152,12 @@ export function KioskMode() {
   const streamRef = useRef<MediaStream | null>(null);
   const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scanRunRef = useRef(0);
-  const dozingRef = useRef(false);
+  /** Bumped whenever the camera is stopped, so a slow camera start knows it is stale. */
+  const cameraGenRef = useRef(0);
   const lastActivityRef = useRef(Date.now());
-  const pausedByVisibilityRef = useRef(false);
+  const lastTapRef = useRef<Tap | null>(null);
+  const screenOffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [wakeLock] = useState(() => createWakeLock());
   const scanningActiveRef = useRef(false);
   const runtimeRef = useRef<KioskRuntimeSettings>(defaultRuntime);
   const faceMatcherRef = useRef<faceapi.FaceMatcher | null>(null);
@@ -208,6 +222,7 @@ export function KioskMode() {
 
   const stopCameraAndScan = useCallback(() => {
     stopScanLoop();
+    cameraGenRef.current += 1;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -227,13 +242,44 @@ export function KioskMode() {
     [stopCameraAndScan]
   );
 
-  const pauseForHiddenTab = useCallback(() => {
-    pausedByVisibilityRef.current = true;
+  const clearScreenOffTimer = useCallback(() => {
+    if (screenOffTimerRef.current) clearTimeout(screenOffTimerRef.current);
+    screenOffTimerRef.current = null;
+  }, []);
+
+  /** Camera off and a dark screen until someone double-taps. */
+  const goToSleep = useCallback(() => {
     stopCameraAndScan();
     setCameraReady(false);
-    setStatus('idle');
-    setMessage('Tap to resume');
-  }, [stopCameraAndScan]);
+    statusRef.current = 'sleeping';
+    setStatus('sleeping');
+    setMessage('Double-tap to start');
+    lastTapRef.current = null;
+    // Keep the display lit for a while, then let the tablet turn it off
+    clearScreenOffTimer();
+    const ms = runtimeRef.current.screenOffMs;
+    if (ms <= 0) {
+      void wakeLock.release();
+    } else {
+      screenOffTimerRef.current = setTimeout(() => {
+        screenOffTimerRef.current = null;
+        void wakeLock.release();
+      }, ms);
+    }
+  }, [stopCameraAndScan, clearScreenOffTimer, wakeLock]);
+
+  const wake = useCallback(() => {
+    if (statusRef.current !== 'sleeping') return;
+    clearScreenOffTimer();
+    void wakeLock.hold();
+    lastActivityRef.current = Date.now();
+    heldWorkerRef.current = null;
+    pendingConfirmRef.current = null;
+    statusRef.current = 'scanning';
+    setStatus('scanning');
+    setMessage('Starting camera…');
+    setCameraReady(true);
+  }, [clearScreenOffTimer, wakeLock]);
 
   /** Dismiss a result overlay, unless the kiosk has since moved on. */
   const resumeAfter = useCallback(
@@ -373,7 +419,7 @@ export function KioskMode() {
       if (rt.offlineMode) void syncOfflineQueue();
 
       lastActivityRef.current = Date.now();
-      pausedByVisibilityRef.current = false;
+      void wakeLock.hold();
       setStatus('scanning');
       setMessage('Face the camera');
       setCameraReady(true);
@@ -555,20 +601,13 @@ export function KioskMode() {
           pendingConfirmRef.current = null;
           const held = heldWorkerRef.current;
           if (held && ++held.emptyScans >= EMPTY_SCANS_TO_RELEASE) heldWorkerRef.current = null;
-          if (!dozingRef.current && Date.now() - lastActivityRef.current > runtimeRef.current.idleTimeoutSec * 1000) {
-            dozingRef.current = true;
-            setMessage('Step up to the camera');
-          }
+          if (Date.now() - lastActivityRef.current > runtimeRef.current.idleTimeoutSec * 1000) goToSleep();
           return;
         }
 
-        // Any face wakes the kiosk
+        // Any face keeps the kiosk awake
         lastActivityRef.current = Date.now();
         if (heldWorkerRef.current) heldWorkerRef.current.emptyScans = 0;
-        if (dozingRef.current) {
-          dozingRef.current = false;
-          setMessage('Face the camera');
-        }
 
         if (result.kind === 'quality') {
           pendingConfirmRef.current = null;
@@ -640,6 +679,7 @@ export function KioskMode() {
             timestamp: occurredAt,
           });
           await refreshPendingCount();
+          if (run !== scanRunRef.current) return; // slept meanwhile; the punch is still queued
           setWorkerName(displayName);
           setStatus('offline');
           setMessage('Saved on this device and waiting to sync');
@@ -660,6 +700,7 @@ export function KioskMode() {
             clientEventId,
             occurredAt,
           });
+          if (run !== scanRunRef.current) return; // slept meanwhile; the punch is still recorded
 
           const event = response.result ?? response;
           const isQueued = response.online === false || response.queued === true;
@@ -686,6 +727,7 @@ export function KioskMode() {
             await queueOffline();
             return;
           }
+          if (run !== scanRunRef.current) return;
           heldWorkerRef.current = null; // let them try again
           setStatus('scan_failed');
           setMessage(err?.message || 'Scan failed');
@@ -705,10 +747,10 @@ export function KioskMode() {
       scanTimerRef.current = setTimeout(async () => {
         await scanOnce();
         if (run === scanRunRef.current) schedule();
-      }, nextScanDelayMs(runtimeRef.current.scanIntervalMs, dozingRef.current));
+      }, runtimeRef.current.scanIntervalMs);
     };
     schedule();
-  }, [forceRePair, postAttendanceWithRetry, refreshPendingCount, runDetect, resumeAfter]);
+  }, [forceRePair, goToSleep, postAttendanceWithRetry, refreshPendingCount, runDetect, resumeAfter]);
 
   const startCamera = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -718,21 +760,30 @@ export function KioskMode() {
     }
 
     stopCameraAndScan();
+    const gen = cameraGenRef.current;
+    // The kiosk may have slept, or started the camera again, while we waited
+    const stale = () => gen !== cameraGenRef.current || !CAMERA_STATES.includes(statusRef.current);
 
     try {
       const constraints = cameraConstraints[runtimeRef.current.cameraRes] || cameraConstraints['720p'];
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', ...constraints },
       });
+      if (stale()) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => undefined);
       }
+      if (stale()) return; // whoever made it stale already stopped streamRef
       lastActivityRef.current = Date.now();
-      dozingRef.current = false;
+      setMessage('Face the camera');
       startScanLoop();
     } catch (err) {
+      if (stale()) return;
       console.error(err);
       setStatus('error');
       setMessage('Camera access denied. Allow camera permission and retry.');
@@ -741,7 +792,7 @@ export function KioskMode() {
 
   // Own the camera while scanning or showing a result over the video
   useEffect(() => {
-    const needsCamera = ['scanning', 'processing', 'multiface', 'scan_failed'].includes(status);
+    const needsCamera = CAMERA_STATES.includes(status);
     if (!needsCamera || !cameraReady) return;
 
     if (!streamRef.current) {
@@ -765,28 +816,32 @@ export function KioskMode() {
     };
   }, [syncOfflineQueue]);
 
+  // Pairing, loading, error and empty-roster screens never keep the display on
   useEffect(() => {
+    if (status === 'sleeping' || AWAKE_STATES.includes(status)) return;
+    clearScreenOffTimer();
+    void wakeLock.release();
+  }, [status, clearScreenOffTimer, wakeLock]);
+
+  useEffect(() => {
+    const awake = AWAKE_STATES;
     const onVis = () => {
       if (document.hidden) {
-        if (['scanning', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(statusRef.current)) {
-          pauseForHiddenTab();
-        }
+        if (awake.includes(statusRef.current)) goToSleep();
         return;
       }
-      if (statusRef.current === 'idle' && pausedByVisibilityRef.current) {
-        pausedByVisibilityRef.current = false;
-        setStatus('scanning');
-        setMessage('Face the camera');
-        setCameraReady(true);
+      // Coming back never wakes the kiosk; it only re-takes the screen lock it had
+      if (awake.includes(statusRef.current) || (statusRef.current === 'sleeping' && screenOffTimerRef.current)) {
+        void wakeLock.hold();
       }
     };
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
-  }, [pauseForHiddenTab]);
+  }, [goToSleep, wakeLock]);
 
   // Periodic face roster refresh
   useEffect(() => {
-    if (!['scanning', 'idle', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(status)) {
+    if (!['scanning', 'sleeping', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(status)) {
       return;
     }
     const id = setInterval(async () => {
@@ -812,7 +867,7 @@ export function KioskMode() {
   // Periodic offline sync while active
   useEffect(() => {
     if (!runtime.offlineMode) return;
-    if (!['scanning', 'idle', 'processing', 'success', 'offline', 'duplicate', 'scan_failed'].includes(status)) return;
+    if (!['scanning', 'sleeping', 'processing', 'success', 'offline', 'duplicate', 'scan_failed'].includes(status)) return;
     const id = setInterval(() => {
       void syncOfflineQueue();
     }, QUEUE_SYNC_POLL_MS);
@@ -827,16 +882,20 @@ export function KioskMode() {
   useEffect(
     () => () => {
       stopCameraAndScan();
+      clearScreenOffTimer();
+      void wakeLock.release();
     },
-    [stopCameraAndScan]
+    [stopCameraAndScan, clearScreenOffTimer, wakeLock]
   );
 
-  const resumeFromIdle = () => {
-    pausedByVisibilityRef.current = false;
-    lastActivityRef.current = Date.now();
-    setStatus('scanning');
-    setMessage('Face the camera');
-    setCameraReady(true);
+  const onSleepTap = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const tap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (isDoubleTap(lastTapRef.current, tap)) {
+      lastTapRef.current = null;
+      wake();
+    } else {
+      lastTapRef.current = tap;
+    }
   };
 
   const chrome = (
@@ -966,23 +1025,24 @@ export function KioskMode() {
         <video ref={videoRef} autoPlay muted playsInline className="fams-kiosk-video" />
         <div className="fams-kiosk-stage-footer">
           <span className="fams-kiosk-stage-label">
-            {status === 'processing' ? 'Processing…' : status === 'idle' ? 'Idle' : message || 'Face the camera'}
+            {status === 'processing' ? 'Processing…' : status === 'sleeping' ? 'Sleeping' : message || 'Face the camera'}
           </span>
           {status === 'processing' && (
             <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
           )}
         </div>
 
-        {status === 'idle' && (
+        {status === 'sleeping' && (
           <div
-            className="fams-kiosk-idle-overlay"
-            onClick={resumeFromIdle}
-            onKeyDown={(e) => e.key === 'Enter' && resumeFromIdle()}
+            className="fams-kiosk-sleep-overlay"
+            onPointerDown={onSleepTap}
+            onKeyDown={(e) => e.key === 'Enter' && wake()}
             role="button"
             tabIndex={0}
+            aria-label="Double-tap to start"
           >
-            <p className="fams-kiosk-idle-title">Idle</p>
-            <p className="fams-kiosk-idle-copy">Tap anywhere to resume scanning</p>
+            <p className="fams-kiosk-sleep-clock">{clock}</p>
+            <p className="fams-kiosk-sleep-copy">Double-tap to start</p>
           </div>
         )}
 

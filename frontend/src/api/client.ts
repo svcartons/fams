@@ -541,6 +541,7 @@ export interface SystemSettings {
   ai_multiface_alert?: string;
   kiosk_camera_res?: string;
   kiosk_idle_timeout?: string;
+  kiosk_screen_off_min?: string;
   kiosk_ir_mode?: string;
   kiosk_offline_mode?: string;
 

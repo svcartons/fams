@@ -122,11 +122,13 @@ Camera access requires HTTPS, except on `localhost`. The Docker setup serves pla
 4. A worker's distance is the **average** over their samples. A match must be below the threshold (`ai_threshold`, 0.30–0.60, default 0.55). **Lower is stricter.**
 5. Two consecutive matches of the same worker record a punch.
 
-The kiosk records only check-in and check-out. Each accepted punch flips the previous state for that work day. A worker must leave the frame before the kiosk punches them again, and the server ignores automatic punches within 3 minutes of that worker's last punch. After the idle timeout the camera stays on and scans every 2 seconds.
+The kiosk records only check-in and check-out. Each accepted punch flips the previous state for that work day. A worker must leave the frame before the kiosk punches them again, and the server ignores automatic punches within 3 minutes of that worker's last punch. 
+
+After the idle timeout (default 30 seconds) with no face, the kiosk goes to sleep: the camera turns off and the screen goes black. Only a double-tap wakes it, so people walking past are not punched. Switching away from the kiosk tab also puts it to sleep. The display stays on for **Screen off after** minutes (default 5) and is then left to the tablet to turn off. Browsers only allow this on HTTPS. Over plain HTTP the tablet's own screen timeout decides instead, and it only counts touches, not faces: a short timeout can turn the display off while workers are scanning, which puts the kiosk to sleep mid-queue. Over HTTP, set the tablet's timeout to cover your busiest stretch (30 minutes, for example), or serve FAMS over HTTPS.
 
 ### Settings
 
-Under Settings → AI & Kiosk: match threshold, detector model, scan interval, retries, multiple-face warning, camera resolution, idle timeout and offline queue.
+Under Settings → AI & Kiosk: match threshold, detector model, scan interval, retries, multiple-face warning, camera resolution, idle timeout, screen-off time and offline queue.
 
 ### Known limitations
 
@@ -171,7 +173,7 @@ All routes are under `/api`. Most require a session or kiosk token.
 
 ```bash
 cd backend && npm test    # type check, build, regression scripts
-cd frontend && npm test   # kiosk rules (Node 22.18 or newer)
+cd frontend && npm test   # kiosk rules and wake lock (Node 22.18 or newer)
 ```
 
 GitHub Actions runs both, plus the frontend build, on every pull request.
