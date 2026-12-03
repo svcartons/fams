@@ -65,6 +65,7 @@ const TERMINAL_ROUTES = new Set([
   'GET /api/workers/faces',
   'POST /api/attendance',
   'POST /api/attendance/bulk-sync',
+  'POST /api/attendance/liveness-failed',
 ]);
 
 export function isTerminalRouteAllowed(method: string, originalUrl: string): boolean {

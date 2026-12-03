@@ -11,6 +11,7 @@ import { sendWebhookNotification } from '../utils/notifications';
 import { authenticateToken } from '../middleware/authMiddleware';
 import { writeAuditLog } from '../utils/audit';
 import { findRecentPunch, resolveAutoPunch } from '../utils/punchRules';
+import { recordRefusedPunch, reviewFields, savePunchPhoto } from '../modules/punches';
 
 const router = Router();
 
@@ -190,9 +191,16 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
         actorId: isTerminal ? null : authUser?.id,
         clientEventId,
         syncStatus: 'accepted',
+        ...(isTerminal ? reviewFields(req.body) : {}),
       },
       include: { worker: true },
     });
+
+    if (isTerminal) {
+      await savePunchPhoto({
+        workerId: worker.id, eventId: event.id, kind: 'punch', snapshot: req.body.snapshot, takenAt: occurredAt, deviceIp: getIp(req),
+      });
+    }
 
     await writeAuditLog({
       actor: actorName,
@@ -253,6 +261,34 @@ router.get('/worker/:employeeCode/today', authenticateToken, async (req: Request
     res.json(events);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch worker attendance' });
+  }
+});
+
+// POST /api/attendance/liveness-failed - the kiosk gave up on a live check
+router.post('/liveness-failed', authenticateToken, async (req: Request, res: Response) => {
+  const authUser = (req as any).user;
+  if (authUser?.role !== 'terminal') {
+    return res.status(403).json({ error: 'Only registered attendance terminals may report live checks' });
+  }
+  const { employeeCode, reason, snapshot } = req.body;
+  if (typeof employeeCode !== 'string' || !employeeCode || typeof reason !== 'string' || !reason) {
+    return res.status(400).json({ error: 'Missing employeeCode or reason' });
+  }
+  const at = req.body.occurredAt ? new Date(req.body.occurredAt) : new Date();
+  try {
+    const found = await recordRefusedPunch({
+      employeeCode,
+      reason: reason.slice(0, 40),
+      snapshot,
+      occurredAt: Number.isNaN(at.getTime()) || at.getTime() > Date.now() + 5 * 60 * 1000 ? new Date() : at,
+      actor: authUser.username || 'Kiosk Terminal',
+      ipAddress: getIp(req),
+    });
+    if (!found) return res.status(404).json({ error: 'Worker not found' });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[Liveness Failed]', err);
+    res.status(500).json({ error: 'Failed to record the live check' });
   }
 });
 
@@ -385,7 +421,12 @@ router.post('/bulk-sync', authenticateToken, async (req: Request, res: Response)
           clientEventId,
           deviceSequence: deviceSequence == null ? null : Number(deviceSequence),
           syncStatus: 'accepted',
+          ...reviewFields(e),
         },
+      });
+
+      await savePunchPhoto({
+        workerId: worker.id, eventId: created.id, kind: 'punch', snapshot: e.snapshot, takenAt: eventTimestamp, deviceIp: getIp(req),
       });
 
       emitWorkerScanned(worker, created, finalEventType);
