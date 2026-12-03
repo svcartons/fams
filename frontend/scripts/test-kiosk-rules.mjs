@@ -3,7 +3,7 @@
  * Run: node frontend/scripts/test-kiosk-rules.mjs
  */
 import assert from 'node:assert/strict';
-import { clampThreshold, confirmWindowMs, isDoubleTap, screenOffDelayMs } from '../src/app/utils/kioskRules.ts';
+import { clampThreshold, confirmWindowMs, isDoubleTap, screenOffDelayMs } from '../src/modules/kiosk/rules.ts';
 
 assert.equal(clampThreshold('0.99'), 0.6);
 assert.equal(clampThreshold('0.1'), 0.3);

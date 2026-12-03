@@ -3,7 +3,7 @@
  * Needs Node 22.18+ (runs TypeScript). Run: node frontend/scripts/test-wake-lock.mjs
  */
 import assert from 'node:assert/strict';
-import { createWakeLock } from '../src/app/utils/wakeLock.ts';
+import { createWakeLock } from '../src/modules/kiosk/wakeLock.ts';
 
 function fakeNav() {
   const state = { requests: 0, releases: 0, onRelease: null };

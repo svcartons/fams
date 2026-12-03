@@ -12,7 +12,7 @@ const Reports = React.lazy(() => import('./components/Reports').then(m => ({ def
 const ManualCorrections = React.lazy(() => import('./components/ManualCorrections').then(m => ({ default: m.ManualCorrections })));
 const AuditLogs = React.lazy(() => import('./components/AuditLogs').then(m => ({ default: m.AuditLogs })));
 const Settings = React.lazy(() => import('./components/Settings').then(m => ({ default: m.Settings })));
-const KioskMode = React.lazy(() => import('./components/KioskMode').then(m => ({ default: m.KioskMode })));
+const KioskMode = React.lazy(() => import('../modules/kiosk').then(m => ({ default: m.KioskMode })));
 const ForgotPassword = React.lazy(() => import('./components/ForgotPassword').then(m => ({ default: m.ForgotPassword })));
 const Setup = React.lazy(() => import('./components/Setup').then(m => ({ default: m.Setup })));
 const Welcome = React.lazy(() => import('./components/Welcome').then(m => ({ default: m.Welcome })));

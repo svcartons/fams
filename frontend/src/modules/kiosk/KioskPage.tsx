@@ -18,20 +18,20 @@ import {
   kioskGooglePair,
   bulkSyncAttendance,
   type SystemSettings,
-} from '../../api/client';
+} from './api';
 import {
   bootstrapKioskToken,
   ensureKioskToken,
   setStoredKioskToken,
   clearStoredKioskToken,
-} from '../utils/kioskToken';
+} from './token';
 import {
   enqueueOfflinePunch,
   getPendingCount,
   getQueuedEvents,
   removeQueuedByClientEventIds,
-} from '../utils/kioskOfflineQueue';
-import { assessFaceQuality } from '../utils/faceQuality';
+} from './offlineQueue';
+import { assessFaceQuality } from '../../app/utils/faceQuality';
 import {
   clampThreshold,
   confirmWindowMs,
@@ -39,9 +39,9 @@ import {
   isDoubleTap,
   screenOffDelayMs,
   type Tap,
-} from '../utils/kioskRules';
-import { createWakeLock } from '../utils/wakeLock';
-import { PwaInstallButton } from './PwaInstallButton';
+} from './rules';
+import { createWakeLock } from './wakeLock';
+import { PwaInstallButton } from '../../app/components/PwaInstallButton';
 
 const cameraConstraints: Record<string, MediaTrackConstraints> = {
   '480p': { width: { ideal: 640 }, height: { ideal: 480 } },
