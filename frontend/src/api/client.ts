@@ -620,7 +620,6 @@ export interface SystemInfo {
   nodeVersion: string;
   uptime: number;
   dbStorageUsed: string;
-  lastBackup: string;
   counts: {
     users: number;
     workers: number;

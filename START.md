@@ -90,7 +90,13 @@ Install tips and the kiosk URL also live under **Settings → Floor Kiosk**.
 
 ## 📁 Your Data
 Attendance data is stored in the PostgreSQL volume `fams-postgres-data`.
-Use a PostgreSQL-aware backup process such as `pg_dump` and test restores regularly.
+The `fams-backup` container saves a database dump every day to the `fams-backups` volume and keeps 14 days. Copy them off this PC regularly:
+
+```
+docker cp fams-backup:/backups ./fams-backups
+```
+
+See the README for restoring.
 The application applies only versioned Prisma migrations during startup.
 
 ---
