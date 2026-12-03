@@ -62,8 +62,6 @@ router.get('/', async (_req: Request, res: Response) => {
     );
     const breakSettings = {
       deductBreaks: payrollSettings.deductBreaks,
-      teaBreakDurationMs: payrollSettings.teaBreakDurationMs,
-      lunchBreakDurationMs: payrollSettings.lunchBreakDurationMs,
     };
 
     const missedPunchWorkers: Array<{ employeeCode: string; name: string }> = [];

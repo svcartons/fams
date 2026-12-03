@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
 import { getIp } from '../utils/helpers';
-import { getTodayWorkDate, useMidnightRollover, workDateToUtcRange } from '../modules/punches';
+import { getTodayWorkDate } from '../modules/punches';
 import { getSettingsMap } from '../utils/settingsCache';
 import { buildPayrollSettings } from '../utils/payrollRules';
 import { computeDayWork } from '../utils/attendanceCalc';
@@ -21,8 +21,6 @@ async function getPayrollSettings() {
 function breakSettings(ps: Awaited<ReturnType<typeof getPayrollSettings>>) {
   return {
     deductBreaks: ps.deductBreaks,
-    teaBreakDurationMs: ps.teaBreakDurationMs,
-    lunchBreakDurationMs: ps.lunchBreakDurationMs,
   };
 }
 
@@ -61,8 +59,6 @@ router.get('/daily', async (req: Request, res: Response) => {
     const workDateStr =
       dateStr && dateStr.match(/^\d{4}-\d{2}-\d{2}$/) ? dateStr : await getTodayWorkDate();
 
-    const midnight = await useMidnightRollover();
-    const { start: startOfDay, end: endOfDay } = workDateToUtcRange(workDateStr, midnight);
     const ps = await getPayrollSettings();
     const bs = breakSettings(ps);
     const isToday = workDateStr === await getTodayWorkDate();
@@ -97,41 +93,39 @@ router.get('/daily', async (req: Request, res: Response) => {
       const checkInEvent = events.find((e) => e.eventType === 'checked-in');
       const checkOutEvent = [...events].reverse().find((e) => e.eventType === 'checked-out');
       const teaEvent = events.find((e) => e.eventType === 'tea-break');
-      const lunchEvent = events.find((e) => e.eventType === 'lunch-break');
 
+      // A shift may end after midnight, so nothing is cut off at the end of the day
       let totalPresenceMs = 0;
       let currentCheckIn: Date | null = null;
+      let lunchStart: Date | null = null;
+      const lunches: string[] = [];
       for (const e of events) {
-        if (e.eventType === 'checked-in') {
-          if (!currentCheckIn) currentCheckIn = new Date(e.timestamp);
-        } else if (e.eventType === 'checked-out' && currentCheckIn) {
-          const overlapStart = Math.max(currentCheckIn.getTime(), startOfDay.getTime());
-          const overlapEnd = Math.min(new Date(e.timestamp).getTime(), endOfDay.getTime());
-          if (overlapEnd > overlapStart) totalPresenceMs += overlapEnd - overlapStart;
+        if (e.eventType === 'lunch-break') {
+          lunchStart = e.timestamp;
+        } else if (e.eventType === 'checked-in') {
+          if (!currentCheckIn) currentCheckIn = e.timestamp;
+          if (lunchStart) lunches.push(`${fmtTime(lunchStart)} (${Math.floor((e.timestamp.getTime() - lunchStart.getTime()) / 60000)}m)`);
+          lunchStart = null;
+        } else if (e.eventType === 'checked-out') {
+          if (currentCheckIn) totalPresenceMs += e.timestamp.getTime() - currentCheckIn.getTime();
           currentCheckIn = null;
+          if (lunchStart) lunches.push(fmtTime(lunchStart));
+          lunchStart = null;
         }
       }
-      if (currentCheckIn) {
-        const cap = isToday ? new Date() : endOfDay;
-        const overlapStart = Math.max(currentCheckIn.getTime(), startOfDay.getTime());
-        const overlapEnd = Math.min(cap.getTime(), endOfDay.getTime());
-        if (overlapEnd > overlapStart) totalPresenceMs += overlapEnd - overlapStart;
-      }
-
-      let netWorkMs = totalPresenceMs;
-      if (ps.deductBreaks) {
-        netWorkMs -= (teaEvent ? ps.teaBreakDurationMs : 0) + (lunchEvent ? ps.lunchBreakDurationMs : 0);
-      }
+      if (lunchStart) lunches.push(fmtTime(lunchStart));
+      if (currentCheckIn && isToday) totalPresenceMs += Math.max(0, Date.now() - currentCheckIn.getTime());
 
       const dayWork = computeDayWork(events, bs, isToday);
+      const netWorkMs = Math.round(dayWork.workedHours * 3600000);
 
       return {
         employeeCode: w.employeeCode,
         name: w.name,
         department: w.department,
         checkIn: checkInEvent ? fmtTime(checkInEvent.timestamp) : '-',
-        teaBreak: teaEvent ? `${fmtTime(teaEvent.timestamp)} (${durationStr(ps.teaBreakDurationMs)})` : '-',
-        lunchBreak: lunchEvent ? `${fmtTime(lunchEvent.timestamp)} (${durationStr(ps.lunchBreakDurationMs)})` : '-',
+        teaBreak: teaEvent ? fmtTime(teaEvent.timestamp) : '-',
+        lunchBreak: lunches.join(', ') || '-',
         checkOut: checkOutEvent ? fmtTime(checkOutEvent.timestamp) : '-',
         totalPresence: totalPresenceMs > 0 ? durationStr(totalPresenceMs) : '0h 0m',
         netWork: netWorkMs > 0 ? durationStr(netWorkMs) : '0h 0m',

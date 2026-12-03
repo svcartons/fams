@@ -134,8 +134,6 @@ function breakSettings(ps: PayrollSettings) {
   // Operational deductBreaks is the single source of truth (payroll_deduct_breaks aliases it).
   return {
     deductBreaks: ps.deductBreaks,
-    teaBreakDurationMs: ps.teaBreakDurationMs,
-    lunchBreakDurationMs: ps.lunchBreakDurationMs,
   };
 }
 

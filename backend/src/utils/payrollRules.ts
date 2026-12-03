@@ -32,8 +32,8 @@ export function parseHolidayCalendar(raw: string | undefined): string[] {
 
 export function buildPayrollSettings(settings: Record<string, string>): PayrollSettings {
   return {
-    standardWorkHours: settingNum(settings, 'standardWorkHours', 8),
-    overtimeThreshold: settingNum(settings, 'overtimeThreshold', 9),
+    standardWorkHours: settingNum(settings, 'standardWorkHours', 10),
+    overtimeThreshold: settingNum(settings, 'overtimeThreshold', 10),
     deductBreaks: settingBool(settings, 'deductBreaks', true),
     teaBreakDurationMs: settingNum(settings, 'teaBreakDuration', 15) * 60000,
     lunchBreakDurationMs: settingNum(settings, 'lunchBreakDuration', 30) * 60000,

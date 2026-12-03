@@ -3,6 +3,8 @@ import prisma from '../../db';
 import { getSettingsMap } from '../../utils/settingsCache';
 import { sendWebhookNotification } from '../../utils/notifications';
 import { writeAuditLog } from '../../utils/audit';
+import { computeDayWork } from '../../utils/attendanceCalc';
+import { buildPayrollSettings } from '../../utils/payrollRules';
 import { AUTO_PUNCH_COOLDOWN_MS, resolveAutoPunch } from './punchRules';
 import { getTodayWorkDate, getWorkDateForTimestamp } from './rollover';
 import { statusFromTodayEvents } from './workDate';
@@ -231,20 +233,12 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
         where: { workerId: worker.id, workDate },
         orderBy: { timestamp: 'asc' },
       });
-      let workedMs = 0;
-      let checkIn: Date | null = null;
-      for (const ev of todayEvents) {
-        if (ev.eventType === 'checked-in') checkIn = ev.timestamp;
-        if (ev.eventType === 'checked-out' && checkIn) {
-          workedMs += ev.timestamp.getTime() - checkIn.getTime();
-          checkIn = null;
-        }
-      }
-      const otHours = Number(settings.overtimeThreshold || 9);
-      if (workedMs / 3600000 > otHours) {
+      const payroll = buildPayrollSettings(settings);
+      const worked = computeDayWork(todayEvents, payroll).workedHours;
+      if (worked > payroll.overtimeThreshold) {
         sendWebhookNotification(
           'notif_overtime_alert',
-          `⏱️ **Overtime**\nWorker \`${worker.name}\` (${employeeCode}) worked ${(workedMs / 3600000).toFixed(1)}h (threshold ${otHours}h).`,
+          `⏱️ **Overtime**\nWorker \`${worker.name}\` (${employeeCode}) worked ${worked.toFixed(1)}h (threshold ${payroll.overtimeThreshold}h).`,
         ).catch(() => {});
       }
     }

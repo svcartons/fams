@@ -7,9 +7,8 @@ export type DayWorkResult = {
 };
 
 type BreakSettings = {
+  /** Leave the time between Lunch and the return scan out of pay. Tea breaks are always paid. */
   deductBreaks: boolean;
-  teaBreakDurationMs: number;
-  lunchBreakDurationMs: number;
 };
 
 /** Compute net worked hours and attendance status for a single work day. */
@@ -18,53 +17,31 @@ export function computeDayWork(
   settings: BreakSettings,
   capAtNow = false,
 ): DayWorkResult {
-  if (dayEvents.length === 0) {
+  const hasCheckIn = dayEvents.some((e) => e.eventType === 'checked-in');
+  if (!hasCheckIn) {
     return { workedHours: 0, status: 'absent', hasCheckIn: false };
   }
-
-  const checkInEvent = dayEvents.find((e) => e.eventType === 'checked-in');
-  if (!checkInEvent) {
-    return { workedHours: 0, status: 'absent', hasCheckIn: false };
-  }
-  const checkOutEvent = [...dayEvents].reverse().find((e) => e.eventType === 'checked-out');
-  const status: DayAttendanceStatus = checkOutEvent ? 'complete' : 'incomplete';
+  const hasCheckOut = dayEvents.some((e) => e.eventType === 'checked-out');
 
   let dayWorkMs = 0;
-  let currentCheckIn: { timestamp: Date } | null = null;
-  let breaksInShift = { tea: false, lunch: false };
-
+  let paidFrom: Date | null = null;
+  const close = (at: number) => {
+    if (paidFrom) dayWorkMs += Math.max(0, at - new Date(paidFrom).getTime());
+    paidFrom = null;
+  };
   for (const e of dayEvents) {
     if (e.eventType === 'checked-in') {
-      if (!currentCheckIn) currentCheckIn = e;
-    } else if (e.eventType === 'checked-out' && currentCheckIn) {
-      let duration = new Date(e.timestamp).getTime() - new Date(currentCheckIn.timestamp).getTime();
-      if (settings.deductBreaks) {
-        if (breaksInShift.tea) duration -= settings.teaBreakDurationMs;
-        if (breaksInShift.lunch) duration -= settings.lunchBreakDurationMs;
-      }
-      if (duration > 0) dayWorkMs += duration;
-      currentCheckIn = null;
-      breaksInShift = { tea: false, lunch: false };
-    } else if (e.eventType === 'tea-break') {
-      breaksInShift.tea = true;
-    } else if (e.eventType === 'lunch-break') {
-      breaksInShift.lunch = true;
+      if (!paidFrom) paidFrom = e.timestamp;
+    } else if (e.eventType === 'checked-out' || (e.eventType === 'lunch-break' && settings.deductBreaks)) {
+      close(new Date(e.timestamp).getTime());
     }
   }
-
-  if (currentCheckIn && capAtNow) {
-    let duration = Date.now() - new Date(currentCheckIn.timestamp).getTime();
-    if (settings.deductBreaks) {
-      if (breaksInShift.tea) duration -= settings.teaBreakDurationMs;
-      if (breaksInShift.lunch) duration -= settings.lunchBreakDurationMs;
-    }
-    if (duration > 0) dayWorkMs += duration;
-  }
+  if (capAtNow) close(Date.now());
 
   return {
     workedHours: parseFloat((dayWorkMs / 3600000).toFixed(2)),
-    status,
-    hasCheckIn: !!checkInEvent,
+    status: hasCheckOut ? 'complete' : 'incomplete',
+    hasCheckIn,
   };
 }
 
