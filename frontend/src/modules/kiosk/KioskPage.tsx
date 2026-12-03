@@ -33,13 +33,17 @@ import {
 } from './offlineQueue';
 import { assessFaceQuality } from '../../app/utils/faceQuality';
 import {
-  clampThreshold,
-  confirmWindowMs,
+  AWAKE_STATES,
+  CAMERA_STATES,
   EMPTY_SCANS_TO_RELEASE,
+  isAuthFailure,
   isDoubleTap,
-  screenOffDelayMs,
+  nextConfirm,
+  type KioskStatus,
+  type Pending,
   type Tap,
 } from './rules';
+import { defaultRuntime, parseRuntimeSettings, type KioskRuntimeSettings } from './settings';
 import { createWakeLock } from './wakeLock';
 import { PwaInstallButton } from '../../app/components/PwaInstallButton';
 
@@ -73,73 +77,8 @@ function loadGoogleScript(): Promise<void> {
   });
 }
 
-function isAuthFailure(err: unknown): boolean {
-  const status = (err as { status?: number })?.status;
-  return status === 401 || status === 403;
-}
-
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
-}
-
-type KioskStatus =
-  | 'pairing'
-  | 'loading'
-  | 'scanning'
-  | 'processing'
-  | 'sleeping'
-  | 'empty_roster'
-  | 'success'
-  | 'offline'
-  | 'duplicate'
-  | 'multiface'
-  | 'scan_failed'
-  | 'error';
-
-/** States where the kiosk is in use and keeps the display on. */
-const AWAKE_STATES: KioskStatus[] = ['scanning', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'];
-/** States that need a live camera. */
-const CAMERA_STATES: KioskStatus[] = ['scanning', 'processing', 'multiface', 'scan_failed'];
-
-type KioskRuntimeSettings = {
-  threshold: number;
-  scanIntervalMs: number;
-  idleTimeoutSec: number;
-  screenOffMs: number;
-  cameraRes: string;
-  offlineMode: boolean;
-  useLandmarks: boolean;
-  useTinyDetector: boolean;
-  multifaceAlert: boolean;
-  autoRetry: number;
-};
-
-const defaultRuntime: KioskRuntimeSettings = {
-  threshold: 0.55,
-  scanIntervalMs: 800,
-  idleTimeoutSec: 30,
-  screenOffMs: 5 * 60_000,
-  cameraRes: '720p',
-  offlineMode: false,
-  useLandmarks: true,
-  useTinyDetector: false,
-  multifaceAlert: true,
-  autoRetry: 3,
-};
-
-function parseRuntimeSettings(settings: Partial<SystemSettings>): KioskRuntimeSettings {
-  return {
-    threshold: clampThreshold(settings.ai_threshold),
-    scanIntervalMs: Number(settings.ai_scan_interval || 800) || 800,
-    idleTimeoutSec: Number(settings.kiosk_idle_timeout || 30) || 30,
-    screenOffMs: screenOffDelayMs(settings.kiosk_screen_off_min),
-    cameraRes: settings.kiosk_camera_res || '720p',
-    offlineMode: settings.kiosk_offline_mode === 'true',
-    useLandmarks: true, // always on for accurate alignment
-    useTinyDetector: settings.ai_model === 'tiny_face',
-    multifaceAlert: settings.ai_multiface_alert !== 'false',
-    autoRetry: Math.max(0, Number(settings.ai_auto_retry || 3) || 0),
-  };
 }
 
 function formatClock(d: Date) {
@@ -164,7 +103,7 @@ export function KioskMode() {
   const nameByCodeRef = useRef<Map<string, string>>(new Map());
   /** Worker just punched; must leave the frame before being punched again. */
   const heldWorkerRef = useRef<{ employeeCode: string; emptyScans: number } | null>(null);
-  const pendingConfirmRef = useRef<{ employeeCode: string; count: number; at: number } | null>(null);
+  const pendingConfirmRef = useRef<Pending | null>(null);
   const qualityHintAtRef = useRef(0);
   const resetTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const statusRef = useRef<KioskStatus>('loading');
@@ -637,24 +576,9 @@ export function KioskMode() {
         if (heldWorkerRef.current?.employeeCode === bestMatch.label) return;
 
         // Require two consecutive matches of the same worker
-        const pending = pendingConfirmRef.current;
-        if (
-          pending &&
-          pending.employeeCode === bestMatch.label &&
-          now - pending.at < confirmWindowMs(runtimeRef.current.scanIntervalMs)
-        ) {
-          pendingConfirmRef.current = {
-            employeeCode: bestMatch.label,
-            count: pending.count + 1,
-            at: now,
-          };
-        } else {
-          pendingConfirmRef.current = { employeeCode: bestMatch.label, count: 1, at: now };
-          setMessage('Hold still…');
-          return;
-        }
-
-        if ((pendingConfirmRef.current?.count ?? 0) < 2) {
+        const confirm = nextConfirm(pendingConfirmRef.current, bestMatch.label, now, runtimeRef.current.scanIntervalMs);
+        pendingConfirmRef.current = confirm.pending;
+        if (!confirm.confirmed) {
           setMessage('Hold still…');
           return;
         }
