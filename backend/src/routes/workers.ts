@@ -3,7 +3,7 @@ import prisma from '../db';
 import { getIp } from '../utils/helpers';
 import { authenticateToken } from '../middleware/authMiddleware';
 import { sendWebhookNotification } from '../utils/notifications';
-import { deleteWorkerPhotos, getTodayWorkDate, statusFromTodayEvents } from '../modules/punches';
+import { currentStatus, deleteWorkerPhotos, getTodayWorkDate, statusEventsWhere } from '../modules/punches';
 import { encryptBiometric } from '../utils/biometricCrypto';
 import { assertWorkDateEditable, buildSalaryPeriodReport } from '../utils/salaryPeriod';
 import {
@@ -106,10 +106,10 @@ router.get('/:id/summary', authenticateToken, async (req: Request, res: Response
     const row = report.records.find((r) => r.employeeCode === employeeCode);
 
     const events = await prisma.attendanceEvent.findMany({
-      where: { workerId: worker.id, workDate: todayWorkDate },
+      where: { workerId: worker.id, ...statusEventsWhere(todayWorkDate) },
       orderBy: { timestamp: 'asc' },
     });
-    const liveStatus = statusFromTodayEvents(events);
+    const liveStatus = currentStatus(events, new Date(), todayWorkDate);
 
     res.json({
       employeeCode: worker.employeeCode,

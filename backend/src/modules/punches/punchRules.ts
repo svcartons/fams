@@ -1,5 +1,5 @@
 /** What a punch means. No database access. */
-import { AttendanceEventLite, computeWorkDate } from './workDate';
+import { AttendanceEventLite, computeWorkDate, statusFromTodayEvents } from './workDate';
 
 export const AUTO_PUNCH_COOLDOWN_MS = 3 * 60 * 1000;
 /** A scan this long after check-in or less is still part of that shift. */
@@ -92,4 +92,38 @@ export function decidePunch(input: {
 
   const rejoined = !open && eventType === 'checked-in' ? rejoinedDate(events, at, input.workDate, input.shift) : null;
   return { ok: true, eventType, workDate: open?.workDate ?? rejoined ?? input.workDate, flags, lunch };
+}
+
+export type DayStatus = ReturnType<typeof statusFromTodayEvents>;
+
+/** Where a worker stands now: a shift still open wins, even if it began before midnight. */
+export function currentStatus(events: AttendanceEventLite[], now: Date, todayWorkDate: string): DayStatus {
+  const open = openShift(events, now);
+  if (!open) return statusFromTodayEvents(events.filter((e) => e.workDate === todayWorkDate));
+  if (open.lunchStartedAt) return 'lunch-break';
+  return open.last.eventType === 'tea-break' ? 'tea-break' : 'checked-in';
+}
+
+/** The opening check-in of every shift that was not checked out in time. One worker's events, oldest first. */
+export function forgottenShifts<E extends AttendanceEventLite>(events: E[], now: Date): E[] {
+  const forgotten: E[] = [];
+  let opening: E | null = null;
+  const expired = (at: Date) => !!opening && at.getTime() - opening.timestamp.getTime() > MAX_SHIFT_MS;
+  for (const e of events) {
+    if (e.eventType === 'checked-out') {
+      opening = null;
+    } else if (e.eventType === 'checked-in' && (!opening || expired(e.timestamp))) {
+      if (opening) forgotten.push(opening);
+      opening = e;
+    }
+  }
+  if (opening && expired(now)) forgotten.push(opening);
+  return forgotten;
+}
+
+/** When the shift that began on `workDate` is due to end, in Indian time. */
+export function shiftEndAt(workDate: string, shift: { startTime: string; endTime: string }): Date {
+  const end = new Date(`${workDate}T${shift.endTime}:00+05:30`);
+  if (shift.endTime < shift.startTime) end.setTime(end.getTime() + 24 * 60 * 60 * 1000);
+  return end;
 }

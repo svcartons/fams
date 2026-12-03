@@ -13,7 +13,7 @@ const jwt = require('jsonwebtoken');
 const db = new PrismaClient();
 const PORT = 3012;
 const U = `http://127.0.0.1:${PORT}/api`;
-const CODES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'];
+const CODES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'];
 
 await db.punchSnapshot.deleteMany();
 await db.attendanceEvent.deleteMany();
@@ -125,6 +125,26 @@ try {
   const [older] = await stored('P7');
   assert.equal(older.reviewStatus, 'pending');
   assert.ok(older.reviewReasons.includes('out_of_order'));
+
+  // A shift left open past 16 hours is flagged once, and stays accepted after review
+  const stale = await punch({ employeeCode: 'P8', occurredAt: new Date(Date.now() - 20 * 3600000).toISOString() });
+  assert.equal(stale.status, 201, JSON.stringify(stale.body));
+  await db.attendanceEvent.update({ where: { id: stale.body.id }, data: { reviewStatus: 'none', reviewReasons: null } });
+  const { flagForgottenCheckouts } = require('../dist/modules/punches/jobs.js');
+  const others = await flagForgottenCheckouts();
+  assert.ok(others >= 1);
+  const flagged = await db.attendanceEvent.findUnique({ where: { id: stale.body.id } });
+  assert.equal(flagged.reviewStatus, 'pending');
+  assert.equal(flagged.reviewReasons, 'no_checkout');
+  assert.equal((await call(`/review/${stale.body.id}/accept`, { token: admin, method: 'POST' })).status, 200);
+  assert.equal(await flagForgottenCheckouts(), 0);
+
+  // A shift still open from before midnight shows as checked in
+  await db.attendanceEvent.create({ data: { workerId: (await db.worker.findUnique({ where: { employeeCode: 'P3' } })).id, eventType: 'lunch-break', timestamp: new Date(), workDate: '2000-01-01' } });
+  const board = (await call('/attendance/live', { token: admin })).body;
+  assert.equal(board.find((w) => w.id === 'P3').status, 'lunch-break');
+  assert.equal((await call('/dashboard', { token: admin })).status, 200);
+  assert.equal((await call('/workers/P3/summary', { token: admin })).status, 200);
 
   console.log('punches e2e passed');
 } finally {

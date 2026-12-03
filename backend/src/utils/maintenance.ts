@@ -8,7 +8,7 @@ import {
 import { getSettingsMap } from './settingsCache';
 import { getTodayWorkDate } from '../modules/punches';
 import { logger } from './logger';
-import { checkMissedPunches, enforceSnapshotRetention } from '../modules/punches';
+import { checkMissedPunches, enforceSnapshotRetention, flagForgottenCheckouts } from '../modules/punches';
 
 const EXPORTS_DIR = path.join(__dirname, '..', '..', 'exports');
 
@@ -113,6 +113,9 @@ export function initMaintenanceSchedulers(): void {
     checkMissedPunches().catch((err: unknown) => {
       logger.error('missed punch maintenance failed', { message: (err as Error)?.message });
     });
+    flagForgottenCheckouts().catch((err: unknown) => {
+      logger.error('forgotten check-out maintenance failed', { message: (err as Error)?.message });
+    });
     enforceBiometricRetention().catch((err: unknown) => {
       logger.error('biometric retention maintenance failed', { message: (err as Error)?.message });
     });
@@ -122,7 +125,7 @@ export function initMaintenanceSchedulers(): void {
   }, 15 * 60 * 1000);
 
   logger.info('maintenance schedulers initialized', {
-    jobs: ['missed_punch', 'biometric_retention', 'punch_photo_retention'],
+    jobs: ['missed_punch', 'forgotten_checkout', 'biometric_retention', 'punch_photo_retention'],
     intervalMinutes: 15,
   });
 }

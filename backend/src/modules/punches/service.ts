@@ -6,9 +6,8 @@ import { sendWebhookNotification } from '../../utils/notifications';
 import { writeAuditLog } from '../../utils/audit';
 import { computeDayWork } from '../../utils/attendanceCalc';
 import { buildPayrollSettings } from '../../utils/payrollRules';
-import { AUTO_PUNCH_COOLDOWN_MS, MAX_SHIFT_MS, decidePunch, type PunchDecision, type PunchType } from './punchRules';
-import { getTodayWorkDate, getWorkDateForTimestamp } from './rollover';
-import { statusFromTodayEvents } from './workDate';
+import { AUTO_PUNCH_COOLDOWN_MS, MAX_SHIFT_MS, currentStatus, decidePunch, type PunchDecision, type PunchType } from './punchRules';
+import { getTodayWorkDate, getWorkDateForTimestamp, statusEventsWhere } from './rollover';
 import { mergeReview, oldPunchFlags, reviewFields } from './rules';
 import { savePunchPhoto } from './photos';
 
@@ -160,16 +159,19 @@ export async function liveStatus(now: Date = new Date()) {
     where: { isActive: true },
     include: {
       attendanceEvents: {
-        where: { workDate: todayWorkDate },
+        where: statusEventsWhere(todayWorkDate, now),
         orderBy: { timestamp: 'asc' },
       },
     },
   });
 
   return workers.map((w: any) => {
-    const todayEvents = w.attendanceEvents;
-    const status = statusFromTodayEvents(todayEvents);
-    const latest = todayEvents[todayEvents.length - 1];
+    const status = currentStatus(w.attendanceEvents, now, todayWorkDate);
+    // Yesterday's finished punches are not today's last event
+    const shown = status === 'absent' || status === 'checked-out'
+      ? w.attendanceEvents.filter((e: any) => e.workDate === todayWorkDate)
+      : w.attendanceEvents;
+    const latest = shown[shown.length - 1];
 
     let duration = '-';
     let durationMins = 0;

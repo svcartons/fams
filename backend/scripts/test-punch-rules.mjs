@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { decidePunch, openShift } = require('../dist/modules/punches/punchRules.js');
+const { decidePunch, openShift, currentStatus, forgottenShifts, shiftEndAt } = require('../dist/modules/punches/punchRules.js');
 
 /** Indian time. */
 const t = (s) => new Date(s.replace(' ', 'T') + ':00+05:30');
@@ -55,5 +55,25 @@ assert.deepEqual(run(n, '2026-12-04 01:30', 'auto', day), ok('checked-in', '2026
 // A second check-in after lunch does not restart the shift clock
 assert.equal(openShift([in9, lunch1, back], t('2026-12-03 17:00')).startedAt.getTime(), in9.timestamp.getTime());
 assert.equal(openShift([in9, out6], t('2026-12-03 19:00')), null);
+
+// Live status follows a shift that is still open
+const nightIn = ev('checked-in', '2026-12-03 20:00');
+assert.equal(currentStatus([nightIn], t('2026-12-04 02:00'), '2026-12-04'), 'checked-in');
+assert.equal(currentStatus([nightIn], t('2026-12-04 13:00'), '2026-12-04'), 'absent');
+assert.equal(currentStatus([in9, lunch1], t('2026-12-03 13:10'), '2026-12-03'), 'lunch-break');
+assert.equal(currentStatus([in9, ev('tea-break', '2026-12-03 11:00')], t('2026-12-03 11:05'), '2026-12-03'), 'tea-break');
+assert.equal(currentStatus([in9, out6], t('2026-12-03 19:00'), '2026-12-03'), 'checked-out');
+
+// Shifts never checked out
+assert.deepEqual(forgottenShifts([in9], t('2026-12-04 01:00')), []);
+assert.deepEqual(forgottenShifts([in9], t('2026-12-04 01:01')), [in9]);
+assert.deepEqual(forgottenShifts([in9, lunch1], t('2026-12-05 00:00')), [in9]);
+const next = ev('checked-in', '2026-12-04 09:00');
+assert.deepEqual(forgottenShifts([in9, next], t('2026-12-04 10:00')), [in9]);
+assert.deepEqual(forgottenShifts([in9, out6], t('2026-12-05 00:00')), []);
+assert.deepEqual(forgottenShifts([in9, lunch1, back], t('2026-12-03 17:00')), []);
+
+assert.equal(shiftEndAt('2026-12-03', day).toISOString(), t('2026-12-03 18:00').toISOString());
+assert.equal(shiftEndAt('2026-12-03', night).toISOString(), t('2026-12-04 06:00').toISOString());
 
 console.log('punch rule checks passed');

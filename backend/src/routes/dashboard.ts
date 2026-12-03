@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
-import { getTodayWorkDate, statusFromTodayEvents } from '../modules/punches';
+import { currentStatus, getTodayWorkDate, statusEventsWhere } from '../modules/punches';
 import { computeDayWork } from '../utils/attendanceCalc';
 import { buildPayrollSettings } from '../utils/payrollRules';
 import { sendWebhookNotification } from '../utils/notifications';
@@ -17,7 +17,7 @@ router.get('/', async (_req: Request, res: Response) => {
         where: { isActive: true },
         include: {
           attendanceEvents: {
-            where: { workDate: todayWorkDate },
+            where: statusEventsWhere(todayWorkDate),
             orderBy: { timestamp: 'asc' },
           },
         },
@@ -38,7 +38,7 @@ router.get('/', async (_req: Request, res: Response) => {
             where: { isActive: true },
             include: {
               attendanceEvents: {
-                where: { workDate: todayWorkDate },
+                where: statusEventsWhere(todayWorkDate),
                 orderBy: { timestamp: 'asc' },
               },
             },
@@ -73,16 +73,17 @@ router.get('/', async (_req: Request, res: Response) => {
     const breakWorkers: typeof workers = [];
 
     for (const w of workers) {
-      const status = statusFromTodayEvents(w.attendanceEvents);
+      const status = currentStatus(w.attendanceEvents, now, todayWorkDate);
+      const todayEvents = w.attendanceEvents.filter((e) => e.workDate === todayWorkDate);
       statusMap[status] = (statusMap[status] ?? 0) + 1;
 
-      const dayWork = computeDayWork(w.attendanceEvents, breakSettings, true);
+      const dayWork = computeDayWork(todayEvents, breakSettings, true);
       if (dayWork.status === 'incomplete') {
         missedPunchWorkers.push({ employeeCode: w.employeeCode, name: w.name });
       }
 
       const latest = w.attendanceEvents[w.attendanceEvents.length - 1];
-      if (latest && ['tea-break', 'lunch-break'].includes(latest.eventType)) {
+      if (latest && ['tea-break', 'lunch-break'].includes(status)) {
         const diffMs = now.getTime() - new Date(latest.timestamp).getTime();
         if (diffMs > breakAlertMins * 60 * 1000) {
           breakWorkers.push(w);
@@ -118,7 +119,7 @@ router.get('/', async (_req: Request, res: Response) => {
     const capacityAlertsOn = settingsMap.shiftCapacityAlerts === 'true';
     for (const s of shifts) {
       const present = s.workers.filter((w: any) => {
-        const st = statusFromTodayEvents(w.attendanceEvents);
+        const st = currentStatus(w.attendanceEvents, now, todayWorkDate);
         return st === 'checked-in' || st === 'tea-break' || st === 'lunch-break';
       }).length;
       const pct = s.capacity > 0 ? Math.round((present / s.capacity) * 100) : 0;
@@ -145,7 +146,7 @@ router.get('/', async (_req: Request, res: Response) => {
 
     const shiftData = shifts.map((s: any) => {
       const present = s.workers.filter((w: any) => {
-        const st = statusFromTodayEvents(w.attendanceEvents);
+        const st = currentStatus(w.attendanceEvents, now, todayWorkDate);
         return st === 'checked-in' || st === 'tea-break' || st === 'lunch-break';
       }).length;
       return {

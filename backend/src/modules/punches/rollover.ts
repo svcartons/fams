@@ -35,3 +35,8 @@ export async function getWorkDateForTimestamp(date: Date = new Date()): Promise<
 export async function getTodayWorkDate(): Promise<string> {
   return getWorkDateForTimestamp(new Date());
 }
+
+/** The punches needed to tell where a worker stands: today's, and any shift that may still be open. */
+export function statusEventsWhere(todayWorkDate: string, now: Date = new Date()) {
+  return { OR: [{ workDate: todayWorkDate }, { timestamp: { gte: new Date(now.getTime() - 48 * 60 * 60 * 1000) } }] };
+}
