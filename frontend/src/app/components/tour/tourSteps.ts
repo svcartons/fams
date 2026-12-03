@@ -16,7 +16,7 @@ export const supervisorSteps: TourStep[] = [
   // ── Welcome ───────────────────────────────────────────────────────────────
   {
     id: 'welcome',
-    route: '/',
+    route: '/today',
     tourId: 'sidebar-brand',
     title: 'Welcome to AttendanceOS 👋',
     description: 'This quick tour walks you through every feature in your system. Use the arrows or keyboard ← → to navigate. Click anywhere outside to skip.',
@@ -28,7 +28,7 @@ export const supervisorSteps: TourStep[] = [
   // ── Today (dashboard + live roster) ───────────────────────────────────────
   {
     id: 'kpi-grid',
-    route: '/',
+    route: '/today',
     tourId: 'kpi-grid',
     title: 'Today\'s headcount',
     description: 'Expected, present, absent, on break, and attendance percentage. Refreshes every 60 seconds and updates live via WebSocket when workers scan.',
@@ -38,7 +38,7 @@ export const supervisorSteps: TourStep[] = [
   },
   {
     id: 'btn-refresh',
-    route: '/',
+    route: '/today',
     tourId: 'btn-refresh',
     title: 'Manual refresh',
     description: 'Reload all Today data immediately without waiting for the auto-refresh cycle.',
@@ -48,7 +48,7 @@ export const supervisorSteps: TourStep[] = [
   },
   {
     id: 'panel-alerts',
-    route: '/',
+    route: '/today',
     tourId: 'panel-alerts',
     title: 'Requires action',
     description: 'Exceptions that need attention: absent workers, long breaks, pending corrections. Click an item to filter the roster or open the corrections queue.',
@@ -58,7 +58,7 @@ export const supervisorSteps: TourStep[] = [
   },
   {
     id: 'shift-status',
-    route: '/',
+    route: '/today',
     tourId: 'shift-status',
     title: 'Shift status',
     description: 'Capacity, present headcount, and variance for the active shift — pulled from your configured shifts.',
@@ -68,7 +68,7 @@ export const supervisorSteps: TourStep[] = [
   },
   {
     id: 'panel-activity',
-    route: '/',
+    route: '/today',
     tourId: 'panel-activity',
     title: 'Recent events',
     description: 'Latest check-ins, check-outs, and breaks across the facility with timestamp and capture method.',
@@ -78,7 +78,7 @@ export const supervisorSteps: TourStep[] = [
   },
   {
     id: 'input-search',
-    route: '/',
+    route: '/today',
     tourId: 'input-search',
     title: 'Search roster',
     description: 'Filter the workforce table by name, employee ID, or department.',
@@ -88,7 +88,7 @@ export const supervisorSteps: TourStep[] = [
   },
   {
     id: 'filter-bar',
-    route: '/',
+    route: '/today',
     tourId: 'filter-bar',
     title: 'Status filter',
     description: 'Narrow the roster to checked in, on break, checked out, or absent workers.',
@@ -98,7 +98,7 @@ export const supervisorSteps: TourStep[] = [
   },
   {
     id: 'worker-table',
-    route: '/',
+    route: '/today',
     tourId: 'worker-table',
     title: 'Workforce roster',
     description: 'Live status for every worker: department, last event, duration. Duration turns red when a break exceeds 20 minutes.',
