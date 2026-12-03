@@ -3,7 +3,7 @@ import prisma from '../db';
 import { getIp } from '../utils/helpers';
 import { authenticateToken } from '../middleware/authMiddleware';
 import { sendWebhookNotification } from '../utils/notifications';
-import { getTodayWorkDate, statusFromTodayEvents } from '../utils/workDate';
+import { deleteWorkerPhotos, getTodayWorkDate, statusFromTodayEvents } from '../modules/punches';
 import { encryptBiometric } from '../utils/biometricCrypto';
 import { assertWorkDateEditable, buildSalaryPeriodReport } from '../utils/salaryPeriod';
 import {
@@ -11,7 +11,6 @@ import {
   parseFaceDescriptors,
   serializeFaceDescriptors,
 } from '../utils/faceDescriptor';
-import { deleteWorkerPhotos } from '../modules/punches';
 
 const router = Router();
 

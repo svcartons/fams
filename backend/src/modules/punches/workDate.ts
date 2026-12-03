@@ -1,32 +1,7 @@
-import prisma from '../db';
+/** Work dates (Indian time) and what a day's punches add up to. No database access. */
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const SHIFT_CUTOFF_HOUR = 6; // work day rolls at 6:00 AM IST when midnightAlgo is off
-
-let cachedMidnightAlgo: boolean | null = null;
-let cacheLoadedAt = 0;
-const CACHE_TTL_MS = 60_000;
-
-/** Load midnightAlgo setting (true = calendar midnight IST, false = 6 AM IST shift cutoff). */
-export async function useMidnightRollover(): Promise<boolean> {
-  const now = Date.now();
-  if (cachedMidnightAlgo !== null && now - cacheLoadedAt < CACHE_TTL_MS) {
-    return cachedMidnightAlgo;
-  }
-  try {
-    const row = await prisma.systemSetting.findUnique({ where: { key: 'midnightAlgo' } });
-    cachedMidnightAlgo = row?.value !== 'false';
-  } catch {
-    cachedMidnightAlgo = true;
-  }
-  cacheLoadedAt = now;
-  return cachedMidnightAlgo!;
-}
-
-export function clearWorkDateCache() {
-  cachedMidnightAlgo = null;
-  cacheLoadedAt = 0;
-}
 
 /**
  * Compute YYYY-MM-DD work date for a timestamp.
@@ -39,15 +14,6 @@ export function computeWorkDate(date: Date, midnightAlgo: boolean): string {
     ist.setUTCDate(ist.getUTCDate() - 1);
   }
   return ist.toISOString().split('T')[0];
-}
-
-export async function getWorkDateForTimestamp(date: Date = new Date()): Promise<string> {
-  const midnight = await useMidnightRollover();
-  return computeWorkDate(date, midnight);
-}
-
-export async function getTodayWorkDate(): Promise<string> {
-  return getWorkDateForTimestamp(new Date());
 }
 
 /** UTC range covering all timestamps that belong to a given workDate string. */

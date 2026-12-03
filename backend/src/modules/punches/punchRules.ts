@@ -1,23 +1,8 @@
-import prisma from '../db';
+/** What a punch means. No database access. */
 import { AttendanceEventLite, resolveAutoEventType } from './workDate';
 
 export const AUTO_PUNCH_COOLDOWN_MS = 3 * 60 * 1000;
 const NIGHT_SHIFT_MAX_MS = 16 * 60 * 60 * 1000;
-
-/** Any punch for this worker less than the cooldown before or after `at`. */
-export function findRecentPunch(workerId: string, at: Date) {
-  return prisma.attendanceEvent.findFirst({
-    where: {
-      workerId,
-      timestamp: {
-        gt: new Date(at.getTime() - AUTO_PUNCH_COOLDOWN_MS),
-        lt: new Date(at.getTime() + AUTO_PUNCH_COOLDOWN_MS),
-      },
-    },
-    orderBy: { timestamp: 'desc' },
-    include: { worker: true },
-  });
-}
 
 function dayBefore(workDate: string): string {
   const d = new Date(`${workDate}T12:00:00Z`);

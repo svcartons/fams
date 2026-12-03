@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { resolveAutoPunch } = require('../dist/utils/punchRules.js');
+const { resolveAutoPunch } = require('../dist/modules/punches/punchRules.js');
 
 const HOUR = 3_600_000;
 const at = new Date('2026-08-08T00:30:00Z'); // 06:00 IST on the 8th

@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
 import { getIp } from '../utils/helpers';
-import { getWorkDateForTimestamp } from '../utils/workDate';
+import { getWorkDateForTimestamp } from '../modules/punches';
 import { requireUser } from '../middleware/authMiddleware';
 import { writeAuditLog } from '../utils/audit';
 

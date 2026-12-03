@@ -3,7 +3,6 @@ import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import workerRoutes from './routes/workers';
-import attendanceRoutes from './routes/attendance';
 import correctionsRoutes from './routes/corrections';
 import auditRoutes from './routes/audit';
 import dashboardRoutes from './routes/dashboard';
@@ -12,6 +11,7 @@ import settingsRoutes from './routes/settings';
 import shiftsRoutes from './routes/shifts';
 import authRoutes, { stopLoginAttemptPruner } from './routes/auth';
 import { authenticateToken, authorizeRoles, ipWhitelistMiddleware, httpsEnforcementMiddleware } from './middleware/authMiddleware';
+import { punchRoutes } from './modules/punches';
 import { reviewRoutes } from './modules/review';
 import { createServer } from 'http';
 import { closeSocketServer, initSocket } from './socket';
@@ -95,7 +95,7 @@ app.use('/api/auth', authRoutes);
 
 // Workers route has individual auth checks inside, so Kiosk can access /faces
 app.use('/api/workers', workerRoutes);
-app.use('/api/attendance', attendanceRoutes);
+app.use('/api/attendance', punchRoutes);
 app.use('/api/corrections', authenticateToken, correctionsRoutes);
 app.use('/api/audit', authenticateToken, auditRoutes);
 app.use('/api/dashboard', authenticateToken, dashboardRoutes);

@@ -6,10 +6,9 @@ import {
   type SalaryPeriodReport,
 } from './salaryPeriod';
 import { getSettingsMap } from './settingsCache';
-import { getTodayWorkDate } from './workDate';
-import { sendWebhookNotification } from './notifications';
+import { getTodayWorkDate } from '../modules/punches';
 import { logger } from './logger';
-import { enforceSnapshotRetention } from '../modules/punches';
+import { checkMissedPunches, enforceSnapshotRetention } from '../modules/punches';
 
 const EXPORTS_DIR = path.join(__dirname, '..', '..', 'exports');
 
@@ -85,39 +84,6 @@ export async function generatePayrollExportFile(opts: {
     to: bounds.to,
     report,
   };
-}
-
-/** Check shifts past end time without check-out — fire missed punch alerts. */
-export async function checkMissedPunches(): Promise<void> {
-  const settings = await getSettingsMap();
-  if (settings.notif_missed_punch !== 'true') return;
-
-  const prisma = (await import('../db')).default;
-  const now = new Date();
-  const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const shifts = await prisma.shift.findMany();
-  const activeShift = shifts.find((s) => s.endTime <= currentTime && s.startTime <= currentTime);
-  if (!activeShift) return;
-
-  const workDate = await getTodayWorkDate();
-  const openWorkers = await prisma.worker.findMany({
-    where: { isActive: true, shiftId: activeShift.id },
-    include: {
-      attendanceEvents: { where: { workDate }, orderBy: { timestamp: 'desc' }, take: 1 },
-    },
-  });
-
-  const missed = openWorkers.filter((w) => {
-    const last = w.attendanceEvents[0];
-    return last && ['checked-in', 'tea-break', 'lunch-break'].includes(last.eventType);
-  });
-
-  if (missed.length > 0) {
-    await sendWebhookNotification(
-      'notif_missed_punch',
-      `⏰ **Missed Punch Alert**\n${missed.length} worker(s) still checked in after shift \`${activeShift.name}\` ended at ${activeShift.endTime}.`,
-    );
-  }
 }
 
 /** Compliance logs are never deleted by background maintenance. Archive them
