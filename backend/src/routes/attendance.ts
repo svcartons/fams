@@ -4,13 +4,13 @@ import { getIp } from '../utils/helpers';
 import {
   getTodayWorkDate,
   getWorkDateForTimestamp,
-  resolveAutoEventType,
   statusFromTodayEvents,
 } from '../utils/workDate';
 import { getSettingsMap } from '../utils/settingsCache';
 import { sendWebhookNotification } from '../utils/notifications';
 import { authenticateToken } from '../middleware/authMiddleware';
 import { writeAuditLog } from '../utils/audit';
+import { findRecentPunch, resolveAutoPunch } from '../utils/punchRules';
 
 const router = Router();
 
@@ -144,12 +144,13 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
   }
 
   try {
-    const todayWorkDate = await getTodayWorkDate();
+    let workDate = await getWorkDateForTimestamp(occurredAt);
     const worker = await prisma.worker.findUnique({
       where: { employeeCode },
       include: {
+        shift: true,
         attendanceEvents: {
-          where: { workDate: todayWorkDate },
+          where: { workDate, timestamp: { lte: occurredAt } },
           orderBy: { timestamp: 'desc' },
           take: 1,
         },
@@ -157,18 +158,25 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
     });
     if (!worker) return res.status(404).json({ error: 'Worker not found' });
 
-    const latestToday = worker.attendanceEvents[0] ?? null;
+    const latestOnDay = worker.attendanceEvents[0] ?? null;
 
     let finalEventType = eventType;
     if (eventType === 'auto') {
-      finalEventType = resolveAutoEventType(latestToday, todayWorkDate);
+      const recent = await findRecentPunch(worker.id, occurredAt);
+      if (recent) return res.status(200).json({ ...recent, syncStatus: 'duplicate' });
+
+      const previous = await prisma.attendanceEvent.findFirst({
+        where: { workerId: worker.id, timestamp: { lte: occurredAt } },
+        orderBy: { timestamp: 'desc' },
+      });
+      ({ eventType: finalEventType, workDate } = resolveAutoPunch({
+        latestOnDay, previous, at: occurredAt, workDate, shift: worker.shift,
+      }));
     }
 
-    if (latestToday && latestToday.eventType === finalEventType) {
+    if (latestOnDay && latestOnDay.eventType === finalEventType) {
       return res.status(400).json({ error: `Worker is already ${finalEventType} today` });
     }
-
-    const workDate = await getWorkDateForTimestamp(occurredAt);
 
     const event = await prisma.attendanceEvent.create({
       data: {
@@ -324,11 +332,12 @@ router.post('/bulk-sync', authenticateToken, async (req: Request, res: Response)
     }
 
     try {
-      const eventWorkDate = await getWorkDateForTimestamp(eventTimestamp);
+      let eventWorkDate = await getWorkDateForTimestamp(eventTimestamp);
 
       const worker = await prisma.worker.findUnique({
         where: { employeeCode },
         include: {
+          shift: true,
           attendanceEvents: {
             where: {
               workDate: eventWorkDate,
@@ -350,7 +359,18 @@ router.post('/bulk-sync', authenticateToken, async (req: Request, res: Response)
 
       let finalEventType = eventType;
       if (eventType === 'auto') {
-        finalEventType = resolveAutoEventType(latestSameDay, eventWorkDate);
+        if (await findRecentPunch(worker.id, eventTimestamp)) {
+          results.push({ index: originalIndex, clientEventId, employeeCode, status: 'skipped', reason: 'Punched within the last 3 minutes' });
+          skipped++;
+          continue;
+        }
+        const previous = await prisma.attendanceEvent.findFirst({
+          where: { workerId: worker.id, timestamp: { lte: eventTimestamp } },
+          orderBy: { timestamp: 'desc' },
+        });
+        ({ eventType: finalEventType, workDate: eventWorkDate } = resolveAutoPunch({
+          latestOnDay: latestSameDay, previous, at: eventTimestamp, workDate: eventWorkDate, shift: worker.shift,
+        }));
       }
 
       if (latestSameDay && latestSameDay.eventType === finalEventType) {

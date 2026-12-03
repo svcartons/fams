@@ -1,323 +1,171 @@
-# 🏭 Factory Attendance Management System (FAMS) v2.0
-## *The Definitive Industrial Suite for Workforce Orchestration*
+# Factory Attendance Management System (FAMS)
 
-[![Version](https://img.shields.io/badge/version-2.0.0--stable-blue.svg)](https://github.com/your-repo)
-[![Security](https://img.shields.io/badge/security-hardened-success.svg)](https://github.com/your-repo)
-[![PWA](https://img.shields.io/badge/PWA-offline--ready-orange.svg)](https://github.com/your-repo)
-[![AI](https://img.shields.io/badge/AI-Face--Recognition-purple.svg)](https://github.com/your-repo)
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/your-repo)
+Face-recognition attendance and wage calculation for a factory floor. Workers punch in and out at a browser kiosk; staff manage workers, corrections, reports and payroll from a web dashboard.
 
----
+For Docker deployment on a factory PC, see [START.md](START.md).
 
-## 📖 Table of Contents
-1.  [🌟 Project Vision & Core Objectives](#-project-vision--core-objectives)
-2.  [✨ Feature Deep-Dive & Module Analysis](#-feature-deep-dive--module-analysis)
-    *   [Real-Time Command Dashboard](#real-time-command-dashboard)
-    *   [AI Edge Kiosk & Scanner](#ai-edge-kiosk--scanner)
-    *   [Biometric Worker Directory](#biometric-worker-directory)
-    *   [Precision Payroll Engine](#precision-payroll-engine)
-3.  [🛡️ Security Hardening: The "Shield" Framework](#-security-hardening-the-shield-framework)
-    *   [Brute-Force & Rate Limiting](#brute-force--rate-limiting)
-    *   [Granular RBAC Tiering](#granular-rbac-tiering)
-    *   [Immutable Audit Trails](#immutable-audit-trails)
-4.  [🧠 Business Logic & Mathematical Models](#-business-logic--mathematical-models)
-    *   [The Normalized Midnight Shift Algorithm](#the-normalized-midnight-shift-algorithm)
-    *   [Floating-Point Precision & Rounding Constants](#floating-point-precision--rounding-constants)
-5.  [📸 Edge AI: The Facial Recognition Lifecycle](#-edge-ai-the-facial-recognition-lifecycle)
-6.  [📱 Mobile & Kiosk Strategy (PWA/HTTPS)](#-mobile--kiosk-strategy-pwahttps)
-7.  [🏗️ Technical Architecture & Rationale](#-technical-architecture--rationale)
-8.  [📊 Database Schema & Relationship Mapping](#-database-schema--relationship-mapping)
-9.  [📡 Exhaustive API Endpoint Catalog](#-exhaustive-api-endpoint-catalog)
-10. [⚙️ Installation & Developer Quickstart](#-installation--developer-quickstart)
-11. [🚢 Enterprise Deployment & Nginx Orchestration](#-enterprise-deployment--nginx-orchestration)
-12. [🖥️ Hardware Compatibility & Tablet Specs](#-hardware-compatibility--tablet-specs)
-13. [🛠️ Troubleshooting & Advanced Diagnostics](#-troubleshooting--advanced-diagnostics)
-14. [📈 Future Roadmap & Scalability](#-future-roadmap--scalability)
-15. [📄 License, Legal & Attributions](#-license-legal--attributions)
+## Features
 
----
+- **Floor kiosk** (`/kiosk`): browser-based face recognition, installable as a PWA, with an optional offline punch queue.
+- **Today view**: live status per worker, updated over Socket.IO.
+- **Workers**: directory, shift assignment, and multi-sample face enrollment.
+- **Reports**: daily attendance, month summary and salary calculation, with per-day hour overrides.
+- **Payroll**: daily wage plus hourly overtime rate, rounding rules, weekend/holiday multipliers on the daily wage, tax rate, and exports that can be finalized to lock a period.
+- **Manual corrections**: request, approve and reject.
+- **Audit log** and audit export.
+- **Accounts**: `admin`, `hr` and `supervisor` roles, password or Google sign-in, optional TOTP MFA, configurable login lockout (per IP address).
+- **Notifications**: webhook and/or email (SMTP).
 
-## 🌟 Project Vision & Core Objectives
+## Stack
 
-FAMS was conceived to bridge the gap between "Digital Transformation" and the "Physical Factory Floor." In an environment where every second counts, a delay in attendance logging is a loss in production. Our vision is to provide a zero-latency, high-precision ecosystem that replaces clipboards and punch-clocks with a modern, AI-powered "Nervous System."
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, Vite 6, Tailwind CSS 4, Radix/shadcn UI, Recharts, vite-plugin-pwa |
+| Face recognition | face-api.js 0.22 (runs in the browser) |
+| Backend | Node.js, Express 4, Socket.IO, TypeScript |
+| Database | PostgreSQL 15 via Prisma 5 |
+| Deployment | Docker Compose (nginx, backend, PostgreSQL). `frontend/vercel.json` also supports a Vercel frontend with a separately hosted backend. |
 
-### The Three Pillars:
-1.  **Immutability**: Once an attendance event is logged, it is permanently etched into the audit trail.
-2.  **Edge Intelligence**: We shift the heavy lifting (Face Recognition) to the client device to ensure the system works even if the server is under high load.
-3.  **Financial Integrity**: Every cent of payroll is calculated with micro-precision to prevent labor disputes and accounting leaks.
+## Layout
 
----
-
-## ✨ Feature Deep-Dive & Module Analysis
-
-### 1. Real-Time Command Dashboard
-The dashboard isn't just a collection of charts; it's a live tactical overview.
-*   **Active Headcount Widget**: Tracks how many workers are currently on the floor versus the total scheduled capacity.
-*   **Dynamic Trend Analytics**: Visualizes attendance patterns over the last 7 days using high-performance Recharts components.
-*   **Live Event Ticker**: A scrollable feed of transitions, color-coded by event type (Green for In, Blue for Break, Red for Out).
-
-### 2. AI Edge Kiosk & Scanner
-A high-performance terminal designed for continuous operation.
-*   **Ambient Light Calibration**: The scanner automatically adjusts its sensitivity to account for factory floor lighting conditions.
-*   **Dual-State Toggling**: The system intelligently determines if a scan should be a "Check-In" or a "Return from Break" based on the worker's temporal history.
-
-### 3. Biometric Worker Directory
-*   **Descriptor Storage**: Instead of storing sensitive raw photos, we store 128-byte mathematical "Face Descriptors," ensuring worker privacy while maintaining 99% accuracy.
-*   **Bulk Management**: Filter workers by department or shift to find staff instantly.
-
----
-
-## 🛡️ Security Hardening: The "Shield" Framework
-
-FAMS uses a multi-layered security approach, often referred to as "Defense-in-Depth."
-
-### 1. Brute-Force & Rate Limiting
-The login endpoint is shielded by a sophisticated memory-backed counter.
-*   **Trigger**: 5 consecutive failed logins for the same username.
-*   **Penalty**: A 15-minute global cooldown for that specific account.
-*   **Defense**: This prevents dictionary attacks and automated bot attempts to crack administrative credentials.
-
-### 2. Granular RBAC Tiering
-We distinguish between **Strategic Control** and **Operational Management**.
-*   **Admins**: Manage shifts, change pay rates, and access the system audit logs.
-*   **Supervisors**: Add/Edit workers and approve time-corrections, but cannot change global financial rules.
-
----
-
-## 🧠 Business Logic & Mathematical Models
-
-### The Normalized Midnight Shift Algorithm
-Most systems fail when a shift crosses the 00:00 boundary. FAMS uses a "Temporal Normalization" strategy:
-```typescript
-const start = parseTime(shift.startTime);
-const end = parseTime(shift.endTime);
-let duration = end - start;
-
-if (duration < 0) {
-  // Logic: The worker has crossed into the next day
-  duration += 1440; // Add 24 hours in minutes
-}
 ```
-This ensures that a worker logging in at 22:00 on Monday and out at 06:00 on Tuesday is correctly credited with 8 hours of labor.
+backend/
+  prisma/           schema and migrations
+  public/models/    face-api model weights
+  scripts/          smoke and regression scripts
+  src/routes/       API routes
+  src/utils/        attendance, payroll, work date, encryption, backups
+frontend/
+  public/models/    face-api model weights
+  src/api/          API client
+  src/app/          App, components, hooks, utils
+docs/               deferred settings
+design.md           UI design specification
+docker-compose.yml
+```
 
----
+## Local development
 
-## 📸 Edge AI: The Facial Recognition Lifecycle
+You need Node.js 20+ and a running PostgreSQL.
 
-The face recognition process is broken down into four distinct high-performance steps:
-1.  **Face Detection**: Locating the bounding box of the face in the video frame using the SSD Mobilenet V1 model.
-2.  **Landmark Extraction**: Identifying 68 key points (eyes, nose, jawline) to normalize the face's orientation.
-3.  **Feature Vectorization**: Generating a 128-dimensional floating-point array (The "Descriptor").
-4.  **Euclidean Distance Calculation**: Comparing the live descriptor against the database using a 0.6 threshold.
+```bash
+npm run install:all
+```
 
----
+Create `backend/.env` from `backend/.env.example` and set `DATABASE_URL` to your PostgreSQL instance. Then apply the migrations:
 
-## 📱 Mobile & Kiosk Strategy (PWA/HTTPS)
+```bash
+cd backend && npx prisma generate && npx prisma migrate deploy
+```
 
-Floor tablets use the **web Progressive Web App** at `/kiosk` (Add to Home Screen). The Android/Capacitor APK was removed.
+Start both servers from the repository root:
 
-### 1. PWA Reliability
-Using `vite-plugin-pwa`, we cache app shells and API responses so the kiosk recovers quickly after the first load. Face models are loaded from `/models` (excluded from the SW precache due to size).
+```bash
+npm run dev
+```
 
-### 2. The HTTPS/SSL Bridge
-Modern mobile browsers (Safari/Chrome) block `getUserMedia` (camera) on non-secure origins.
-*   **Dev Solution**: Use HTTPS locally or localhost exceptions.
-*   **Prod Solution**: Nginx (or similar) terminates TLS so tablets get a secure camera context on factory Wi‑Fi.
+The backend listens on port 3007. Vite proxies `/api` and `/socket.io` to it. Open the Vite URL and create the first admin on `/setup`.
 
----
+> **Do not run `npm run db:seed` on real data.** The seed script deletes workers, shifts, attendance, corrections and audit logs first. It is also out of date: it sets an `hourlyRate` field that workers no longer have.
 
-## 🏗️ Technical Architecture & Rationale
+## Docker
 
-*   **Vite 6**: Chosen for its native ESM support and extremely fast build times.
-*   **Express 4.21**: A robust, stable foundation for the API layer with minimal overhead.
-*   **Prisma 6**: The "Golden Standard" for type-safe ORMs, ensuring our database and code are always in sync.
-*   **Lucide Icons**: High-performance SVG icons that reduce the frontend bundle size.
+Create `.env` next to `docker-compose.yml`:
 
----
-
-## 📊 Database Schema Deep-Dive (Prisma)
-
-Our data layer relies on SQLite with a highly normalized schema managed by Prisma (`backend/prisma/schema.prisma`).
-
-### Core Models
-*   **User**: Manages system authentication (Admin, HR, and Supervisors). Includes fields for `username`, `passwordHash`, `role`, MFA state, and links to a specific `workerId` if the user is also an employee. Password recovery requires administrator approval.
-*   **Worker**: The central entity representing an employee. Key fields: `employeeCode` (unique), `hourlyRate`, `department`, `role`, `faceDescriptor` (128-d array stored as JSON/string), and `shiftId`.
-*   **AttendanceEvent**: The immutable ledger of scans. Records `workerId`, `eventType` (Check-In/Out, Break), `method` (Face/Manual), `confidence` (AI score), and `workDate` for shift grouping.
-*   **DailyOverride & ManualCorrection**: Audit-friendly tables to handle exceptions. `DailyOverride` sets explicit hours for a specific date (overriding scans), while `ManualCorrection` allows supervisors to insert/modify missed events with a required `reason`.
-*   **AuditLog**: Tracks all administrative actions (login, setup, edits, overrides) with `actor`, `action`, `target`, `details`, and `ipAddress`.
-*   **Shift**: Defines operational bounds (`startTime`, `endTime`, `capacity`). Crucial for the Midnight Shift Normalization algorithm.
-*   **SystemSetting**: Key-Value store for global configurations (e.g., Kiosk thresholds, timezone settings).
-
----
-
-## 🏗️ Detailed Codebase Structure
-
-This monorepo is divided strictly into `frontend` (React/Vite) and `backend` (Node/Express).
-
-### Frontend Architecture (`frontend/src/`)
-*   **`/app/components`**:
-    *   `KioskMode.tsx`: The heart of the Edge AI. Connects to the camera, loads `face-api.js` models, runs facial landmark detection in real-time, and dispatches events.
-    *   `FaceRegistrationModal.tsx`: Used by HR to capture baseline photos, compute the 128-d descriptor, and save it to the DB without retaining the raw image.
-    *   `DashboardOverview.tsx` & `LiveMonitor.tsx`: Real-time operational command centers utilizing high-performance charting (`recharts`).
-    *   `WorkerDirectory.tsx` & `ManualCorrections.tsx`: CRUD interfaces with heavy filtering and pagination.
-    *   `SalaryCalculator.tsx`: Client-side rendering of payroll projections based on the `AttendanceEvent` ledger.
-    *   `ui/`: Reusable, accessible components based on Shadcn UI (Buttons, Dialogs, Tables).
-*   **`/api`**: Axios interceptors and query hooks for seamless backend communication.
-
-### Backend Architecture (`backend/src/`)
-*   **`/routes`**:
-    *   `auth.ts`: JWT generation, login rate-limiting, and RBAC middleware application.
-    *   `attendance.ts`: Processes incoming scans. Contains the logic to determine if a scan is a check-in, break, or check-out based on the worker's state in the last 14 hours.
-    *   `workers.ts`: CRUD for workers and the optimized `/faces` endpoint that dumps all descriptors to the Kiosk on boot.
-    *   `dashboard.ts` & `report.ts`: Aggregation pipelines to generate stats (Headcount, Hours worked, Overrides) without overloading the client.
-    *   `corrections.ts`: Workflow for approving/rejecting manual time punches.
-    *   `audit.ts`: Read-only endpoints for the immutable system logs.
-    *   `shifts.ts` & `settings.ts`: Configuration management endpoints.
-*   **`/middleware`**: Auth guards and request validators.
-*   **`seed.ts`**: Developer utility to populate the database with mock workers, shifts, and realistic historical attendance events.
-
----
-
-## 📡 Exhaustive API Endpoint Catalog
-
-### Authentication & Config
-*   `POST /api/auth/login`: Authenticate and receive JWT. Applies 15-min lockout after 5 fails.
-*   `POST /api/auth/setup`: Initial system bootstrapping.
-*   `GET /api/settings`: Fetch dynamic configurations.
-
-### Biometrics & Workers
-*   `GET /api/workers`: Advanced filtering (name, department, shift).
-*   `GET /api/workers/faces`: Optimized JSON dump of `{ workerId, faceDescriptor }` for Kiosk caching.
-*   `PATCH /api/workers/:id/face`: Register a new face descriptor array.
-
-### Operational Logic
-*   `POST /api/attendance`: The Kiosk event logger. Payload: `{ workerId, method, confidence }`. Server calculates the context (In/Out).
-*   `GET /api/attendance/live`: Current status of the factory floor.
-*   `GET /api/dashboard`: Aggregated KPIs (Present, Absent, On Break).
-*   `GET /api/report/daily` & `/api/report/salary`: Heavy-duty calculation endpoints factoring in base rates, overrides, and shift boundaries.
-
----
-
-## ⚙️ Developer Quickstart & Environment
-
-### 1. Environment Configuration
-Create `backend/.env`:
 ```env
-PORT=3007
-DATABASE_URL="file:./attendance.db"
-JWT_SECRET="industry_grade_secret_key_12345"
-CORS_ORIGIN="*"
+POSTGRES_PASSWORD=long-random-password
+JWT_SECRET=at-least-32-random-characters
+BIOMETRIC_ENCRYPTION_KEY=long-random-key
+GOOGLE_CLIENT_ID=
+ADMIN_GOOGLE_EMAIL=
 ```
 
-### 2. Execution Loop
 ```bash
-# Terminal 1: Backend
-cd backend
-npm install
-# Generate Prisma Client and apply versioned migrations
-npx prisma generate
-npx prisma migrate deploy
-# (Optional) Seed the database with mock data for testing
-npx tsx src/seed.ts
-npm run dev
-
-# Terminal 2: Frontend
-cd frontend
-npm install
-npm run dev
+docker compose up --build -d
 ```
 
----
+The app is served on `http://localhost:8080`. Migrations run when the backend starts.
 
-## 🚢 Enterprise Deployment & Nginx Orchestration
+## Environment variables
 
-For professional deployment on a central factory server:
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `JWT_SECRET` | Session signing key. Required in production, 32+ characters |
+| `BIOMETRIC_ENCRYPTION_KEY` | Encrypts face descriptors. Required in production. Changing it makes existing enrollments unreadable |
+| `PORT` | Backend port (3007 by default, 3001 in Docker) |
+| `TRUST_PROXY` | Reverse proxies trusted to report the client address: a hop count or subnet list. Unset trusts private-address proxies; Docker Compose sets 1 |
+| `CORS_ORIGIN` | Extra allowed origins, comma separated |
+| `GOOGLE_CLIENT_ID`, `ADMIN_GOOGLE_EMAIL` | Google sign-in and the admin allowlist |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Email notifications |
+| `LOG_LEVEL` | Log verbosity |
+| `COOKIE_SECURE` | Set to `false` to allow the session cookie over plain HTTP |
+| `ADMIN_RESET_USERNAME`, `ADMIN_RESET_PASSWORD` | Emergency admin password reset. Remove after use |
+| `FAMS_SITE_NAME` | Site name |
+| `VITE_API_URL` | Frontend build only: Socket.IO server URL if not same-origin |
 
-### 1. The Nginx Configuration (HTTPS is Mandatory for Camera API)
-```nginx
-server {
-    listen 80;
-    server_name fams.internal;
-    return 301 https://$host$request_uri;
-}
+`docker-compose.yml` passes only the database, secret and Google variables to the backend. Add any others to its `environment` list.
 
-server {
-    listen 443 ssl http2;
-    server_name fams.internal;
-    
-    ssl_certificate /etc/nginx/ssl/fams.crt;
-    ssl_certificate_key /etc/nginx/ssl/fams.key;
-    
-    # Modern SSL configuration
-    ssl_protocols TLSv1.2 TLSv1.3;
-    ssl_ciphers HIGH:!aNULL:!MD5;
+## Kiosk
 
-    location / {
-        root /var/www/fams/frontend/dist;
-        try_files $uri /index.html;
-    }
+### Pairing
 
-    location /api {
-        proxy_pass http://localhost:3007;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_cache_bypass $http_upgrade;
-    }
-}
-```
+A kiosk authenticates with a shared kiosk token. In production a device fetches it automatically only if every address on its request path is private (outside production, any device can); otherwise an admin unlocks it once with Google. Regenerating the token under Settings → Security forces every device to unlock again.
 
-### 2. PM2 Persistence for Node.js
-```bash
-cd backend
-npm run build
-pm2 start dist/index.js --name fams-backend --time
-pm2 save
-pm2 startup
-```
+Camera access requires HTTPS, except on `localhost`. The Docker setup serves plain HTTP, so floor tablets need TLS in front of it.
 
----
+### Recognition
 
-## 🖥️ Hardware Compatibility & Tablet Specs
+1. Enrollment captures 3–8 samples (5 by default) and stores their 128-value descriptors, encrypted with AES-256-GCM. A small avatar thumbnail is also stored.
+2. The kiosk downloads the descriptors for all active workers and refreshes them every 7 minutes.
+3. It scans with an 800 ms pause between scans using SSD MobileNet V1 (or Tiny Face Detector) and rejects faces that are too small, unclear or turned away.
+4. A worker's distance is the **average** over their samples. A match must be below the threshold (`ai_threshold`, 0.30–0.60, default 0.55). **Lower is stricter.**
+5. Two consecutive matches of the same worker record a punch.
 
-To ensure 99.9% face scanning accuracy at the Edge, Kiosks must meet these specs:
-*   **CPU**: Octa-core (e.g., Snapdragon 6-series or better).
-*   **RAM**: 4GB Minimum (Face Recognition TensorFlow WebGL models are memory-heavy).
-*   **Camera**: 5MP+ Front-facing with decent low-light sensitivity.
-*   **OS**: Android 10+ or iPadOS 14+ (Chrome/Safari Recommended). WebGL MUST be enabled.
+The kiosk records only check-in and check-out. Each accepted punch flips the previous state for that work day. A worker must leave the frame before the kiosk punches them again, and the server ignores automatic punches within 3 minutes of that worker's last punch. After the idle timeout the camera stays on and scans every 2 seconds.
 
----
+### Settings
 
-## 🛠️ Troubleshooting & Advanced Diagnostics
+Under Settings → AI & Kiosk: match threshold, detector model, scan interval, retries, multiple-face warning, camera resolution, idle timeout and offline queue.
 
-### "Failed to initialize AI models"
-*   **Check**: Ensure `frontend/public/models` exists and contains the `.bin` and `.json` weights (e.g., `ssd_mobilenetv1_model-weights_manifest.json`).
-*   **Fix**: Check network tab. If models 404, verify Vite's public directory mapping.
+### Known limitations
 
-### "Camera Not Starting / Permission Denied"
-*   **Check**: Is the connection secure? Browsers strictly block `navigator.mediaDevices.getUserMedia` on `http://` (except `localhost`).
-*   **Fix**: Deploy using HTTPS via Nginx, or use `@vitejs/plugin-basic-ssl` for local network testing.
+- No liveness detection: a photo of a worker may be accepted.
 
-### "Database Locked" Errors
-*   **Check**: Are multiple Node instances running?
-*   **Fix**: SQLite allows concurrent reads but sequential writes. Ensure only one PM2 instance is writing, and verify the `attendance.db` permissions (`chmod 644`).
+## Work dates
 
----
+Work dates are computed in IST. A worker on an overnight shift who checks out within 16 hours of checking in is counted on the day they checked in. With `midnightAlgo` on (default) a new work day starts at midnight; with it off, at 06:00. For night shifts without an assigned overnight shift, turn it off.
 
-## 📈 Future Roadmap & Scalability
+## API overview
 
-1.  **Multi-Factory Sync**: Transition from SQLite to PostgreSQL for distributed environments.
-2.  **Thermal Integration**: WebUSB integration for hardware thermal scanners to detect fevers.
-3.  **Real-Time Alerts**: WebSocket integration for instant notifications when workers miss their shift boundary.
+All routes are under `/api`. Most require a session or kiosk token.
 
----
+| Prefix | Purpose |
+|---|---|
+| `/auth` | Login, Google sign-in, kiosk unlock, session, MFA, setup, users |
+| `/workers` | Worker CRUD, monthly summary, face enrollment, `/faces` for kiosks |
+| `/attendance` | Punches, live status, per-worker day, offline `bulk-sync` |
+| `/corrections` | Manual corrections and approval |
+| `/dashboard` | Summary and trends |
+| `/report` | Daily, month summary, salary, overrides |
+| `/shifts` | Shift management |
+| `/settings` | Settings, payroll exports, audit export, kiosk token, factory reset |
+| `/terminals` | Terminal pairing and heartbeat, left from the removed Android app |
+| `/audit` | Audit log |
+| `/health` | Health check |
 
-## 📄 License, Legal & Attributions
+## Data and backups
 
-*   **License**: Distributed under the MIT License.
-*   **Privacy compliance**: Engineered for GDPR/CCPA. Raw biometrics are discarded; only one-way mathematical hashes (128-d descriptors) are retained.
-*   **Maintainers**: Developed and maintained by the FAMS Enterprise Engineering Team.
+- Docker keeps the database in the `fams-postgres-data` volume. Back it up with `pg_dump` and test restores.
+- The built-in scheduler writes JSON snapshots to `backend/backups/`. These contain personal data and password hashes, do not include every table, and in Docker are **not** on a persistent volume.
+- Deleting a worker deactivates them and removes their face data and photo; attendance history is kept.
 
----
-**Factory Attendance Management System** | *Forging the Future of Workforce Precision*
+## Deployment notes
+
+- `frontend/nginx.conf` does not proxy `/socket.io`, so live updates need that route added in the Docker setup.
+- `frontend/vercel.json` points at a specific backend URL; change it for your own deployment.
+- Some settings are stored but not enforced: see [docs/SETTINGS_DEFERRED.md](docs/SETTINGS_DEFERRED.md).
+
+## License
+
+MIT (no `LICENSE` file is included yet). Third-party components are listed in [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
