@@ -18,6 +18,13 @@ const REASONS: Record<string, string> = {
   retried: 'Passed after retries',
   borderline: 'Borderline face match',
   liveness_off: 'Live check off',
+  no_checkout: 'Forgot to check out',
+  long_shift: 'Shift over 16 hours',
+  long_lunch: 'Lunch over 2 hours',
+  second_lunch: 'Second lunch',
+  out_of_order: 'Arrived out of order',
+  old_time: 'Old punch time, check the tablet clock',
+  unclear_checkout: 'Check-out close to the next shift',
 };
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -73,6 +80,16 @@ function PendingCard({ punch, busy, onAccept, onReject }: {
           {punch.device ? ` · ${punch.device}` : ''}
         </p>
         <p className="text-[12px] text-[var(--warning)] font-medium mt-1">{punch.reasons.map((r) => REASONS[r] ?? r).join(' · ')}</p>
+        {punch.reasons.includes('unclear_checkout') && (
+          <p className="text-[12px] text-[var(--muted)] mt-1">
+            If this was really the next day's arrival, set both days' hours in the salary calculator, then accept.
+          </p>
+        )}
+        {punch.reasons.includes('no_checkout') && (
+          <p className="text-[12px] text-[var(--muted)] mt-1">
+            Add the check-out under Manual corrections; this clears the flag. Reject deletes the check-in.
+          </p>
+        )}
       </div>
       <div className="flex gap-2">
         <button type="button" className="fams-btn fams-btn-primary flex-1" disabled={busy} onClick={onAccept}>

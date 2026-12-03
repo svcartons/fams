@@ -60,6 +60,12 @@ export function isAuthFailure(err: unknown): boolean {
   return status === 401 || status === 403;
 }
 
+/** The server's final answer: sending the same punch again cannot change it. */
+export function isRefusal(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  return status === 400 || status === 404 || status === 409 || status === 422;
+}
+
 export type Pending = { employeeCode: string; count: number; at: number };
 
 /** Two matching scans of the same worker within the confirm window confirm a punch. */

@@ -13,7 +13,7 @@ const jwt = require('jsonwebtoken');
 const db = new PrismaClient();
 const PORT = 3012;
 const U = `http://127.0.0.1:${PORT}/api`;
-const CODES = ['P1', 'P2', 'P3'];
+const CODES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
 
 await db.punchSnapshot.deleteMany();
 await db.attendanceEvent.deleteMany();
@@ -61,7 +61,7 @@ try {
   const out = await punch({ occurredAt: ago(40) });
   assert.equal(out.status, 201);
   assert.equal(out.body.eventType, 'checked-out');
-  assert.deepEqual(await punch({ eventType: 'checked-out', occurredAt: ago(30) }), { status: 400, body: { error: 'Worker is already checked-out today' } });
+  assert.deepEqual(await punch({ eventType: 'checked-out', occurredAt: ago(30) }), { status: 400, body: { error: 'Worker is already checked-out' } });
   assert.deepEqual(await punch({ employeeCode: 'NOPE' }), { status: 404, body: { error: 'Worker not found' } });
   assert.equal((await punch({ eventType: 'nap' })).status, 400);
   assert.equal((await punch({ occurredAt: new Date(Date.now() + 10 * 60_000).toISOString() })).status, 400);
@@ -84,14 +84,114 @@ try {
   const synced = await bulk([queued('P3', 'auto', 55, 1), { ...queued('P1', 'auto', 20, 2), clientEventId: id }, queued('NOPE', 'auto', 50, 3)]);
   assert.equal(synced.status, 200);
   const byIndex = [...synced.body.results].sort((a, b) => a.index - b.index).map((r) => r.status);
-  assert.deepEqual(byIndex, ['merged', 'skipped', 'failed']);
+  assert.deepEqual(byIndex, ['merged', 'skipped', 'rejected']);
+  assert.equal(synced.body.rejected, 1);
 
-  // QUIRK: offline sync saves a repeated check-in that the live route would refuse
-  const repeat = await bulk([queued('P3', 'checked-in', 15, 4), queued('P3', 'checked-in', 10, 5)]);
-  assert.deepEqual(repeat.body.results.map((r) => r.status), ['merged', 'merged']);
+  // Offline sync refuses a repeat just as the live route does
+  const repeat = await bulk([queued('P4', 'checked-in', 15, 4), queued('P4', 'checked-in', 10, 5)]);
+  assert.deepEqual(repeat.body.results.map((r) => r.status), ['merged', 'rejected']);
 
-  // QUIRK: a deactivated worker can still punch
-  assert.equal((await punch({ employeeCode: 'P2', occurredAt: ago(30) })).status, 201);
+  const stored = (employeeCode) => db.attendanceEvent.findMany({ where: { worker: { employeeCode } }, orderBy: { timestamp: 'asc' } });
+  const refusals = (target) => db.auditLog.findMany({ where: { action: 'PUNCH_REFUSED', target }, orderBy: { createdAt: 'asc' } });
+
+  // A deactivated worker is refused, live and offline, and both are logged with the punch time
+  const logged = (await refusals('P2')).length;
+  assert.deepEqual(await punch({ employeeCode: 'P2', occurredAt: ago(30) }), { status: 409, body: { error: 'Worker is deactivated' } });
+  assert.equal((await refusals('P2')).length, logged + 1);
+  const late = queued('P2', 'auto', 25, 6);
+  assert.equal((await bulk([late])).body.results[0].status, 'rejected');
+  assert.ok((await refusals('P2')).at(-1).details.includes(late.timestamp));
+
+  // Two requests for one worker at the same moment store one punch
+  const pair = await Promise.all([punch({ employeeCode: 'P5', occurredAt: ago(30) }), punch({ employeeCode: 'P5', occurredAt: ago(30) })]);
+  assert.deepEqual(pair.map((r) => r.status).sort(), [200, 201]);
+  assert.equal((await stored('P5')).length, 1);
+
+  // Lunch: ignored within the cooldown, then started and ended by the next scan
+  const lunch = (min, eventType) => punch({ employeeCode: 'P6', eventType, occurredAt: ago(min) });
+  assert.equal((await lunch(40, 'auto')).status, 201);
+  assert.equal((await lunch(39, 'lunch-break')).body.syncStatus, 'duplicate');
+  assert.equal((await stored('P6')).length, 1);
+  const started = await lunch(30, 'lunch-break');
+  assert.equal(started.status, 201, JSON.stringify(started.body));
+  assert.equal(started.body.lunch, 'started');
+  const ended = await lunch(25, 'auto');
+  assert.equal(ended.body.eventType, 'checked-in');
+  assert.equal(ended.body.lunch, 'ended');
+
+  // An offline punch that arrives after a later one is saved and flagged
+  assert.equal((await punch({ employeeCode: 'P7', occurredAt: ago(20) })).status, 201);
+  assert.equal((await bulk([queued('P7', 'auto', 50, 7)])).body.results[0].status, 'merged');
+  const [older] = await stored('P7');
+  assert.equal(older.reviewStatus, 'pending');
+  assert.ok(older.reviewReasons.includes('out_of_order'));
+
+  // Punches remember the shift they were made under; no shift assigned means 9 to 5
+  assert.deepEqual([first.body.shiftStart, first.body.shiftEnd], ['09:00', '17:00']);
+
+  // A shift left open too long is flagged once, and stays accepted after review
+  const stale = await punch({ employeeCode: 'P8', occurredAt: new Date(Date.now() - 40 * 3600000).toISOString() });
+  assert.equal(stale.status, 201, JSON.stringify(stale.body));
+  await db.attendanceEvent.update({ where: { id: stale.body.id }, data: { reviewStatus: 'none', reviewReasons: null } });
+  const { flagForgottenCheckouts } = require('../dist/modules/punches/jobs.js');
+  const others = await flagForgottenCheckouts();
+  assert.ok(others >= 1);
+  const flagged = await db.attendanceEvent.findUnique({ where: { id: stale.body.id } });
+  assert.equal(flagged.reviewStatus, 'pending');
+  assert.equal(flagged.reviewReasons, 'no_checkout');
+  assert.equal((await call(`/review/${stale.body.id}/accept`, { token: admin, method: 'POST' })).status, 200);
+  assert.equal(await flagForgottenCheckouts(), 0);
+
+  // A shift still open from before midnight shows as checked in
+  await db.attendanceEvent.create({ data: { workerId: (await db.worker.findUnique({ where: { employeeCode: 'P3' } })).id, eventType: 'lunch-break', timestamp: new Date(), workDate: '2000-01-01' } });
+  const board = (await call('/attendance/live', { token: admin })).body;
+  assert.equal(board.find((w) => w.id === 'P3').status, 'lunch-break');
+  assert.equal((await call('/dashboard', { token: admin })).status, 200);
+  assert.equal((await call('/workers/P3/summary', { token: admin })).status, 200);
+
+  // Approving the missing check-out clears the flag; a correction that breaks the order is refused
+  const p9 = await db.worker.findUnique({ where: { employeeCode: 'P9' } });
+  const hoursAgo = (n) => new Date(Date.now() - n * 3600000);
+  const pastDate = new Date(Date.now() - 3 * 86400000 + IST).toISOString().slice(0, 10);
+  const pastAt = (hm) => new Date(`${pastDate}T${hm}:00+05:30`);
+  const forgotten = await db.attendanceEvent.create({ data: { workerId: p9.id, eventType: 'checked-in', timestamp: pastAt('09:00'), workDate: pastDate, shiftStart: '09:00', shiftEnd: '17:00' } });
+  assert.equal(await flagForgottenCheckouts(), 1);
+  const correction = (eventType, correctedTime) => db.manualCorrection.create({ data: { workerId: p9.id, requestedBy: 'e2e', reason: 'x', eventType, correctedTime, status: 'pending' } });
+  const approve = (id) => call(`/corrections/${id}/approve`, { token: admin, method: 'PATCH' });
+  const fix = await correction('checked-out', pastAt('17:00'));
+  const fixed = await approve(fix.id);
+  assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
+  assert.equal((await db.attendanceEvent.findUnique({ where: { id: forgotten.id } })).reviewStatus, 'accepted');
+  const applied = await db.attendanceEvent.findFirst({ where: { workerId: p9.id, method: 'manual' } });
+  assert.equal(applied.workDate, forgotten.workDate);
+  assert.deepEqual([applied.shiftStart, applied.shiftEnd], ['09:00', '17:00']);
+  assert.equal((await punch({ employeeCode: 'P9', occurredAt: hoursAgo(0.2).toISOString() })).status, 201);
+  const wrong = await correction('checked-in', hoursAgo(0.1));
+  assert.deepEqual(await approve(wrong.id), { status: 400, body: { error: 'Worker is already checked in at that time' } });
+  assert.equal((await db.manualCorrection.findUnique({ where: { id: wrong.id } })).status, 'pending');
+
+  // Moving a worker to another shift does not re-price a day already worked
+  const shift = await db.shift.create({ data: { name: `e2e night ${Date.now()}`, startTime: '20:00', endTime: '06:00', capacity: 5 } });
+  await db.worker.update({ where: { id: p9.id }, data: { shiftId: shift.id, dailyWage: 800, overtimeRate: 100 } });
+  const salary = await call(`/report/salary?month=${pastDate.slice(0, 7)}`, { token: admin });
+  assert.equal(salary.status, 200, JSON.stringify(salary.body));
+  const worked = salary.body.records.find((r) => r.employeeCode === 'P9').dailyBreakdown.find((d) => d.date === pastDate);
+  assert.deepEqual([worked.regularHours, worked.overtimeHours], [8, 0]);
+  assert.equal((await call(`/report/daily?date=${pastDate}`, { token: admin })).status, 200);
+  assert.equal((await call(`/report/month-summary?month=${pastDate.slice(0, 7)}`, { token: admin })).status, 200);
+  await db.worker.update({ where: { id: p9.id }, data: { shiftId: null } });
+  await db.shift.delete({ where: { id: shift.id } });
+
+  // A back-dated night is added under the shift the worker was on then
+  const p10 = await db.worker.findUnique({ where: { employeeCode: 'P10' } });
+  const nightAt = (daysAgo, hm) => new Date(`${new Date(Date.now() - daysAgo * 86400000 + IST).toISOString().slice(0, 10)}T${hm}:00+05:30`);
+  for (const [eventType, timestamp] of [['checked-in', nightAt(6, '20:00')], ['checked-out', nightAt(5, '04:00')]]) {
+    await db.attendanceEvent.create({ data: { workerId: p10.id, eventType, timestamp, workDate: nightAt(6, '12:00').toISOString().slice(0, 10), shiftStart: '20:00', shiftEnd: '04:00' } });
+  }
+  const missed = await db.manualCorrection.create({ data: { workerId: p10.id, requestedBy: 'e2e', reason: 'x', eventType: 'checked-in', correctedTime: nightAt(4, '20:00'), status: 'pending' } });
+  assert.equal((await approve(missed.id)).status, 200);
+  const added = await db.attendanceEvent.findFirst({ where: { workerId: p10.id, method: 'manual' } });
+  assert.deepEqual([added.shiftStart, added.shiftEnd], ['20:00', '04:00']);
 
   console.log('punches e2e passed');
 } finally {

@@ -374,14 +374,6 @@ function ToggleRow({
   );
 }
 
-function SectionDivider({ label }: { label: string }) {
-  return (
-    <div className="fams-settings-divider">
-      <p className="fams-settings-divider-label">{label}</p>
-    </div>
-  );
-}
-
 function InfoBox({
   children,
   type = "info",
@@ -786,21 +778,21 @@ function OperationalSection({
       <Card>
         <CardHeader
           title="Work Hour Rules"
-          description="Standard parameters governing wage logic and shifts."
+          description="Normal time and overtime follow each worker's assigned shift. A worker with no shift is treated as 9 am to 5 pm."
         />
         <div className="fams-settings-card-body fams-settings-grid fams-settings-grid-2">
           {[
             {
-              label: "Standard Daily Work Hours",
-              value: settings.standardWorkHours,
-              set: (v: string) => onSettingChange("standardWorkHours", v),
-              suffix: "hrs / day",
+              label: "Lunch Break Duration",
+              value: settings.lunchBreakDuration,
+              set: (v: string) => onSettingChange("lunchBreakDuration", v),
+              suffix: "mins paid / shift",
             },
             {
               label: "Daily Overtime Threshold",
               value: settings.overtimeThreshold,
               set: (v: string) => onSettingChange("overtimeThreshold", v),
-              suffix: "hrs / day",
+              suffix: "hrs, alert only",
             },
             {
               label: "Break Overtime Alert Threshold",
@@ -816,47 +808,16 @@ function OperationalSection({
           ))}
         </div>
 
-        <SectionDivider label="Break Calculation Guidelines" />
-        <div className="fams-settings-card-body fams-settings-grid fams-settings-grid-2">
-          {[
-            {
-              label: "Standard Tea Break Duration",
-              value: settings.teaBreakDuration,
-              set: (v: string) => onSettingChange("teaBreakDuration", v),
-              suffix: "mins",
-            },
-            {
-              label: "Standard Lunch Break Duration",
-              value: settings.lunchBreakDuration,
-              set: (v: string) => onSettingChange("lunchBreakDuration", v),
-              suffix: "mins",
-            },
-          ].map(({ label, value, set, suffix }) => (
-            <div key={label} className="space-y-1.5">
-              <label className="fams-settings-label">{label}</label>
-              <NumberInput value={value} onChange={set} suffix={suffix} />
-            </div>
-          ))}
-        </div>
-
         <div className="border-t border-[var(--border)]">
           <ToggleRow
-            title="Deduct Break Durations Automatically"
-            description="Automatically deduct configured break lengths from daily payroll totals."
+            title="Don't pay lunch time"
+            description="Lunch beyond the paid minutes is left out of pay. When off, all lunch is paid. Tea breaks are always paid."
             checked={deductBreaks}
             onChange={(v) => {
               const val = v ? "true" : "false";
               onSettingChange("deductBreaks", val);
               onSettingChange("payroll_deduct_breaks", val);
             }}
-          />
-          <ToggleRow
-            title="Midnight Rollover Logic"
-            description="When enabled, each calendar day (IST) starts fresh at midnight. When off, work days roll at 6:00 AM IST for night shifts."
-            checked={settings.midnightAlgo !== 'false'}
-            onChange={(v) =>
-              onSettingChange("midnightAlgo", v ? "true" : "false")
-            }
             last
           />
         </div>
@@ -2869,8 +2830,7 @@ export function Settings() {
     teaBreakDuration: "15",
     lunchBreakDuration: "30",
     breakOvertimeAlert: "5",
-    standardWorkHours: "8",
-    overtimeThreshold: "9",
+    overtimeThreshold: "10",
     deductBreaks: "true",
     perm_supervisor_salary_view: "true",
     perm_supervisor_worker_view: "true",

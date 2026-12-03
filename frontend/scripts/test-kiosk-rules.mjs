@@ -3,7 +3,7 @@
  * Run: node frontend/scripts/test-kiosk-rules.mjs
  */
 import assert from 'node:assert/strict';
-import { clampThreshold, confirmWindowMs, isDoubleTap, screenOffDelayMs, nextConfirm, isAuthFailure, AWAKE_STATES, CAMERA_STATES } from '../src/modules/kiosk/rules.ts';
+import { clampThreshold, confirmWindowMs, isDoubleTap, screenOffDelayMs, nextConfirm, isAuthFailure, isRefusal, AWAKE_STATES, CAMERA_STATES } from '../src/modules/kiosk/rules.ts';
 
 assert.equal(clampThreshold('0.99'), 0.6);
 assert.equal(clampThreshold('0.1'), 0.3);
@@ -39,5 +39,9 @@ assert.equal(isAuthFailure({ status: 500 }), false);
 assert.equal(isAuthFailure(null), false);
 assert.ok(AWAKE_STATES.includes('challenge') && CAMERA_STATES.includes('challenge'), 'a live check keeps screen and camera on');
 assert.ok(CAMERA_STATES.every((s) => AWAKE_STATES.includes(s)), 'camera states are awake states');
+
+// A refusal is the server's final answer; anything else may work later
+assert.deepEqual([400, 404, 409, 422].map((status) => isRefusal({ status })), [true, true, true, true]);
+assert.deepEqual([401, 403, 408, 429, 500, undefined].map((status) => isRefusal({ status })), [false, false, false, false, false, false]);
 
 console.log('kiosk rule checks passed');

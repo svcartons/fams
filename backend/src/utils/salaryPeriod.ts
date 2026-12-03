@@ -1,8 +1,9 @@
 import prisma from '../db';
 import { getSettingsMap } from './settingsCache';
-import { buildPayrollSettings, computeDailyPayFromSplit, type PayrollSettings } from './payrollRules';
-import { computeDayWork, splitRegularAndOvertime } from './attendanceCalc';
-import { computeWorkDate, getTodayWorkDate, useMidnightRollover } from '../modules/punches';
+import { buildPayrollSettings, computeDailyPayFromSplit, dayRules } from './payrollRules';
+import { computeDayWork, dayShiftTimes, splitRegularAndOvertime } from './attendanceCalc';
+import { shiftHours } from './shiftTimes';
+import { calendarDate } from '../modules/punches';
 
 export type SalaryDayBreakdown = {
   date: string;
@@ -130,20 +131,8 @@ export function resolvePeriodBounds(opts: {
   return { from, to, label: `${ty}-${pad2(tm)}` };
 }
 
-function breakSettings(ps: PayrollSettings) {
-  // Operational deductBreaks is the single source of truth (payroll_deduct_breaks aliases it).
-  return {
-    deductBreaks: ps.deductBreaks,
-    teaBreakDurationMs: ps.teaBreakDurationMs,
-    lunchBreakDurationMs: ps.lunchBreakDurationMs,
-  };
-}
-
-function eventWorkDate(
-  e: { workDate: string | null; timestamp: Date },
-  midnightAlgo: boolean,
-): string {
-  return e.workDate || computeWorkDate(new Date(e.timestamp), midnightAlgo);
+function eventWorkDate(e: { workDate: string | null; timestamp: Date }): string {
+  return e.workDate || calendarDate(new Date(e.timestamp));
 }
 
 /** Build salary report for an inclusive workDate range. */
@@ -154,9 +143,7 @@ export async function buildSalaryPeriodReport(opts: {
 }): Promise<SalaryPeriodReport> {
   const settings = await getSettingsMap();
   const ps = buildPayrollSettings(settings);
-  const bs = breakSettings(ps);
-  const midnightAlgo = await useMidnightRollover();
-  const todayWorkDate = await getTodayWorkDate();
+  const now = new Date();
   const currency = settings.payroll_currency || 'INR';
 
   const workers = await prisma.worker.findMany({
@@ -181,6 +168,7 @@ export async function buildSalaryPeriodReport(opts: {
       ],
     },
     include: {
+      shift: true,
       attendanceEvents: {
         where: {
           OR: [
@@ -214,7 +202,7 @@ export async function buildSalaryPeriodReport(opts: {
 
       const eventsByDay = new Map<string, typeof w.attendanceEvents>();
       for (const e of w.attendanceEvents) {
-        const d = eventWorkDate(e, midnightAlgo);
+        const d = eventWorkDate(e);
         if (d < opts.from || d > opts.to) continue;
         if (!eventsByDay.has(d)) eventsByDay.set(d, []);
         eventsByDay.get(d)!.push(e);
@@ -235,39 +223,21 @@ export async function buildSalaryPeriodReport(opts: {
       const dailyBreakdown: SalaryDayBreakdown[] = [];
 
       eventsByDay.forEach((dayEvents, date) => {
-        const dayWork = computeDayWork(dayEvents, bs, date === todayWorkDate);
+        const dayWork = computeDayWork(dayEvents, dayRules(ps, w.shift), now);
         const override = overrideMap.get(date);
+        const fullShift = shiftHours(dayShiftTimes(dayEvents, w.shift));
 
-        let regularHours: number;
-        let overtimeHours: number;
-
+        let { regularHours, overtimeHours } = dayWork;
         if (override) {
           if (override.regularHours != null && override.overtimeHours != null) {
             regularHours = override.regularHours;
             overtimeHours = override.overtimeHours;
           } else {
-            const split = splitRegularAndOvertime(
-              override.hours,
-              ps.standardWorkHours,
-              ps.overtimeThreshold,
-            );
-            regularHours = split.regularHours;
-            overtimeHours = split.overtimeHours;
+            ({ regularHours, overtimeHours } = splitRegularAndOvertime(override.hours, fullShift));
           }
-        } else if (dayWork.workedHours > 0) {
-          const split = splitRegularAndOvertime(
-            dayWork.workedHours,
-            ps.standardWorkHours,
-            ps.overtimeThreshold,
-          );
-          regularHours = split.regularHours;
-          overtimeHours = split.overtimeHours;
-        } else {
-          regularHours = 0;
-          overtimeHours = 0;
         }
 
-        const pay = computeDailyPayFromSplit(regularHours, overtimeHours, date, w, ps);
+        const pay = computeDailyPayFromSplit(regularHours, overtimeHours, date, w, ps, fullShift);
         const hours = regularHours + overtimeHours;
 
         if (dayWork.status === 'incomplete') {

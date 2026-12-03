@@ -3,7 +3,6 @@ import prisma from '../db';
 import { authenticateToken, getRequestToken, tokensMatch } from '../middleware/authMiddleware';
 import jwt from 'jsonwebtoken';
 import { sendWebhookNotification } from '../utils/notifications';
-import { clearWorkDateCache } from '../modules/punches';
 import { clearSettingsCache, getSettingsMap } from '../utils/settingsCache';
 import { mergeSettings } from '../utils/settingsDefaults';
 import { generatePayrollExportFile } from '../utils/maintenance';
@@ -88,9 +87,6 @@ router.put('/', authenticateToken, async (req: Request, res: Response) => {
       });
     }
 
-    if ('midnightAlgo' in body) {
-      clearWorkDateCache();
-    }
     clearSettingsCache();
 
     res.json({ message: 'Settings saved successfully' });

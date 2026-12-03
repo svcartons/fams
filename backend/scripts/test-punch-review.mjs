@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { reviewReasons, reviewFields, validSnapshot, AlertLimiter } = require('../dist/modules/punches/rules.js');
+const { reviewReasons, reviewFields, validSnapshot, AlertLimiter, mergeReview, oldPunchFlags, withoutReason } = require('../dist/modules/punches/rules.js');
 
 assert.deepEqual(reviewReasons({}), []);
 assert.deepEqual(reviewReasons({ livenessAttempts: 1 }), []);
@@ -44,5 +44,19 @@ assert.equal(limiter.allow('W1', 0), true);
 assert.equal(limiter.allow('W1', 9 * MIN), false);
 assert.equal(limiter.allow('W2', 9 * MIN), true);
 assert.equal(limiter.allow('W1', 10 * MIN), true);
+
+assert.deepEqual(mergeReview({}, []), { reviewStatus: 'none', reviewReasons: null, livenessAttempts: null });
+assert.deepEqual(mergeReview(reviewFields({ livenessAttempts: 2 }), ['long_shift']), { reviewStatus: 'pending', reviewReasons: 'retried,long_shift', livenessAttempts: 2 });
+assert.deepEqual(mergeReview(reviewFields({ livenessEnabled: false }), []), { reviewStatus: 'none', reviewReasons: 'liveness_off', livenessAttempts: null });
+const now = new Date('2026-12-03T12:00:00Z');
+const hoursAgo = (n) => new Date(now.getTime() - n * 3600000);
+assert.deepEqual(oldPunchFlags(hoursAgo(0.9), now, false), []);
+assert.deepEqual(oldPunchFlags(hoursAgo(1.1), now, false), ['old_time']);
+assert.deepEqual(oldPunchFlags(hoursAgo(71), now, true), []);
+assert.deepEqual(oldPunchFlags(hoursAgo(73), now, true), ['old_time']);
+
+assert.deepEqual(withoutReason('no_checkout', 'no_checkout'), { reviewReasons: null, reviewStatus: 'accepted' });
+assert.deepEqual(withoutReason('retried,no_checkout', 'no_checkout'), { reviewReasons: 'retried', reviewStatus: 'pending' });
+assert.deepEqual(withoutReason('liveness_off,no_checkout', 'no_checkout'), { reviewReasons: 'liveness_off', reviewStatus: 'accepted' });
 
 console.log('punch review checks passed');

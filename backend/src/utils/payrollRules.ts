@@ -1,7 +1,8 @@
 import { settingBool, settingNum } from './settingsDefaults';
+import type { DayRules } from './attendanceCalc';
+import type { ShiftTimes } from './shiftTimes';
 
 export type PayrollSettings = {
-  standardWorkHours: number;
   overtimeThreshold: number;
   deductBreaks: boolean;
   teaBreakDurationMs: number;
@@ -32,8 +33,7 @@ export function parseHolidayCalendar(raw: string | undefined): string[] {
 
 export function buildPayrollSettings(settings: Record<string, string>): PayrollSettings {
   return {
-    standardWorkHours: settingNum(settings, 'standardWorkHours', 8),
-    overtimeThreshold: settingNum(settings, 'overtimeThreshold', 9),
+    overtimeThreshold: settingNum(settings, 'overtimeThreshold', 10),
     deductBreaks: settingBool(settings, 'deductBreaks', true),
     teaBreakDurationMs: settingNum(settings, 'teaBreakDuration', 15) * 60000,
     lunchBreakDurationMs: settingNum(settings, 'lunchBreakDuration', 30) * 60000,
@@ -50,6 +50,12 @@ export function buildPayrollSettings(settings: Record<string, string>): PayrollS
     nightDiff: settingBool(settings, 'nightDiff', false),
     holidays: parseHolidayCalendar(settings.holiday_calendar),
   };
+}
+
+/** How one worker's day is read from the punches. */
+export function dayRules(ps: PayrollSettings, shift?: ShiftTimes | null): DayRules {
+  // Operational deductBreaks is the single source of truth (payroll_deduct_breaks aliases it).
+  return { deductBreaks: ps.deductBreaks, paidLunchMs: ps.lunchBreakDurationMs, shift };
 }
 
 /** Round worked hours per payroll_rounding setting. */
@@ -93,6 +99,7 @@ export function computeDailyPayFromSplit(
   dateStr: string,
   worker: { dailyWage: number; overtimeRate: number },
   ps: PayrollSettings,
+  shiftHours: number,
 ): {
   regularHours: number;
   overtimeHours: number;
@@ -105,16 +112,17 @@ export function computeDailyPayFromSplit(
   const mult = wageMultiplierForDate(dateStr, ps);
   const reg = roundHours(regularHours, ps.payrollRounding);
   const ot = ps.payrollIncludeOvertime ? roundHours(overtimeHours, ps.payrollRounding) : 0;
-  const effectiveStandard = Math.min(ps.standardWorkHours, ps.overtimeThreshold);
+  // Rounded like the hours, so a shift worked in full always pays the full wage
+  const fullDay = roundHours(shiftHours, ps.payrollRounding);
   // Profile overtimeRate (₹/hr from worker create/edit) is the sole OT pay rate.
   // Weekend/holiday multipliers apply to daily wage only — not to OT.
   const otRate = Number(worker.overtimeRate) || 0;
 
   let basePay = 0;
-  if (reg >= effectiveStandard) {
+  if (reg >= fullDay) {
     basePay = worker.dailyWage * mult;
   } else if (reg > 0) {
-    basePay = (reg / effectiveStandard) * worker.dailyWage * mult;
+    basePay = (reg / fullDay) * worker.dailyWage * mult;
   }
 
   const otPay = ot > 0 && otRate > 0 ? ot * otRate : 0;
@@ -129,37 +137,5 @@ export function computeDailyPayFromSplit(
     gross: parseFloat(gross.toFixed(2)),
     tax: parseFloat(tax.toFixed(2)),
     net: parseFloat((gross - tax).toFixed(2)),
-  };
-}
-
-/** Compute daily pay using total worked hours (legacy). */
-export function computeDailyPay(
-  workedHours: number,
-  dateStr: string,
-  worker: { dailyWage: number; overtimeRate: number },
-  ps: PayrollSettings,
-): { basePay: number; otHours: number; otPay: number; gross: number; tax: number; net: number } {
-  const hours = roundHours(workedHours, ps.payrollRounding);
-  const otStart = ps.overtimeThreshold;
-  const effectiveStandard = Math.min(ps.standardWorkHours, otStart);
-
-  let regularHours = hours;
-  let overtimeHours = 0;
-  if (ps.payrollIncludeOvertime && hours > otStart) {
-    regularHours = otStart;
-    overtimeHours = hours - otStart;
-  } else if (hours > effectiveStandard) {
-    regularHours = hours;
-    overtimeHours = 0;
-  }
-
-  const split = computeDailyPayFromSplit(regularHours, overtimeHours, dateStr, worker, ps);
-  return {
-    basePay: split.basePay,
-    otHours: split.overtimeHours,
-    otPay: split.otPay,
-    gross: split.gross,
-    tax: split.tax,
-    net: split.net,
   };
 }

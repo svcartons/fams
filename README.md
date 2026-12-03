@@ -10,7 +10,7 @@ For Docker deployment on a factory PC, see [START.md](START.md).
 - **Today view**: live status per worker, updated over Socket.IO.
 - **Workers**: directory, shift assignment, and multi-sample face enrollment.
 - **Reports**: daily attendance, month summary and salary calculation, with per-day hour overrides.
-- **Payroll**: daily wage plus hourly overtime rate, rounding rules, weekend/holiday multipliers on the daily wage, tax rate, and exports that can be finalized to lock a period.
+- **Payroll**: daily wage for the assigned shift plus hourly overtime rate, rounding rules, weekend/holiday multipliers on the daily wage, tax rate, and exports that can be finalized to lock a period.
 - **Manual corrections**: request, approve and reject.
 - **Audit log** and audit export.
 - **Accounts**: `admin`, `hr` and `supervisor` roles, password or Google sign-in, optional TOTP MFA, configurable login lockout (per IP address and per account).
@@ -122,7 +122,15 @@ Camera access requires HTTPS, except on `localhost`. The Docker setup serves pla
 4. A worker's distance is the **average** over their samples. A match must be below the threshold (`ai_threshold`, 0.30–0.60, default 0.55). **Lower is stricter.**
 5. Two consecutive matches of the same worker start the live check (or record the punch, when the check is off).
 
-The kiosk records only check-in and check-out. Each accepted punch flips the previous state for that work day. A worker must leave the frame before the kiosk punches them again, and the server ignores automatic punches within 3 minutes of that worker's last punch. 
+Each accepted punch flips the worker's state: check-in, then check-out. A worker must leave the frame before the kiosk punches them again, and the server ignores punches within 3 minutes of that worker's last one.
+
+### Shifts, lunch and refused punches
+
+- **Shifts:** time inside the worker's assigned shift is normal time; time before it starts or after it ends is overtime, paid at the worker's overtime rate. Working the whole shift earns the full daily wage, less earns proportionally less. A worker with no shift is treated as 9 am to 5 pm, so give night workers a night shift. Each punch keeps the shift times it was made under.
+- **Lunch:** tap **Lunch**, then face the camera. The next normal scan ends lunch. 30 minutes of lunch per shift are paid ("Lunch Break Duration" under Settings); turn "Don't pay lunch time" off to pay all of it. Tea breaks are paid.
+- **The shift cycle:** a check-in counts for a day's shift from 6 hours before it starts. That day can be checked out until 3 hours before the worker's next shift (6 am for a 9 am shift, 5 pm for an 8 pm shift). A later scan starts a new day and the unfinished one is flagged as forgotten.
+- **Flagged for review:** forgotten check-out, a shift over 16 hours, lunch over 2 hours, a second lunch, a check-out close to the next shift after the worker had already checked out once (it may really be the next day's arrival), an offline punch that arrived after later ones, and a kiosk time more than 1 hour old (72 hours for offline punches).
+- **Refused:** deactivated workers, repeated punches and other punches the server cannot take are written to the audit log. The kiosk lists refused offline punches under "not accepted".
 
 After the idle timeout (default 30 seconds) with no face, the kiosk goes to sleep: the camera turns off and the screen goes black. Only a double-tap wakes it, so people walking past are not punched. Switching away from the kiosk tab also puts it to sleep. The display stays on for **Screen off after** minutes (default 5) and is then left to the tablet to turn off. Browsers only allow this on HTTPS. Over plain HTTP the tablet's own screen timeout decides instead, and it only counts touches, not faces: a short timeout can turn the display off while workers are scanning, which puts the kiosk to sleep mid-queue. Over HTTP, set the tablet's timeout to cover your busiest stretch (30 minutes, for example), or serve FAMS over HTTPS.
 
@@ -147,7 +155,7 @@ Under Settings → AI & Kiosk: match threshold, detector model, scan interval, r
 
 ## Work dates
 
-Work dates are computed in IST. A worker on an overnight shift who checks out within 16 hours of checking in is counted on the day they checked in. With `midnightAlgo` on (default) a new work day starts at midnight; with it off, at 06:00. For night shifts without an assigned overnight shift, turn it off.
+A punch is filed under the date its shift started, in IST, so a night shift stays on the evening's date. "Today" on the dashboard is the IST calendar date, plus any shift still open from the day before.
 
 ## API overview
 
@@ -185,7 +193,7 @@ All routes are under `/api`. Most require a session or kiosk token.
 
 ```bash
 cd backend && npm test    # type check, build, regression scripts
-cd frontend && npm test   # kiosk rules, live check and offline queue (Node 22.18 or newer)
+cd frontend && npm test   # kiosk rules, live check, lunch and offline queue (Node 22.18 or newer)
 ```
 
 GitHub Actions runs both, plus the frontend build, on every pull request.

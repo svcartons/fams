@@ -1,12 +1,15 @@
 /** Recording punches, live and from the offline queue. */
+import type { Prisma, Shift, Worker } from '@prisma/client';
 import prisma from '../../db';
 import { getSettingsMap } from '../../utils/settingsCache';
 import { sendWebhookNotification } from '../../utils/notifications';
 import { writeAuditLog } from '../../utils/audit';
-import { AUTO_PUNCH_COOLDOWN_MS, resolveAutoPunch } from './punchRules';
-import { getTodayWorkDate, getWorkDateForTimestamp } from './rollover';
-import { statusFromTodayEvents } from './workDate';
-import { reviewFields } from './rules';
+import { computeDayWork } from '../../utils/attendanceCalc';
+import { eventShiftTimes } from '../../utils/shiftTimes';
+import { buildPayrollSettings, dayRules } from '../../utils/payrollRules';
+import { AUTO_PUNCH_COOLDOWN_MS, currentStatus, decidePunch, openShift, placeCorrection, shiftForNewDay, type PunchDecision, type PunchType } from './punchRules';
+import { getTodayWorkDate, statusEventsWhere } from './rollover';
+import { mergeReview, oldPunchFlags, reviewFields, withoutReason } from './rules';
 import { savePunchPhoto } from './photos';
 
 export type PunchActor = { id?: string; username?: string; role: string; ipAddress: string };
@@ -15,13 +18,18 @@ export type SyncResult = {
   index: number;
   clientEventId?: string;
   employeeCode: string;
-  status: 'merged' | 'skipped' | 'failed';
+  /** rejected: the server will never take it. failed: something went wrong, send it again. */
+  status: 'merged' | 'skipped' | 'rejected' | 'failed';
   reason?: string;
 };
 
+/** How far back a worker's punches are read to decide what the next one means. */
+const HISTORY_MS = 48 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Any punch for this worker less than the cooldown before or after `at`. */
-export function findRecentPunch(workerId: string, at: Date) {
-  return prisma.attendanceEvent.findFirst({
+export function findRecentPunch(workerId: string, at: Date, db: Prisma.TransactionClient = prisma) {
+  return db.attendanceEvent.findFirst({
     where: {
       workerId,
       timestamp: {
@@ -32,6 +40,121 @@ export function findRecentPunch(workerId: string, at: Date) {
     orderBy: { timestamp: 'desc' },
     include: { worker: true },
   });
+}
+
+/** Runs `fn` while no other punch for this worker is being decided. */
+export function withWorkerLock<T>(workerId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${workerId}))`;
+      return fn(tx);
+    },
+    { maxWait: 10_000, timeout: 10_000 },
+  );
+}
+
+type NewPunch = {
+  requested: PunchType | 'auto';
+  at: Date;
+  method: string;
+  confidence: number | null;
+  actorId: string | null | undefined;
+  clientEventId: string | null;
+  deviceSequence?: number | null;
+  /** Review columns from the kiosk's evidence; empty for punches made on the dashboard */
+  review: Partial<ReturnType<typeof reviewFields>>;
+  extraFlags: string[];
+};
+
+/** Decides what a punch means and stores it, one punch per worker at a time. */
+async function storePunch(worker: Worker & { shift: Shift | null }, p: NewPunch) {
+  return withWorkerLock(worker.id, async (tx) => {
+    if (p.requested === 'auto' || p.requested === 'lunch-break') {
+      const recent = await findRecentPunch(worker.id, p.at, tx);
+      if (recent) return { kind: 'duplicate' as const, event: recent };
+    }
+    const events = await tx.attendanceEvent.findMany({
+      where: { workerId: worker.id, timestamp: { gte: new Date(p.at.getTime() - HISTORY_MS), lte: p.at } },
+      orderBy: { timestamp: 'asc' },
+    });
+    const decision: PunchDecision = decidePunch({ requested: p.requested, events, at: p.at, shift: worker.shift });
+    if (!decision.ok) return { kind: 'refused' as const, error: decision.error };
+
+    const later = await tx.attendanceEvent.findFirst({
+      where: { workerId: worker.id, timestamp: { gt: p.at, lte: new Date(p.at.getTime() + DAY_MS) } },
+    });
+    const event = await tx.attendanceEvent.create({
+      data: {
+        workerId: worker.id,
+        eventType: decision.eventType,
+        method: p.method,
+        confidence: p.confidence,
+        timestamp: p.at,
+        occurredAt: p.at,
+        receivedAt: new Date(),
+        workDate: decision.workDate,
+        shiftStart: decision.shiftStart,
+        shiftEnd: decision.shiftEnd,
+        actorId: p.actorId,
+        clientEventId: p.clientEventId,
+        deviceSequence: p.deviceSequence,
+        syncStatus: 'accepted',
+        ...mergeReview(p.review, [...decision.flags, ...(later ? ['out_of_order'] : []), ...p.extraFlags]),
+      },
+      include: { worker: true },
+    });
+    return { kind: 'created' as const, event, decision };
+  });
+}
+
+/** A punch the server will not take is written down, so a supervisor can add it by hand if it was real. */
+function logRefusal(actor: PunchActor, employeeCode: string, reason: string, occurredAt: unknown) {
+  return writeAuditLog({
+    actor: actor.username || 'Kiosk Terminal',
+    action: 'PUNCH_REFUSED',
+    target: employeeCode,
+    details: JSON.stringify({ reason, occurredAt }),
+    ipAddress: actor.ipAddress,
+  });
+}
+
+const currentShiftOf = async (workerId: string) =>
+  (await prisma.worker.findUnique({ where: { id: workerId }, include: { shift: true } }))?.shift;
+
+/** Where a manual correction goes among the worker's punches, or why it does not fit. */
+export async function checkCorrection(workerId: string, eventType: string, at: Date) {
+  const events = await prisma.attendanceEvent.findMany({
+    where: { workerId, timestamp: { gte: new Date(at.getTime() - HISTORY_MS), lte: new Date(at.getTime() + DAY_MS) } },
+    orderBy: { timestamp: 'asc' },
+  });
+  const current = await currentShiftOf(workerId);
+  const nearest = async (side: 'lt' | 'gt') => {
+    const reach = new Date(at.getTime() + (side === 'lt' ? -14 : 14) * DAY_MS);
+    const found = await prisma.attendanceEvent.findFirst({
+      where: {
+        workerId,
+        eventType: 'checked-in',
+        shiftStart: { not: null },
+        timestamp: side === 'lt' ? { lt: at, gte: reach } : { gt: at, lte: reach },
+      },
+      orderBy: { timestamp: side === 'lt' ? 'desc' : 'asc' },
+    });
+    return found ? eventShiftTimes(found, current) : undefined;
+  };
+  const newDay = shiftForNewDay(at, current, await nearest('lt'), await nearest('gt'));
+  return placeCorrection(events, { eventType, timestamp: at }, current, newDay);
+}
+
+/** A check-out has been added at `at`: the shift it closes is no longer forgotten. */
+export async function resolveForgottenFlag(workerId: string, at: Date): Promise<void> {
+  const events = await prisma.attendanceEvent.findMany({
+    where: { workerId, timestamp: { gte: new Date(at.getTime() - HISTORY_MS), lt: at } },
+    orderBy: { timestamp: 'asc' },
+  });
+  const open = openShift(events, at, await currentShiftOf(workerId));
+  const opening = events.find((e) => e.timestamp.getTime() === open?.startedAt.getTime());
+  if (!opening || !opening.reviewReasons?.split(',').includes('no_checkout')) return;
+  await prisma.attendanceEvent.update({ where: { id: opening.id }, data: withoutReason(opening.reviewReasons, 'no_checkout') });
 }
 
 function emitWorkerScanned(worker: any, event: any, status: string) {
@@ -77,17 +200,21 @@ export async function liveStatus(now: Date = new Date()) {
   const workers = await prisma.worker.findMany({
     where: { isActive: true },
     include: {
+      shift: true,
       attendanceEvents: {
-        where: { workDate: todayWorkDate },
+        where: statusEventsWhere(todayWorkDate, now),
         orderBy: { timestamp: 'asc' },
       },
     },
   });
 
   return workers.map((w: any) => {
-    const todayEvents = w.attendanceEvents;
-    const status = statusFromTodayEvents(todayEvents);
-    const latest = todayEvents[todayEvents.length - 1];
+    const status = currentStatus(w.attendanceEvents, now, todayWorkDate, w.shift);
+    // Yesterday's finished punches are not today's last event
+    const shown = status === 'absent' || status === 'checked-out'
+      ? w.attendanceEvents.filter((e: any) => e.workDate === todayWorkDate)
+      : w.attendanceEvents;
+    const latest = shown[shown.length - 1];
 
     let duration = '-';
     let durationMins = 0;
@@ -143,12 +270,17 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
   if (Number.isNaN(occurredAt.getTime())) {
     return { status: 400, body: { error: 'Invalid occurredAt timestamp' } };
   }
-  if (occurredAt.getTime() > Date.now() + 5 * 60 * 1000) {
-    return { status: 400, body: { error: 'Attendance events cannot be more than 5 minutes in the future' } };
-  }
+  const refuse = async (status: number, error: string) => {
+    await logRefusal(actor, String(employeeCode), error, occurredAt.toISOString());
+    return { status, body: { error } };
+  };
   const normalizedConfidence = confidence == null ? null : Number(confidence);
   if (normalizedConfidence != null && (!Number.isFinite(normalizedConfidence) || normalizedConfidence < 0 || normalizedConfidence > 100)) {
     return { status: 400, body: { error: 'confidence must be a number between 0 and 100' } };
+  }
+
+  if (occurredAt.getTime() > Date.now() + 5 * 60 * 1000) {
+    return refuse(400, 'Attendance events cannot be more than 5 minutes in the future').catch(() => ({ status: 500, body: { error: 'Failed to log event' } }));
   }
 
   if (clientEventId) {
@@ -157,57 +289,26 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
   }
 
   try {
-    let workDate = await getWorkDateForTimestamp(occurredAt);
-    const worker = await prisma.worker.findUnique({
-      where: { employeeCode },
-      include: {
-        shift: true,
-        attendanceEvents: {
-          where: { workDate, timestamp: { lte: occurredAt } },
-          orderBy: { timestamp: 'desc' },
-          take: 1,
-        },
-      },
+    const worker = await prisma.worker.findUnique({ where: { employeeCode }, include: { shift: true } });
+    if (!worker) return await refuse(404, 'Worker not found');
+    // Never 403: the kiosk reads that as a revoked token
+    if (!worker.isActive) return await refuse(409, 'Worker is deactivated');
+
+    const stored = await storePunch(worker, {
+      requested: eventType,
+      at: occurredAt,
+      method: method ?? 'face',
+      confidence: normalizedConfidence,
+      actorId: isTerminal ? null : actor.id,
+      clientEventId,
+      review: isTerminal ? reviewFields(input) : {},
+      extraFlags: isTerminal ? oldPunchFlags(occurredAt, new Date(), false) : [],
     });
-    if (!worker) return { status: 404, body: { error: 'Worker not found' } };
-
-    const latestOnDay = worker.attendanceEvents[0] ?? null;
-
-    let finalEventType = eventType;
-    if (eventType === 'auto') {
-      const recent = await findRecentPunch(worker.id, occurredAt);
-      if (recent) return { status: 200, body: { ...recent, syncStatus: 'duplicate' } };
-
-      const previous = await prisma.attendanceEvent.findFirst({
-        where: { workerId: worker.id, timestamp: { lte: occurredAt } },
-        orderBy: { timestamp: 'desc' },
-      });
-      ({ eventType: finalEventType, workDate } = resolveAutoPunch({
-        latestOnDay, previous, at: occurredAt, workDate, shift: worker.shift,
-      }));
-    }
-
-    if (latestOnDay && latestOnDay.eventType === finalEventType) {
-      return { status: 400, body: { error: `Worker is already ${finalEventType} today` } };
-    }
-
-    const event = await prisma.attendanceEvent.create({
-      data: {
-        workerId: worker.id,
-        eventType: finalEventType,
-        method: method ?? 'face',
-        confidence: normalizedConfidence,
-        timestamp: occurredAt,
-        occurredAt,
-        receivedAt: new Date(),
-        workDate,
-        actorId: isTerminal ? null : actor.id,
-        clientEventId,
-        syncStatus: 'accepted',
-        ...(isTerminal ? reviewFields(input) : {}),
-      },
-      include: { worker: true },
-    });
+    if (stored.kind === 'duplicate') return { status: 200, body: { ...stored.event, syncStatus: 'duplicate' } };
+    if (stored.kind === 'refused') return await refuse(400, stored.error);
+    const { event, decision } = stored;
+    const finalEventType = decision.eventType;
+    const workDate = decision.workDate;
 
     if (isTerminal) {
       await savePunchPhoto({
@@ -231,25 +332,17 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
         where: { workerId: worker.id, workDate },
         orderBy: { timestamp: 'asc' },
       });
-      let workedMs = 0;
-      let checkIn: Date | null = null;
-      for (const ev of todayEvents) {
-        if (ev.eventType === 'checked-in') checkIn = ev.timestamp;
-        if (ev.eventType === 'checked-out' && checkIn) {
-          workedMs += ev.timestamp.getTime() - checkIn.getTime();
-          checkIn = null;
-        }
-      }
-      const otHours = Number(settings.overtimeThreshold || 9);
-      if (workedMs / 3600000 > otHours) {
+      const payroll = buildPayrollSettings(settings);
+      const worked = computeDayWork(todayEvents, dayRules(payroll, worker.shift)).workedHours;
+      if (worked > payroll.overtimeThreshold) {
         sendWebhookNotification(
           'notif_overtime_alert',
-          `⏱️ **Overtime**\nWorker \`${worker.name}\` (${employeeCode}) worked ${(workedMs / 3600000).toFixed(1)}h (threshold ${otHours}h).`,
+          `⏱️ **Overtime**\nWorker \`${worker.name}\` (${employeeCode}) worked ${worked.toFixed(1)}h (threshold ${payroll.overtimeThreshold}h).`,
         ).catch(() => {});
       }
     }
 
-    return { status: 201, body: { ...event, syncStatus: 'accepted' } };
+    return { status: 201, body: { ...event, syncStatus: 'accepted', lunch: decision.lunch } };
   } catch (err) {
     return { status: 500, body: { error: 'Failed to log event' } };
   }
@@ -263,153 +356,112 @@ export async function syncPunches(events: any[], actor: PunchActor) {
     .sort((a, b) => new Date(a.event.timestamp).getTime() - new Date(b.event.timestamp).getTime());
 
   const results: SyncResult[] = [];
-  let merged = 0, skipped = 0, failed = 0;
 
   for (let i = 0; i < sorted.length; i++) {
     const originalIndex = sorted[i].index;
     const e = sorted[i].event;
     const { employeeCode, eventType, method, confidence, timestamp, clientEventId, deviceSequence } = e;
-
-    if (!employeeCode || !eventType || !clientEventId) {
-      results.push({ index: originalIndex, clientEventId, employeeCode: employeeCode ?? '?', status: 'failed', reason: 'Missing employeeCode, eventType, or clientEventId' });
-      failed++;
-      continue;
-    }
-
-    const validEvents = ['checked-in', 'tea-break', 'lunch-break', 'checked-out', 'auto'];
-    if (!validEvents.includes(eventType)) {
-      results.push({ index: originalIndex, clientEventId, employeeCode, status: 'failed', reason: `Invalid eventType: ${eventType}` });
-      failed++;
-      continue;
-    }
-
-    const eventTimestamp = timestamp ? new Date(timestamp) : new Date();
-    if (isNaN(eventTimestamp.getTime())) {
-      results.push({ index: originalIndex, clientEventId, employeeCode, status: 'failed', reason: 'Invalid timestamp format' });
-      failed++;
-      continue;
-    }
-    if (eventTimestamp.getTime() > Date.now() + 5 * 60 * 1000) {
-      results.push({ index: originalIndex, clientEventId, employeeCode, status: 'failed', reason: 'Event timestamp is too far in the future' });
-      failed++;
-      continue;
-    }
-    const normalizedConfidence = confidence == null ? null : Number(confidence);
-    if (normalizedConfidence != null && (!Number.isFinite(normalizedConfidence) || normalizedConfidence < 0 || normalizedConfidence > 100)) {
-      results.push({ index: originalIndex, clientEventId, employeeCode, status: 'failed', reason: 'confidence must be between 0 and 100' });
-      failed++;
-      continue;
-    }
-
-    const duplicate = await prisma.attendanceEvent.findUnique({ where: { clientEventId } });
-    if (duplicate) {
-      results.push({ index: originalIndex, clientEventId, employeeCode, status: 'skipped', reason: 'Duplicate clientEventId' });
-      skipped++;
-      continue;
-    }
+    const done = (status: SyncResult['status'], reason?: string) => {
+      results.push({ index: originalIndex, clientEventId, employeeCode: employeeCode ?? '?', status, ...(reason ? { reason } : {}) });
+    };
 
     try {
-      let eventWorkDate = await getWorkDateForTimestamp(eventTimestamp);
+      const reject = async (reason: string) => {
+        await logRefusal(actor, String(employeeCode ?? '?'), reason, timestamp ?? null);
+        done('rejected', reason);
+      };
 
-      const worker = await prisma.worker.findUnique({
-        where: { employeeCode },
-        include: {
-          shift: true,
-          attendanceEvents: {
-            where: {
-              workDate: eventWorkDate,
-              timestamp: { lte: eventTimestamp },
-            },
-            orderBy: { timestamp: 'desc' },
-            take: 1,
-          },
-        },
-      });
-
-      if (!worker) {
-        results.push({ index: originalIndex, clientEventId, employeeCode, status: 'failed', reason: 'Worker not found' });
-        failed++;
+      if (!employeeCode || !eventType || !clientEventId) {
+        await reject('Missing employeeCode, eventType, or clientEventId');
+        continue;
+      }
+      const validEvents = ['checked-in', 'tea-break', 'lunch-break', 'checked-out', 'auto'];
+      if (!validEvents.includes(eventType)) {
+        await reject(`Invalid eventType: ${eventType}`);
         continue;
       }
 
-      const latestSameDay = worker.attendanceEvents[0] ?? null;
-
-      let finalEventType = eventType;
-      if (eventType === 'auto') {
-        if (await findRecentPunch(worker.id, eventTimestamp)) {
-          results.push({ index: originalIndex, clientEventId, employeeCode, status: 'skipped', reason: 'Punched within the last 3 minutes' });
-          skipped++;
-          continue;
-        }
-        const previous = await prisma.attendanceEvent.findFirst({
-          where: { workerId: worker.id, timestamp: { lte: eventTimestamp } },
-          orderBy: { timestamp: 'desc' },
-        });
-        ({ eventType: finalEventType, workDate: eventWorkDate } = resolveAutoPunch({
-          latestOnDay: latestSameDay, previous, at: eventTimestamp, workDate: eventWorkDate, shift: worker.shift,
-        }));
+      if (await prisma.attendanceEvent.findUnique({ where: { clientEventId } })) {
+        done('skipped', 'Duplicate clientEventId');
+        continue;
       }
 
-      if (latestSameDay && latestSameDay.eventType === finalEventType) {
-        const diffMs = Math.abs(eventTimestamp.getTime() - new Date(latestSameDay.timestamp).getTime());
-        if (diffMs < 2 * 60 * 1000) {
-          results.push({ index: originalIndex, clientEventId, employeeCode, status: 'skipped', reason: `Already ${finalEventType} (duplicate within 2 min)` });
-          skipped++;
-          continue;
-        }
+      const eventTimestamp = timestamp ? new Date(timestamp) : new Date();
+      if (isNaN(eventTimestamp.getTime())) {
+        await reject('Invalid timestamp format');
+        continue;
+      }
+      if (eventTimestamp.getTime() > Date.now() + 5 * 60 * 1000) {
+        await reject('Event timestamp is too far in the future');
+        continue;
+      }
+      const normalizedConfidence = confidence == null ? null : Number(confidence);
+      if (normalizedConfidence != null && (!Number.isFinite(normalizedConfidence) || normalizedConfidence < 0 || normalizedConfidence > 100)) {
+        await reject('confidence must be between 0 and 100');
+        continue;
       }
 
-      const created = await prisma.attendanceEvent.create({
-        data: {
-          workerId: worker.id,
-          eventType: finalEventType,
-          method: method ?? 'face',
-          confidence: normalizedConfidence,
-          timestamp: eventTimestamp,
-          occurredAt: eventTimestamp,
-          receivedAt: new Date(),
-          workDate: eventWorkDate,
-          clientEventId,
-          deviceSequence: deviceSequence == null ? null : Number(deviceSequence),
-          syncStatus: 'accepted',
-          ...reviewFields(e),
-        },
+      const worker = await prisma.worker.findUnique({ where: { employeeCode }, include: { shift: true } });
+      if (!worker) {
+        await reject('Worker not found');
+        continue;
+      }
+      if (!worker.isActive) {
+        await reject('Worker is deactivated');
+        continue;
+      }
+
+      const stored = await storePunch(worker, {
+        requested: eventType,
+        at: eventTimestamp,
+        method: method ?? 'face',
+        confidence: normalizedConfidence,
+        actorId: null,
+        clientEventId,
+        deviceSequence: deviceSequence == null ? null : Number(deviceSequence),
+        review: reviewFields(e),
+        extraFlags: oldPunchFlags(eventTimestamp, new Date(), true),
       });
+      if (stored.kind === 'duplicate') {
+        done('skipped', 'Punched within the last 3 minutes');
+        continue;
+      }
+      if (stored.kind === 'refused') {
+        await reject(stored.error);
+        continue;
+      }
 
       await savePunchPhoto({
-        workerId: worker.id, eventId: created.id, kind: 'punch', snapshot: e.snapshot, takenAt: eventTimestamp, deviceIp: actor.ipAddress,
+        workerId: worker.id, eventId: stored.event.id, kind: 'punch', snapshot: e.snapshot, takenAt: eventTimestamp, deviceIp: actor.ipAddress,
       });
 
-      emitWorkerScanned(worker, created, finalEventType);
+      emitWorkerScanned(worker, stored.event, stored.decision.eventType);
 
-      results.push({ index: originalIndex, clientEventId, employeeCode, status: 'merged' });
-      merged++;
+      done('merged');
     } catch (err: any) {
       console.error(`[Bulk Sync] Error processing event ${i}:`, err.message);
-      if (err?.code === 'P2002') {
-        results.push({ index: originalIndex, clientEventId, employeeCode, status: 'skipped', reason: 'Duplicate clientEventId' });
-        skipped++;
-        continue;
-      }
-      results.push({ index: originalIndex, clientEventId, employeeCode, status: 'failed', reason: err.message });
-      failed++;
+      if (err?.code === 'P2002') done('skipped', 'Duplicate clientEventId');
+      else done('failed', err.message);
     }
   }
+
+  const count = (status: SyncResult['status']) => results.filter((r) => r.status === status).length;
+  const totals = { merged: count('merged'), skipped: count('skipped'), rejected: count('rejected'), failed: count('failed') };
 
   await prisma.auditLog.create({
     data: {
       actor: actorName,
       action: 'Bulk Attendance Sync',
       target: 'Kiosk',
-      details: `Synced ${events.length} offline events: ${merged} merged, ${skipped} skipped, ${failed} failed.`,
+      details: `Synced ${events.length} offline events: ${totals.merged} merged, ${totals.skipped} skipped, ${totals.rejected} rejected, ${totals.failed} failed.`,
       ipAddress: actor.ipAddress,
     },
   });
 
   try {
     const { getIO } = require('../../socket');
-    getIO().emit('bulk_sync_complete', { merged, skipped, failed });
+    getIO().emit('bulk_sync_complete', totals);
   } catch (_) {}
 
-  return { merged, skipped, failed, total: events.length, results };
+  return { ...totals, total: events.length, results };
 }
