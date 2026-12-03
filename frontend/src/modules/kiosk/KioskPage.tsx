@@ -1,104 +1,50 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as faceapi from 'face-api.js';
 import {
-  CheckCircle,
-  XCircle,
-  WifiOff,
-  RefreshCw,
-  AlertTriangle,
-  ShieldCheck,
-  Users,
-  Wifi,
-} from 'lucide-react';
-import {
   getFaceDescriptors,
-  logAttendance,
   getSettings,
-  getGoogleClientId,
-  kioskGooglePair,
   bulkSyncAttendance,
   type SystemSettings,
 } from './api';
 import {
   bootstrapKioskToken,
   ensureKioskToken,
-  setStoredKioskToken,
   clearStoredKioskToken,
 } from './token';
 import {
-  enqueueOfflinePunch,
   getPendingCount,
   getQueuedEvents,
   removeQueuedByClientEventIds,
 } from './offlineQueue';
 import {
   CAMERA_STATES,
-  EMPTY_SCANS_TO_RELEASE,
   isAuthFailure,
-  nextConfirm,
   type KioskStatus,
-  type Pending,
 } from './rules';
 import { defaultRuntime, parseRuntimeSettings, type KioskRuntimeSettings } from './settings';
-import { recordPunch, syncQueue, type PunchDeps } from './punch';
-import { buildMatcher, detect, loadModels, type RosterEntry } from './faceEngine';
+import { syncQueue } from './punch';
+import { buildMatcher, loadModels, type RosterEntry } from './faceEngine';
 import { useCamera } from './useCamera';
 import { useSleep } from './useSleep';
-import { PwaInstallButton } from '../../app/components/PwaInstallButton';
+import { useScanLoop } from './useScanLoop';
+import { KioskChrome } from './components/KioskChrome';
+import { PairingScreen } from './components/PairingScreen';
+import { StatusScreen } from './components/StatusScreen';
+import { LiveStage } from './components/LiveStage';
 
 const FACE_REFRESH_MS = 7 * 60 * 1000;
 const QUEUE_SYNC_POLL_MS = 45_000;
-
-function loadGoogleScript(): Promise<void> {
-  if (window.google?.accounts?.id) return Promise.resolve();
-  const existing = document.querySelector('script[data-google-gsi]') as HTMLScriptElement | null;
-  if (existing) {
-    return new Promise((resolve, reject) => {
-      existing.addEventListener('load', () => resolve());
-      existing.addEventListener('error', () => reject(new Error('Failed to load Google Sign-In')));
-    });
-  }
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.dataset.googleGsi = 'true';
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Failed to load Google Sign-In'));
-    document.head.appendChild(script);
-  });
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise<void>((r) => setTimeout(r, ms));
-}
-
-const punchDeps: PunchDeps = {
-  post: logAttendance,
-  enqueue: enqueueOfflinePunch,
-  isOnline: () => navigator.onLine,
-  wait: sleep,
-};
 
 function formatClock(d: Date) {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-export function KioskMode() {
+export function KioskPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const googleBtnRef = useRef<HTMLDivElement>(null);
-  const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scanRunRef = useRef(0);
   const lastActivityRef = useRef(Date.now());
-  const scanningActiveRef = useRef(false);
   const runtimeRef = useRef<KioskRuntimeSettings>(defaultRuntime);
   const faceMatcherRef = useRef<faceapi.FaceMatcher | null>(null);
   const nameByCodeRef = useRef<Map<string, string>>(new Map());
-  /** Worker just punched; must leave the frame before being punched again. */
-  const heldWorkerRef = useRef<{ employeeCode: string; emptyScans: number } | null>(null);
-  const pendingConfirmRef = useRef<Pending | null>(null);
-  const qualityHintAtRef = useRef(0);
   const resetTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const statusRef = useRef<KioskStatus>('loading');
   const initStartedRef = useRef(false);
@@ -109,9 +55,7 @@ export function KioskMode() {
   const [online, setOnline] = useState(navigator.onLine);
   const [pendingCount, setPendingCount] = useState(0);
   const [clock, setClock] = useState(() => formatClock(new Date()));
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [pairError, setPairError] = useState<string | null>(null);
-  const [googleConfigError, setGoogleConfigError] = useState<string | null>(null);
   const [runtime, setRuntime] = useState<KioskRuntimeSettings>(defaultRuntime);
   const [cameraReady, setCameraReady] = useState(false);
 
@@ -144,14 +88,23 @@ export function KioskMode() {
     }
   }, []);
 
-  const stopScanLoop = useCallback(() => {
-    if (scanTimerRef.current) {
-      clearTimeout(scanTimerRef.current);
-      scanTimerRef.current = null;
-    }
-    scanRunRef.current += 1; // discards any detection still in flight
-    scanningActiveRef.current = false;
-  }, []);
+  const scan = useScanLoop({
+    videoRef,
+    statusRef,
+    runtimeRef,
+    matcherRef: faceMatcherRef,
+    nameByCodeRef,
+    lastActivityRef,
+    setStatus,
+    setMessage,
+    setWorkerName,
+    goToSleep: () => goToSleep(),
+    forceRePair: (reason) => forceRePair(reason),
+    refreshPendingCount,
+    resumeAfter: (ms) => resumeAfter(ms),
+  });
+  const stopScanLoop = scan.stop;
+  const startScanLoop = scan.start;
 
   const camera = useCamera({
     videoRef,
@@ -198,8 +151,7 @@ export function KioskMode() {
     },
     setAwake: () => {
       lastActivityRef.current = Date.now();
-      heldWorkerRef.current = null;
-      pendingConfirmRef.current = null;
+      scan.resetHold();
       setStatus('scanning');
       setMessage('Starting camera…');
       setCameraReady(true);
@@ -330,185 +282,6 @@ export function KioskMode() {
     void initialize();
   }, [startScanner]);
 
-  const handleGoogleCredential = useCallback(
-    async (credential: string) => {
-      setGoogleLoading(true);
-      setPairError(null);
-      try {
-        const { token } = await kioskGooglePair(credential);
-        setStoredKioskToken(token);
-        await startScanner();
-      } catch (err: any) {
-        setPairError(err?.message || 'Google Sign-In failed. Use an authorized admin account.');
-      } finally {
-        setGoogleLoading(false);
-      }
-    },
-    [startScanner]
-  );
-
-  useEffect(() => {
-    if (status !== 'pairing') return;
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const { clientId } = await getGoogleClientId();
-        if (cancelled) return;
-        if (!clientId) {
-          setGoogleConfigError(
-            'Google Sign-In not configured. Add GOOGLE_CLIENT_ID on the server, then reload.'
-          );
-          return;
-        }
-        setGoogleConfigError(null);
-        await loadGoogleScript();
-        if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return;
-
-        window.google.accounts.id.initialize({
-          client_id: clientId,
-          callback: (response) => {
-            if (response.credential) void handleGoogleCredential(response.credential);
-          },
-          auto_select: false,
-          cancel_on_tap_outside: true,
-        });
-
-        googleBtnRef.current.innerHTML = '';
-        window.google.accounts.id.renderButton(googleBtnRef.current, {
-          type: 'standard',
-          theme: 'outline',
-          size: 'large',
-          text: 'signin_with',
-          shape: 'rectangular',
-          width: Math.min(googleBtnRef.current.offsetWidth || 320, 360),
-          logo_alignment: 'left',
-        });
-      } catch {
-        if (!cancelled) {
-          setGoogleConfigError('Unable to load Google Sign-In. Check network and try again.');
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [status, handleGoogleCredential]);
-
-  const startScanLoop = useCallback(() => {
-    if (scanningActiveRef.current) return;
-    scanningActiveRef.current = true;
-    const run = ++scanRunRef.current;
-
-    const scanOnce = async () => {
-      if (statusRef.current !== 'scanning' || !videoRef.current || !faceMatcherRef.current) return;
-
-      try {
-        const result = await detect(videoRef.current, runtimeRef.current);
-        if (run !== scanRunRef.current) return;
-        if (result.kind === 'none') {
-          pendingConfirmRef.current = null;
-          const held = heldWorkerRef.current;
-          if (held && ++held.emptyScans >= EMPTY_SCANS_TO_RELEASE) heldWorkerRef.current = null;
-          if (Date.now() - lastActivityRef.current > runtimeRef.current.idleTimeoutSec * 1000) goToSleep();
-          return;
-        }
-
-        // Any face keeps the kiosk awake
-        lastActivityRef.current = Date.now();
-        if (heldWorkerRef.current) heldWorkerRef.current.emptyScans = 0;
-
-        if (result.kind === 'quality') {
-          pendingConfirmRef.current = null;
-          const now = Date.now();
-          if (now - qualityHintAtRef.current > 2000) {
-            qualityHintAtRef.current = now;
-            setMessage(result.message);
-          }
-          return;
-        }
-
-        if (result.kind === 'multiface') {
-          pendingConfirmRef.current = null;
-          setStatus('multiface');
-          setMessage('One person only — step closer alone');
-          resumeAfter(2500);
-          return;
-        }
-
-        const bestMatch = faceMatcherRef.current.findBestMatch(result.detection.descriptor);
-        if (bestMatch.label === 'unknown') {
-          pendingConfirmRef.current = null;
-          return;
-        }
-
-        const now = Date.now();
-        if (heldWorkerRef.current?.employeeCode === bestMatch.label) return;
-
-        // Require two consecutive matches of the same worker
-        const confirm = nextConfirm(pendingConfirmRef.current, bestMatch.label, now, runtimeRef.current.scanIntervalMs);
-        pendingConfirmRef.current = confirm.pending;
-        if (!confirm.confirmed) {
-          setMessage('Hold still…');
-          return;
-        }
-        pendingConfirmRef.current = null;
-
-        setStatus('processing');
-        heldWorkerRef.current = { employeeCode: bestMatch.label, emptyScans: 0 };
-
-        const confidence = Math.round((1 - bestMatch.distance) * 100);
-        const clientEventId = globalThis.crypto?.randomUUID?.() || `kiosk-${now}`;
-        const occurredAt = new Date().toISOString();
-        const displayName = nameByCodeRef.current.get(bestMatch.label) || bestMatch.label;
-
-        const outcome = await recordPunch(
-          { employeeCode: bestMatch.label, eventType: 'auto', method: 'face', confidence, clientEventId, occurredAt },
-          displayName,
-          { retries: runtimeRef.current.autoRetry, offlineMode: runtimeRef.current.offlineMode },
-          punchDeps
-        );
-        if (outcome.kind === 'auth') {
-          forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
-          return;
-        }
-        if (outcome.kind === 'offline' && outcome.queuedLocally) await refreshPendingCount();
-        if (run !== scanRunRef.current) return; // slept meanwhile; the punch is still recorded or queued
-        if (outcome.kind === 'failed') {
-          heldWorkerRef.current = null; // let them try again
-          setStatus('scan_failed');
-          setMessage(outcome.message);
-        } else {
-          setWorkerName(outcome.workerName);
-          setStatus(outcome.kind === 'offline' ? 'offline' : outcome.kind);
-          setMessage(
-            outcome.kind === 'duplicate'
-              ? 'This scan was already recorded'
-              : outcome.kind === 'offline'
-                ? 'Saved on this device and waiting to sync'
-                : outcome.message
-          );
-        }
-        resumeAfter(4000);
-      } catch (err: any) {
-        console.error(err);
-        if (run !== scanRunRef.current) return;
-        setStatus('scan_failed');
-        setMessage(err?.message || 'Scan failed');
-        resumeAfter(4000);
-      }
-    };
-
-    // Schedule the next scan only after this one finishes
-    const schedule = () => {
-      scanTimerRef.current = setTimeout(async () => {
-        await scanOnce();
-        if (run === scanRunRef.current) schedule();
-      }, runtimeRef.current.scanIntervalMs);
-    };
-    schedule();
-  }, [forceRePair, goToSleep, refreshPendingCount, resumeAfter]);
 
   // Own the camera while scanning or showing a result over the video
   useEffect(() => {
@@ -517,10 +290,10 @@ export function KioskMode() {
 
     if (!camera.hasStream()) {
       void camera.start();
-    } else if (!scanningActiveRef.current && status === 'scanning') {
+    } else if (!scan.isActive() && status === 'scanning') {
       startScanLoop();
     }
-  }, [status, cameraReady, camera.start, camera.hasStream, startScanLoop]);
+  }, [status, cameraReady, camera.start, camera.hasStream, startScanLoop, scan.isActive]);
 
   useEffect(() => {
     const onOnline = () => {
@@ -583,170 +356,38 @@ export function KioskMode() {
     [stopCameraAndScan]
   );
 
-  const chrome = (
-    <header className="fams-kiosk-chrome">
-      <div className="fams-kiosk-chrome-brand">
-        <span className="fams-kiosk-chrome-title">FAMS</span>
-        <span className="fams-kiosk-chrome-sub">Floor kiosk</span>
-      </div>
-      <div className="fams-kiosk-chrome-meta">
-        <PwaInstallButton variant="chrome" />
-        <span className="fams-kiosk-clock">{clock}</span>
-        <span className={`fams-kiosk-badge ${online ? 'is-online' : 'is-offline'}`}>
-          {online ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-          {online ? 'Online' : 'Offline'}
-        </span>
-        {pendingCount > 0 && (
-          <span className="fams-kiosk-badge is-pending">
-            {pendingCount} waiting to sync
-          </span>
-        )}
-      </div>
-    </header>
-  );
+  const chrome = <KioskChrome clock={clock} online={online} pendingCount={pendingCount} />;
 
   if (status === 'pairing') {
-    return (
-      <div className="fams-kiosk-pair">
-        <div className="fams-kiosk-pair-card">
-          <div className="fams-kiosk-pair-icon">
-            <ShieldCheck className="h-8 w-8 text-[var(--accent)]" strokeWidth={1.75} />
-          </div>
-          <p className="fams-kiosk-pair-eyebrow">FAMS</p>
-          <h1 className="fams-kiosk-pair-title">Floor kiosk</h1>
-          <p className="fams-kiosk-pair-copy">
-            Install this page to the home screen for a full-screen scanner. On factory
-            Wi‑Fi it unlocks automatically; off-site, an admin unlocks once with Google.
-          </p>
-
-          <PwaInstallButton variant="kiosk" />
-
-          {googleConfigError && (
-            <div className="fams-alert fams-alert-warning mb-4 text-left" role="status">
-              {googleConfigError}
-            </div>
-          )}
-          {pairError && (
-            <div className="fams-alert fams-alert-danger mb-4 text-left" role="alert">
-              {pairError}
-            </div>
-          )}
-
-          <div
-            ref={googleBtnRef}
-            className="fams-kiosk-google-host"
-            aria-busy={googleLoading}
-            aria-label="Sign in with Google to unlock kiosk"
-          />
-          {googleLoading && <p className="fams-kiosk-pair-status">Unlocking device…</p>}
-          <p className="fams-kiosk-pair-hint">
-            After unlock, this tablet stays paired until an admin regenerates the kiosk token.
-          </p>
-        </div>
-      </div>
-    );
+    return <PairingScreen pairError={pairError} setPairError={setPairError} onPaired={startScanner} />;
   }
 
-  if (status === 'empty_roster') {
+  if (status === 'loading' || status === 'error' || status === 'empty_roster') {
     return (
-      <div className="fams-kiosk-screen fams-kiosk-screen--warn">
-        {chrome}
-        <Users className="w-20 h-20 text-[var(--warning)] mb-6" strokeWidth={1.5} />
-        <h1 className="fams-kiosk-name">No faces enrolled</h1>
-        <p className="fams-kiosk-message max-w-lg">{message}</p>
-        <button type="button" onClick={() => void startScanner()} className="fams-btn fams-btn-primary mt-8 h-12 px-8 text-base">
-          <RefreshCw className="w-4 h-4" /> Retry
-        </button>
-      </div>
+      <StatusScreen
+        kind={status}
+        chrome={chrome}
+        message={message}
+        hasDeviceToken={status === 'error' && ensureKioskToken()}
+        onRetry={() => void startScanner()}
+        onUnlock={() => {
+          setStatus('pairing');
+          setMessage('An administrator must unlock this device');
+        }}
+      />
     );
   }
-
-  if (status === 'error') {
-    const hasDeviceToken = ensureKioskToken();
-    return (
-      <div className="fams-kiosk-screen fams-kiosk-screen--danger">
-        {chrome}
-        <XCircle className="w-20 h-20 text-[var(--danger)] mb-6" strokeWidth={1.5} />
-        <h1 className="fams-kiosk-name text-[var(--danger)]">Try again</h1>
-        <p className="fams-kiosk-message max-w-lg">{message}</p>
-        <button
-          type="button"
-          onClick={() => {
-            if (hasDeviceToken) {
-              void startScanner();
-            } else {
-              setStatus('pairing');
-              setMessage('An administrator must unlock this device');
-            }
-          }}
-          className="fams-btn fams-btn-primary mt-8 h-12 px-8 text-base"
-        >
-          <RefreshCw className="w-4 h-4" /> {hasDeviceToken ? 'Retry scanner' : 'Unlock with Google'}
-        </button>
-      </div>
-    );
-  }
-
-  if (status === 'loading') {
-    return (
-      <div className="fams-kiosk-screen">
-        {chrome}
-        <span className="w-10 h-10 border-2 border-[var(--border)] border-t-[var(--accent)] rounded-full animate-spin mb-6" />
-        <p className="fams-kiosk-message">{message}</p>
-      </div>
-    );
-  }
-
-  // Live stage keeps <video> mounted across scanning / feedback / idle overlays
-  const feedback =
-    status === 'success' || status === 'offline' || status === 'duplicate' || status === 'multiface' || status === 'scan_failed'
-      ? status
-      : null;
 
   return (
-    <div className="fams-kiosk-live">
-      {chrome}
-      <div className="fams-kiosk-stage">
-        <video ref={videoRef} autoPlay muted playsInline className="fams-kiosk-video" />
-        <div className="fams-kiosk-stage-footer">
-          <span className="fams-kiosk-stage-label">
-            {status === 'processing' ? 'Processing…' : status === 'sleeping' ? 'Sleeping' : message || 'Face the camera'}
-          </span>
-          {status === 'processing' && (
-            <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-          )}
-        </div>
-
-        {status === 'sleeping' && (
-          <div
-            className="fams-kiosk-sleep-overlay"
-            onPointerDown={onSleepTap}
-            onKeyDown={(e) => e.key === 'Enter' && wake()}
-            role="button"
-            tabIndex={0}
-            aria-label="Double-tap to start"
-          >
-            <p className="fams-kiosk-sleep-clock">{clock}</p>
-            <p className="fams-kiosk-sleep-copy">Double-tap to start</p>
-          </div>
-        )}
-
-        {feedback && (
-          <div className={`fams-kiosk-feedback fams-kiosk-feedback--${feedback === 'success' ? 'ok' : 'warn'}`}>
-            {feedback === 'scan_failed' ? (
-              <XCircle className="w-20 h-20 mb-6" strokeWidth={1.5} />
-            ) : feedback === 'offline' ? (
-              <WifiOff className="w-20 h-20 mb-6" strokeWidth={1.5} />
-            ) : feedback === 'duplicate' || feedback === 'multiface' ? (
-              <AlertTriangle className="w-20 h-20 mb-6" strokeWidth={1.5} />
-            ) : (
-              <CheckCircle className="w-20 h-20 mb-6" strokeWidth={1.5} />
-            )}
-            {workerName && feedback !== 'multiface' && feedback !== 'scan_failed' && <h1 className="fams-kiosk-name">{workerName}</h1>}
-            <p className="fams-kiosk-message">{message}</p>
-          </div>
-        )}
-      </div>
-    </div>
+    <LiveStage
+      ref={videoRef}
+      chrome={chrome}
+      status={status}
+      message={message}
+      workerName={workerName}
+      clock={clock}
+      onSleepTap={onSleepTap}
+      onWake={wake}
+    />
   );
 }
