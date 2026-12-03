@@ -31,7 +31,6 @@ import {
   getQueuedEvents,
   removeQueuedByClientEventIds,
 } from './offlineQueue';
-import { assessFaceQuality } from '../../app/utils/faceQuality';
 import {
   AWAKE_STATES,
   CAMERA_STATES,
@@ -45,6 +44,7 @@ import {
 } from './rules';
 import { defaultRuntime, parseRuntimeSettings, type KioskRuntimeSettings } from './settings';
 import { recordPunch, syncQueue, type PunchDeps } from './punch';
+import { buildMatcher, detect, loadModels, type RosterEntry } from './faceEngine';
 import { createWakeLock } from './wakeLock';
 import { PwaInstallButton } from '../../app/components/PwaInstallButton';
 
@@ -240,52 +240,10 @@ export function KioskMode() {
     [scheduleReset]
   );
 
-  const buildMatcher = useCallback(
-    (
-      descriptors: Array<{
-        employeeCode: string;
-        name: string;
-        descriptor: number[];
-        descriptors?: number[][];
-      }>,
-      threshold: number
-    ) => {
-      const names = new Map<string, string>();
-      const labeled = descriptors
-        .map((d) => {
-          names.set(d.employeeCode, d.name);
-          const vectors = (d.descriptors && d.descriptors.length > 0
-            ? d.descriptors
-            : d.descriptor
-              ? [d.descriptor]
-              : []
-          ).filter((v) => Array.isArray(v) && v.length === 128);
-          if (vectors.length === 0) return null;
-          return new faceapi.LabeledFaceDescriptors(
-            d.employeeCode,
-            vectors.map((v) => new Float32Array(v)),
-          );
-        })
-        .filter((x): x is faceapi.LabeledFaceDescriptors => !!x);
-      nameByCodeRef.current = names;
-      const matcher = new faceapi.FaceMatcher(labeled, threshold);
-      faceMatcherRef.current = matcher;
-      return matcher;
-    },
-    []
-  );
-
-  const loadModels = useCallback(async (useTiny: boolean) => {
-    const loads: Promise<void>[] = [
-      faceapi.nets.faceLandmark68Net.loadFromUri('/models'),
-      faceapi.nets.faceRecognitionNet.loadFromUri('/models'),
-    ];
-    if (useTiny) {
-      loads.push(faceapi.nets.tinyFaceDetector.loadFromUri('/models'));
-    } else {
-      loads.push(faceapi.nets.ssdMobilenetv1.loadFromUri('/models'));
-    }
-    await Promise.all(loads);
+  const applyRoster = useCallback((descriptors: RosterEntry[], threshold: number) => {
+    const { matcher, names } = buildMatcher(descriptors, threshold);
+    faceMatcherRef.current = matcher;
+    nameByCodeRef.current = names;
   }, []);
 
   const syncOfflineQueue = useCallback(async () => {
@@ -344,7 +302,7 @@ export function KioskMode() {
         return;
       }
 
-      buildMatcher(descriptors, rt.threshold);
+      applyRoster(descriptors, rt.threshold);
       await refreshPendingCount();
       if (rt.offlineMode) void syncOfflineQueue();
 
@@ -358,7 +316,7 @@ export function KioskMode() {
       setStatus('error');
       setMessage(err instanceof Error ? err.message : 'Could not start scanner. Check network and model files.');
     }
-  }, [buildMatcher, forceRePair, loadModels, refreshPendingCount, syncOfflineQueue]);
+  }, [applyRoster, forceRePair, refreshPendingCount, syncOfflineQueue]);
 
   useEffect(() => {
     if (initStartedRef.current) return;
@@ -460,37 +418,6 @@ export function KioskMode() {
     };
   }, [status, handleGoogleCredential]);
 
-  const runDetect = useCallback(async (video: HTMLVideoElement) => {
-    const rt = runtimeRef.current;
-    const options = rt.useTinyDetector
-      ? new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 })
-      : new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 });
-
-    if (rt.multifaceAlert) {
-      const all = await faceapi.detectAllFaces(video, options).withFaceLandmarks().withFaceDescriptors();
-      if (all.length > 1) return { kind: 'multiface' as const };
-      if (all.length === 0) return { kind: 'none' as const };
-      const quality = assessFaceQuality(all[0], video.videoWidth, video.videoHeight, {
-        minFaceRatio: 0.16,
-        minScore: 0.5,
-      });
-      if (!quality.ok) return { kind: 'quality' as const, message: quality.message };
-      return { kind: 'match' as const, detection: all[0] };
-    }
-
-    const detection = await faceapi
-      .detectSingleFace(video, options)
-      .withFaceLandmarks()
-      .withFaceDescriptor();
-    if (!detection) return { kind: 'none' as const };
-    const quality = assessFaceQuality(detection, video.videoWidth, video.videoHeight, {
-      minFaceRatio: 0.16,
-      minScore: 0.5,
-    });
-    if (!quality.ok) return { kind: 'quality' as const, message: quality.message };
-    return { kind: 'match' as const, detection };
-  }, []);
-
   const startScanLoop = useCallback(() => {
     if (scanningActiveRef.current) return;
     scanningActiveRef.current = true;
@@ -500,7 +427,7 @@ export function KioskMode() {
       if (statusRef.current !== 'scanning' || !videoRef.current || !faceMatcherRef.current) return;
 
       try {
-        const result = await runDetect(videoRef.current);
+        const result = await detect(videoRef.current, runtimeRef.current);
         if (run !== scanRunRef.current) return;
         if (result.kind === 'none') {
           pendingConfirmRef.current = null;
@@ -603,7 +530,7 @@ export function KioskMode() {
       }, runtimeRef.current.scanIntervalMs);
     };
     schedule();
-  }, [forceRePair, goToSleep, refreshPendingCount, runDetect, resumeAfter]);
+  }, [forceRePair, goToSleep, refreshPendingCount, resumeAfter]);
 
   const startCamera = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -707,7 +634,7 @@ export function KioskMode() {
           setMessage('No enrolled faces yet. Ask an admin to register workers, then retry.');
           return;
         }
-        buildMatcher(descriptors, runtimeRef.current.threshold);
+        applyRoster(descriptors, runtimeRef.current.threshold);
       } catch (err) {
         if (isAuthFailure(err)) {
           forceRePair('Kiosk token was regenerated or revoked. Unlock this device again.');
@@ -715,7 +642,7 @@ export function KioskMode() {
       }
     }, FACE_REFRESH_MS);
     return () => clearInterval(id);
-  }, [status, buildMatcher, forceRePair, stopCameraAndScan]);
+  }, [status, applyRoster, forceRePair, stopCameraAndScan]);
 
   // Periodic offline sync while active
   useEffect(() => {
