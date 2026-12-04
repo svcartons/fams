@@ -19,6 +19,10 @@ Punch recording is spread over `routes/attendance.ts` (about 466 lines) and seve
 
 Web addresses stay the same. See "Database and delivery" for the one database addition.
 
+## Kiosk Lunch button removed
+
+After the first day of use, the Lunch button was taken off the kiosk. The factory takes lunch together from 1:00 to 1:30 and nobody scans for it. A worker who stays checked in is paid through it, so the system needs no lunch time of its own. The server keeps its lunch rules for punches already recorded or queued offline and for corrections added by hand. The Lunch button parts of this design no longer apply.
+
 ## Change after review
 
 The first build used one rule for everyone: any scan within 16 hours of check-in was a check-out, and overtime began after 10 hours. The review showed that one stray evening scan then turns every following day upside down and overpays it. The factory replaced both rules with the shift-based rules below.

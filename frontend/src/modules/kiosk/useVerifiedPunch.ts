@@ -2,7 +2,7 @@
  * From a confirmed match to a result on screen: the live check (when on), the photo and the punch.
  * A run counter discards anything that finishes after the kiosk slept or moved on.
  */
-import { useCallback, useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react';
+import { useCallback, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import type * as faceapi from 'face-api.js';
 import { logAttendance, reportLivenessFailed } from './api';
 import { enqueueOfflinePunch } from './offlineQueue';
@@ -14,7 +14,6 @@ import { makeChallenge, type Challenge, type LivenessState } from './liveness';
 import { createChallengeGate } from './challengeGate';
 import { runChallenge } from './runChallenge';
 import { createLiveStats } from './liveStats';
-import { createLunchMode, LUNCH_SELECT_MS } from './lunchMode';
 
 const RETRY_PAUSE_MS = 1500;
 const REVOKED = 'Kiosk token was regenerated or revoked. Unlock this device again.';
@@ -60,40 +59,10 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
   const [debug] = useState(() => new URLSearchParams(window.location.search).has('livedebug'));
   const [readout, setReadout] = useState<string[]>([]);
 
-  const [lunch] = useState(createLunchMode);
-  const [lunchSelected, setLunchSelected] = useState(false);
-  const lunchTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  const chooseLunch = useCallback(
-    (on: boolean) => {
-      clearTimeout(lunchTimerRef.current);
-      if (on) {
-        lunch.select(Date.now());
-        lunchTimerRef.current = setTimeout(() => setLunchSelected(false), LUNCH_SELECT_MS);
-      } else {
-        lunch.cancel();
-      }
-      setLunchSelected(on);
-    },
-    [lunch]
-  );
-
-  const toggleLunch = useCallback(() => {
-    const on = !lunch.selected(Date.now());
-    chooseLunch(on);
-    if (!on) return;
-    // The worker may still be in front after their last punch
-    optsRef.current.releaseHold();
-    optsRef.current.lastActivityRef.current = Date.now();
-  }, [lunch, chooseLunch]);
-
-  useEffect(() => () => clearTimeout(lunchTimerRef.current), []);
-
   const cancel = useCallback(() => {
     runRef.current += 1;
     setView(null);
-    chooseLunch(false);
-  }, [chooseLunch]);
+  }, []);
 
   const faceSeen = useCallback(() => gate.faceSeen(Date.now()), [gate]);
 
@@ -116,19 +85,13 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
       };
       const photo = () => (o().videoRef.current ? captureSnapshot(o().videoRef.current!) : undefined);
       const displayName = o().nameByCodeRef.current.get(employeeCode) || employeeCode;
-      const eventType = lunch.take(Date.now());
-      chooseLunch(false);
-      const keepLunch = () => {
-        if (eventType === 'lunch-break') chooseLunch(true);
-      };
-
       const punch = async (evidence: PunchEvidence) => {
         setView(null);
         show('processing', 'Processing…');
         const outcome = await recordPunch(
           {
             employeeCode,
-            eventType,
+            eventType: 'auto',
             method: 'face',
             confidence: Math.round((1 - distance) * 100),
             clientEventId: globalThis.crypto?.randomUUID?.() || `kiosk-${Date.now()}`,
@@ -163,7 +126,6 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
 
         const turn = gate.begin(employeeCode, Date.now());
         if ('wait' in turn) {
-          keepLunch();
           return fail('Please wait');
         }
 
@@ -221,7 +183,6 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
           if (stale()) return;
           setView(null);
           gate.touch(Date.now());
-          keepLunch();
           o().releaseHold();
           o().lastActivityRef.current = Date.now();
           show('scanning', 'Face the camera');
@@ -240,8 +201,8 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
         if (!stale()) fail(err?.message || 'Scan failed');
       }
     },
-    [gate, debug, lunch, chooseLunch]
+    [gate, debug]
   );
 
-  return { confirmed, cancel, faceSeen, view, readout, lunchSelected, toggleLunch };
+  return { confirmed, cancel, faceSeen, view, readout };
 }

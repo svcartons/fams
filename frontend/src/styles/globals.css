@@ -1920,28 +1920,6 @@ button.fams-kiosk-badge {
 }
 
 /* Sits above the footer, large enough for a gloved thumb */
-.fams-kiosk-lunch {
-  position: absolute;
-  left: 50%;
-  bottom: calc(84px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 5;
-  min-width: 220px;
-  min-height: 64px;
-  padding: 14px 32px;
-  border: 2px solid white;
-  border-radius: var(--radius);
-  background: rgba(15, 23, 42, 0.75);
-  color: white;
-  font-size: 22px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.fams-kiosk-lunch.is-selected {
-  background: var(--accent);
-}
-
 .fams-kiosk-stage-footer {
   position: absolute;
   left: 0;

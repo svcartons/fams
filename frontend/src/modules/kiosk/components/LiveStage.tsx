@@ -14,15 +14,13 @@ type Props = {
   photoRetentionDays: number;
   /** Live-check figures, only with ?livedebug */
   readout: string[];
-  lunchSelected: boolean;
-  onToggleLunch(): void;
   onSleepTap(e: PointerEvent<HTMLDivElement>): void;
   onWake(): void;
 };
 
 /** Keeps the <video> mounted across scanning, results and sleep. */
 export const LiveStage = forwardRef<HTMLVideoElement, Props>(function LiveStage(
-  { chrome, status, message, workerName, clock, challenge, photoRetentionDays, readout, lunchSelected, onToggleLunch, onSleepTap, onWake },
+  { chrome, status, message, workerName, clock, challenge, photoRetentionDays, readout, onSleepTap, onWake },
   videoRef
 ) {
   const feedback =
@@ -35,25 +33,13 @@ export const LiveStage = forwardRef<HTMLVideoElement, Props>(function LiveStage(
       {chrome}
       <div className="fams-kiosk-stage">
         <video ref={videoRef} autoPlay muted playsInline className="fams-kiosk-video" />
-        {status === 'scanning' && (
-          <button
-            type="button"
-            className={`fams-kiosk-lunch${lunchSelected ? ' is-selected' : ''}`}
-            aria-pressed={lunchSelected}
-            onClick={onToggleLunch}
-          >
-            {lunchSelected ? 'Cancel lunch' : 'Lunch'}
-          </button>
-        )}
         <div className="fams-kiosk-stage-footer">
           <span className="fams-kiosk-stage-label">
             {status === 'processing'
               ? 'Processing…'
               : status === 'sleeping'
                 ? 'Sleeping'
-                : status === 'scanning' && lunchSelected
-                  ? 'Going to lunch: face the camera'
-                  : message || 'Face the camera'}
+                : message || 'Face the camera'}
             <span className="fams-kiosk-stage-notice">Punch photos are kept for {photoRetentionDays} days</span>
           </span>
           {status === 'processing' && (

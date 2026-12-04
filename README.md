@@ -127,7 +127,7 @@ Each accepted punch flips the worker's state: check-in, then check-out. A worker
 ### Shifts, lunch and refused punches
 
 - **Shifts:** time inside the worker's assigned shift is normal time; time before it starts or after it ends is overtime, paid at the worker's overtime rate. Working the whole shift earns the full daily wage, less earns proportionally less. A worker with no shift is treated as 9 am to 5 pm, so give night workers a night shift. Each punch keeps the shift times it was made under.
-- **Lunch:** tap **Lunch**, then face the camera. The next normal scan ends lunch. 30 minutes of lunch per shift are paid ("Lunch Break Duration" under Settings); turn "Don't pay lunch time" off to pay all of it. Tea breaks are paid.
+- **Lunch and tea:** workers do not scan for them. Someone who stays checked in is paid through lunch. A scan during lunch counts as a check-out, and the time until the next check-in is unpaid. Lunch added by hand under Corrections is paid up to "Lunch Break Duration" per shift (30 minutes by default; turn "Don't pay lunch time" off to pay all of it).
 - **The shift cycle:** a check-in counts for a day's shift from 6 hours before it starts. That day can be checked out until 3 hours before the worker's next shift (6 am for a 9 am shift, 5 pm for an 8 pm shift). A later scan starts a new day and the unfinished one is flagged as forgotten.
 - **Flagged for review:** forgotten check-out, a shift over 16 hours, lunch over 2 hours, a second lunch, a check-out close to the next shift after the worker had already checked out once (it may really be the next day's arrival), an offline punch that arrived after later ones, and a kiosk time more than 1 hour old (72 hours for offline punches).
 - **Refused:** deactivated workers, repeated punches and other punches the server cannot take are written to the audit log. The kiosk lists refused offline punches under "not accepted".
@@ -193,7 +193,7 @@ All routes are under `/api`. Most require a session or kiosk token.
 
 ```bash
 cd backend && npm test    # type check, build, regression scripts
-cd frontend && npm test   # kiosk rules, live check, lunch and offline queue (Node 22.18 or newer)
+cd frontend && npm test   # kiosk rules, live check and offline queue (Node 22.18 or newer)
 ```
 
 GitHub Actions runs both, plus the frontend build, on every pull request.
