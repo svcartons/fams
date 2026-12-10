@@ -16,6 +16,8 @@ export type Company = {
 };
 
 const IDLE_MS = 10 * 60 * 1000;
+/** Pools open at once, at 3 connections each. Compose allows PostgreSQL 20 in all. */
+const MAX_POOLS = Number(process.env.MAX_COMPANY_POOLS) || 5;
 const context = new AsyncLocalStorage<Company>();
 const clients = new Map<string, { client: PrismaClient; usedAt: number }>();
 let single: PrismaClient | null = null;
@@ -63,12 +65,20 @@ export function companyClient(): PrismaClient {
   if (!company) throw new Error('No company in this context');
   let entry = clients.get(company.dbName);
   if (!entry) {
+    while (clients.size >= MAX_POOLS) closeOldest();
     const url = databaseUrl(process.env.DATABASE_URL || '', company.dbName);
     entry = { client: new PrismaClient({ datasources: { db: { url } } }), usedAt: 0 };
     clients.set(company.dbName, entry);
   }
   entry.usedAt = Date.now();
   return entry.client;
+}
+
+/** A closed client reconnects by itself if a request still holds it. */
+function closeOldest(): void {
+  const [dbName, entry] = [...clients].sort((a, b) => a[1].usedAt - b[1].usedAt)[0];
+  clients.delete(dbName);
+  entry.client.$disconnect().catch(() => {});
 }
 
 /** Closes the connections of companies nobody has used for a while. */

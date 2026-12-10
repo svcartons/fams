@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
-import { currentCompany, hasDatabase, isMultiCompany } from '../core/tenant';
+import { companyKey, currentCompany, hasDatabase, isMultiCompany } from '../core/tenant';
 import { releaseUsername, reserveUsername } from '../core/registry';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -70,7 +70,9 @@ function enforceEnrolledMfa(
 
 async function issueAuthResponse(res: Response, user: AuthUserPayload) {
   const jwtExpirySetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_jwt_expiry' } });
-  const jwtExpiryMins = jwtExpirySetting ? Number(jwtExpirySetting.value) : 480;
+  // An admin types this: anything unusable means the default, and 30 days is the most
+  const configured = Math.floor(Number(jwtExpirySetting?.value));
+  const jwtExpiryMins = configured > 0 ? Math.min(configured, 30 * 24 * 60) : 480;
 
   const token = jwt.sign(
     {
@@ -104,6 +106,18 @@ async function issueAuthResponse(res: Response, user: AuthUserPayload) {
     },
   });
 }
+
+// Usernames are shared by all companies, so "taken" answers are limited: they name other people's
+const taken = new Map<number, { count: number; resetAt: number }>();
+const tooManyTaken = (now = Date.now()) => {
+  const window = taken.get(companyKey());
+  return !!window && now < window.resetAt && window.count >= 10;
+};
+const countTaken = (now = Date.now()) => {
+  const window = taken.get(companyKey());
+  if (!window || now >= window.resetAt) taken.set(companyKey(), { count: 1, resetAt: now + 60 * 60 * 1000 });
+  else window.count += 1;
+};
 
 // Brute-force protection for password sign-in (per address and per account)
 const loginLockout = new LoginLockout();
@@ -196,7 +210,7 @@ router.post('/login', async (req: Request, res: Response) => {
     if (mfa) return;
 
     loginLockout.clear(keys);
-    return issueAuthResponse(res, user!);
+    return await issueAuthResponse(res, user!);
   } catch (err) {
     res.status(500).json({ error: 'Login failed' });
   }
@@ -366,7 +380,7 @@ router.post('/google', async (req: Request, res: Response) => {
 
     if (enforceEnrolledMfa(res, user, otp)) return;
 
-    return issueAuthResponse(res, user);
+    return await issueAuthResponse(res, user);
   } catch (err: any) {
     console.error('[Google Auth]', err?.message || err);
     return res.status(401).json({ error: 'Google Sign-In failed' });
@@ -495,33 +509,45 @@ router.get('/session', authenticateToken, async (req: Request, res: Response) =>
 });
 
 router.post('/mfa/setup', authenticateToken, async (req: Request, res: Response) => {
-  const authUser = (req as any).user;
-  if (!['admin', 'hr', 'supervisor'].includes(authUser?.role)) {
-    return res.status(403).json({ error: 'MFA setup requires a privileged user' });
+  try {
+    const authUser = (req as any).user;
+    if (!['admin', 'hr', 'supervisor'].includes(authUser?.role)) {
+      return res.status(403).json({ error: 'MFA setup requires a privileged user' });
+    }
+    const secret = generateTotpSecret();
+    await prisma.user.update({ where: { id: authUser.id }, data: { mfaSecret: secret, mfaEnabled: false } });
+    const issuer = encodeURIComponent('FAMS');
+    const account = encodeURIComponent(authUser.username);
+    res.json({ secret, otpauthUrl: `otpauth://totp/${issuer}:${account}?secret=${secret}&issuer=${issuer}` });
+  } catch (err) {
+    if (!res.headersSent) res.status(500).json({ error: 'Could not change two-step sign-in' });
   }
-  const secret = generateTotpSecret();
-  await prisma.user.update({ where: { id: authUser.id }, data: { mfaSecret: secret, mfaEnabled: false } });
-  const issuer = encodeURIComponent('FAMS');
-  const account = encodeURIComponent(authUser.username);
-  res.json({ secret, otpauthUrl: `otpauth://totp/${issuer}:${account}?secret=${secret}&issuer=${issuer}` });
 });
 
 router.post('/mfa/enable', authenticateToken, async (req: Request, res: Response) => {
-  const authUser = (req as any).user;
-  const user = await prisma.user.findUnique({ where: { id: authUser.id } });
-  if (!user?.mfaSecret || !verifyTotp(user.mfaSecret, String(req.body.otp || ''))) {
-    return res.status(400).json({ error: 'Invalid authenticator code' });
+  try {
+    const authUser = (req as any).user;
+    const user = await prisma.user.findUnique({ where: { id: authUser.id } });
+    if (!user?.mfaSecret || !verifyTotp(user.mfaSecret, String(req.body.otp || ''))) {
+      return res.status(400).json({ error: 'Invalid authenticator code' });
+    }
+    await prisma.user.update({ where: { id: authUser.id }, data: { mfaEnabled: true } });
+    res.json({ message: 'MFA enabled' });
+  } catch (err) {
+    if (!res.headersSent) res.status(500).json({ error: 'Could not change two-step sign-in' });
   }
-  await prisma.user.update({ where: { id: authUser.id }, data: { mfaEnabled: true } });
-  res.json({ message: 'MFA enabled' });
 });
 
 router.post('/mfa/disable', authenticateToken, async (req: Request, res: Response) => {
-  const authUser = (req as any).user;
-  // Users may disable their own MFA; admins may disable any (currently self-only endpoint).
-  if (!authUser?.id) return res.status(401).json({ error: 'Access token required' });
-  await prisma.user.update({ where: { id: authUser.id }, data: { mfaEnabled: false, mfaSecret: null } });
-  res.json({ message: 'MFA disabled' });
+  try {
+    const authUser = (req as any).user;
+    // Users may disable their own MFA; admins may disable any (currently self-only endpoint).
+    if (!authUser?.id) return res.status(401).json({ error: 'Access token required' });
+    await prisma.user.update({ where: { id: authUser.id }, data: { mfaEnabled: false, mfaSecret: null } });
+    res.json({ message: 'MFA disabled' });
+  } catch (err) {
+    if (!res.headersSent) res.status(500).json({ error: 'Could not change two-step sign-in' });
+  }
 });
 
 // POST /api/auth/change-password - Self-service password change / set
@@ -687,7 +713,11 @@ router.post('/users', authenticateToken, async (req: Request, res: Response) => 
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
+    if (tooManyTaken()) {
+      return res.status(429).json({ error: 'Too many taken usernames. Try again in an hour.' });
+    }
     if (!(await reserveUsername(username))) {
+      countTaken();
       return res.status(409).json({ error: 'Username already exists. Try another, such as name.company' });
     }
     let user;

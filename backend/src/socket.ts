@@ -1,7 +1,7 @@
 import { Server as SocketIOServer } from 'socket.io';
 import { Server as HttpServer } from 'http';
-import jwt from 'jsonwebtoken';
 import prisma from './db';
+import { verifySession } from './core/session';
 import { companyOfToken } from './core/resolveCompany';
 import { companyKey, isMultiCompany, runAsCompany } from './core/tenant';
 import { isAllowedOrigin } from './utils/allowedOrigins';
@@ -55,10 +55,9 @@ export const initSocket = (server: HttpServer) => {
       const token = supplied || (cookieToken ? decodeURIComponent(cookieToken) : null);
       if (!token) return rejectAuth(next, 'missing_token', 'Authentication required');
 
-      const secret = process.env.JWT_SECRET || 'fams-development-only-secret-change-me';
       let claims: { id?: string; role?: string };
       try {
-        claims = jwt.verify(token, secret) as { id?: string; role?: string };
+        claims = verifySession(token) as { id?: string; role?: string };
       } catch {
         return rejectAuth(next, 'invalid_token', 'Invalid or expired session');
       }

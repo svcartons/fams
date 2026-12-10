@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
 import prisma from '../db';
+import { verifySession } from '../core/session';
 import { hasDatabase } from '../core/tenant';
 import { getRequestToken, SESSION_COOKIE } from '../utils/requestToken';
 import { getIp, isPrivateIp } from '../utils/helpers';
@@ -10,7 +10,6 @@ const configuredSecret = process.env.JWT_SECRET;
 if (process.env.NODE_ENV === 'production' && (!configuredSecret || configuredSecret.length < 32)) {
   throw new Error('JWT_SECRET must be configured with at least 32 characters in production');
 }
-const JWT_SECRET = configuredSecret || 'fams-development-only-secret-change-me';
 
 export interface AuthUser {
   id: string;
@@ -89,14 +88,15 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
   }
 
   // 2. Otherwise verify as supervisor/admin JWT
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) {
-      return res.status(403).json({ error: 'Invalid or expired token' });
-    }
-    // @ts-ignore
-    req.user = { ...(user as AuthUser), authType: 'user' } as AuthUser;
-    next();
-  });
+  let user: AuthUser;
+  try {
+    user = verifySession(token) as unknown as AuthUser;
+  } catch {
+    return res.status(403).json({ error: 'Invalid or expired token' });
+  }
+  // @ts-ignore
+  req.user = { ...user, authType: 'user' } as AuthUser;
+  next();
 };
 
 export const authorizeRoles = (...roles: string[]) => (req: Request, res: Response, next: NextFunction) => {

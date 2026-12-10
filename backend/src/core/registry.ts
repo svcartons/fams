@@ -13,7 +13,11 @@ let registry: PrismaClient | null = null;
 function db(): PrismaClient {
   const url = process.env.REGISTRY_DATABASE_URL;
   if (!url) throw new Error('REGISTRY_DATABASE_URL is not set');
-  registry ??= new PrismaClient({ datasources: { db: { url } } });
+  if (!registry) {
+    const pooled = new URL(url);
+    pooled.searchParams.set('connection_limit', '2');
+    registry = new PrismaClient({ datasources: { db: { url: pooled.toString() } } });
+  }
   return registry;
 }
 
@@ -65,8 +69,13 @@ export async function companyForUsername(username: string): Promise<CompanyRecor
 }
 
 export async function addCompany(name: string, isFirst: boolean, dbName: string | null): Promise<number> {
-  const rows = await db().$queryRaw<{ id: number }[]>`
-    INSERT INTO companies (name, db_name, status, is_first) VALUES (${name}, ${dbName}, 'creating', ${isFirst}) RETURNING id`;
+  // The first company is always number 1, however many tries it takes: kiosks rely on it
+  const rows = isFirst
+    ? await db().$queryRaw<{ id: number }[]>`
+        INSERT INTO companies (id, name, db_name, status, is_first) VALUES (1, ${name}, ${dbName}, 'creating', true) RETURNING id`
+    : await db().$queryRaw<{ id: number }[]>`
+        INSERT INTO companies (name, db_name, status, is_first) VALUES (${name}, ${dbName}, 'creating', false) RETURNING id`;
+  if (isFirst) await db().$executeRaw`SELECT setval('companies_id_seq', 1)`;
   forgetCompanies();
   return rows[0].id;
 }

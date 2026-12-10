@@ -171,6 +171,11 @@ async function gracefulShutdown(signal: string) {
   process.exit(0);
 }
 
+// One server serves every company: a missed error in one request must not stop it
+process.on('unhandledRejection', (reason) => {
+  logger.error('unhandled rejection', { message: (reason as Error)?.message });
+});
+
 process.on('SIGTERM', () => {
   void gracefulShutdown('SIGTERM');
 });

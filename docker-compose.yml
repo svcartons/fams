@@ -15,6 +15,7 @@ services:
       - DATABASE_URL=postgresql://fams_user:${POSTGRES_PASSWORD}@postgres:5432/fams_db?schema=public&connection_limit=5&pool_timeout=20
       # Set only to serve several companies; see README "Several companies"
       - REGISTRY_DATABASE_URL=${REGISTRY_DATABASE_URL:-}
+      - CORS_ORIGIN=${CORS_ORIGIN:-}
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET to a random value of at least 32 characters}
       - BIOMETRIC_ENCRYPTION_KEY=${BIOMETRIC_ENCRYPTION_KEY:?Set BIOMETRIC_ENCRYPTION_KEY to a random value}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}

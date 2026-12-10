@@ -7,6 +7,7 @@ import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { getRequestToken } from '../utils/requestToken';
 import { logger } from '../utils/logger';
+import { sessionSecret } from './session';
 import { companyById, companyForUsername, firstCompany, type CompanyRecord } from './registry';
 import { isMultiCompany, runAsCompany } from './tenant';
 
@@ -36,8 +37,6 @@ async function companyForToken(token: string, secret: string): Promise<CompanyRe
   if (claims.company === undefined) return firstCompany();
   return typeof claims.company === 'number' ? companyById(claims.company) : undefined;
 }
-
-export const sessionSecret = () => process.env.JWT_SECRET || 'fams-development-only-secret-change-me';
 
 export async function companyOfToken(token: string): Promise<CompanyRecord | undefined> {
   const company = await companyForToken(token, sessionSecret());

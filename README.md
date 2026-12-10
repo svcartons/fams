@@ -187,7 +187,9 @@ One server can serve several companies, each with its own database, users, worke
 4. Start the server with `node dist/migrate.js && node dist/index.js` (the Docker image already does this).
 5. Check that an existing user can sign in and the kiosk can punch.
 
-To go back, unset `REGISTRY_DATABASE_URL`.
+To go back, unset `REGISTRY_DATABASE_URL`. Everyone signs in again.
+
+With several companies, webhooks must be public `https` addresses, and each company can send 20 alert emails an hour to at most 5 recipients. `MAX_COMPANY_POOLS` (default 5) caps how many company databases are connected at once, at 3 connections each; raise it with the PostgreSQL connection limit.
 
 **Day to day**
 

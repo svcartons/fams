@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,9 +83,19 @@ try {
   await ok('POST', '/api/workers', { token: oldSession, body: worker('F1', 'First Worker') });
   await ok('POST', '/api/workers', { token: oldSession, body: worker('F2', 'Only First') });
   const oldKiosk = (await ok('GET', '/api/settings/kiosk-bootstrap')).token;
+  // A malformed cookie from anyone must not take the server down
+  assert.equal((await call('GET', '/api/auth/session', { headers: { cookie: 'fams_session=%' } })).status, 401);
+  await ok('GET', '/api/health');
+
+  // A first attempt at setting up that fails must not change the first company's number
+  const clash = { username: 'Boss', password: 'staff-password-1', name: 'Clash', role: 'supervisor' };
+  await ok('POST', '/api/auth/users', { token: oldSession, body: clash });
+  assert.throws(() => company(['init', 'First Co']), /differ only in capitals/);
+  const clashing = (await ok('GET', '/api/auth/users', { token: oldSession })).find((u) => u.username === 'Boss');
+  await ok('DELETE', `/api/auth/users/${clashing.id}`, { token: oldSession });
   await stop();
 
-  company(['init', 'First Co']);
+  assert.match(company(['init', 'First Co']), /is company 1,/);
   assert.match(company(['add', 'Acme', 'acme'], 'acme-password-1'), /company 2/);
   assert.throws(() => company(['add', 'Copycat', 'BOSS'], 'copy-password-1'), /already taken/);
   assert.doesNotMatch(company(['list']), /Copycat/);
@@ -179,6 +190,50 @@ try {
   assert.equal((await call('POST', '/api/auth/setup', { body: newUser('intruder') })).status, 403);
   assert.ok((await call('GET', '/api/workers', {})).status === 401);
 
+  // Nothing a company admin saves may crash the server the others share
+  await ok('PUT', '/api/settings', { token: acme, body: { sec_jwt_expiry: 'x' } });
+  assert.ok((await signIn('acme', 'acme-password-1')).body.token, 'bad lifetime falls back to the default');
+  await ok('PUT', '/api/settings', { token: acme, body: { sec_jwt_expiry: '99999999' } });
+  const lifetime = jwt.decode((await signIn('acme', 'acme-password-1')).body.token);
+  assert.ok(lifetime.exp - lifetime.iat <= 30 * 86400, 'lifetime is capped');
+  await ok('POST', '/api/auth/users', { token: acme, body: newUser('gone.acme') });
+  const gone = (await signIn('gone.acme', 'staff-password-1')).body.token;
+  const goneUser = (await ok('GET', '/api/auth/users', { token: acme })).find((u) => u.username === 'gone.acme');
+  await ok('DELETE', `/api/auth/users/${goneUser.id}`, { token: acme });
+  for (const action of ['setup', 'enable', 'disable']) {
+    assert.ok((await call('POST', `/api/auth/mfa/${action}`, { token: gone, body: {} })).status < 600);
+    await ok('GET', '/api/health');
+  }
+  assert.equal((await call('GET', '/api/auth/session', { headers: { cookie: 'fams_session=%' } })).status, 401);
+
+  // Naming a company in a made-up kiosk token reveals nothing of it
+  const anonymous = await ok('GET', '/api/settings', { token: 'fams-kiosk-2.junk' });
+  assert.equal(anonymous.perm_supervisor_worker_view, 'true');
+
+  // A webhook cannot be used to reach this server's own network
+  let hits = 0;
+  const internal = createServer((_req, res) => res.end());
+  internal.on('connection', () => { hits += 1; });
+  await new Promise((r) => internal.listen(0, '127.0.0.1', r));
+  for (const [scheme, host] of ['http', 'https'].flatMap((s) => ['127.0.0.1', 'localhost', '[::1]'].map((h) => [s, h]))) {
+    await ok('PUT', '/api/settings', { token: acme, body: { notif_webhook_url: `${scheme}://${host}:${internal.address().port}/x`, notif_quiet_hours: 'false', notif_channel: 'webhook' } });
+    await new Promise((r) => setTimeout(r, 100));
+    await ok('POST', '/api/workers', { token: acme, body: worker(`W-${scheme}-${host}`, 'Alert me') });
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  internal.close();
+  assert.equal(hits, 0, 'no request to an internal address');
+  const { isPublicAddress } = require('../dist/utils/outbound.js');
+  for (const a of ['10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::ffff:127.0.0.1', 'fd00::1', 'fe80::1', '::', '2002:7f00:1::']) {
+    assert.equal(isPublicAddress(a), false, a);
+  }
+  for (const a of ['8.8.8.8', '2606:4700:4700::1111']) assert.equal(isPublicAddress(a), true, a);
+
+  // Guessing which names other companies use runs out
+  let refused;
+  for (let i = 0; i < 15; i++) refused = await call('POST', '/api/auth/users', { token: acme, body: newUser('boss') });
+  assert.equal(refused.status, 429);
+
   // A disabled company is shut out; the other carries on
   await stop();
   company(['disable', '2']);
@@ -186,7 +241,17 @@ try {
   assert.equal((await call('GET', '/api/workers', { token: acme })).status, 403);
   assert.equal((await call('GET', '/api/workers/faces', { token: unlock.token })).status, 403);
   assert.equal((await signIn('acme', 'acme-password-1')).status, 401);
-  assert.ok((await signIn('boss', 'boss-password-1')).body.token);
+  const withCompany = (await signIn('boss', 'boss-password-1')).body.token;
+  assert.ok(withCompany);
+
+  // Turning the setting off again: no session from the shared server is accepted
+  await stop();
+  await start(env);
+  for (const token of [acme, withCompany]) {
+    assert.equal((await call('GET', '/api/auth/users', { token })).status, 403);
+    assert.equal((await ok('GET', '/api/settings', { token })).notif_webhook_url, undefined);
+  }
+  assert.ok((await signIn('boss', 'boss-password-1')).body.token, 'signing in again works');
 
   console.log('company isolation checks passed');
 } finally {
