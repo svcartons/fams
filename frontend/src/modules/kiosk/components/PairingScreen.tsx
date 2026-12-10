@@ -174,6 +174,8 @@ export function PairingScreen({
           <AuthSubmit loading={unlocking}>Set up this device</AuthSubmit>
         </form>
 
+        <a href="/privacy" className="fams-auth-link block text-center text-[12px] my-2">Privacy policy</a>
+
         <div
           ref={googleBtnRef}
           className="fams-kiosk-google-host"
