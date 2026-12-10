@@ -10,6 +10,7 @@ import {
   buildSalaryPeriodReport,
   resolvePeriodBounds,
 } from '../utils/salaryPeriod';
+import { indiaClock } from '../utils/indiaTime';
 
 const router = Router();
 
@@ -72,8 +73,7 @@ router.get('/daily', async (req: Request, res: Response) => {
       orderBy: { employeeCode: 'asc' },
     });
 
-    const fmtTime = (d: Date) =>
-      d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const fmtTime = indiaClock;
 
     const durationStr = (ms: number) => {
       const mins = Math.floor(ms / 60000);
@@ -141,7 +141,7 @@ router.get('/month-summary', async (req: Request, res: Response) => {
     const monthStr = req.query.month as string;
     const [y, m] = monthStr
       ? monthStr.split('-').map(Number)
-      : [new Date().getFullYear(), new Date().getMonth() + 1];
+      : (await getTodayWorkDate()).split('-').map(Number);
 
     const daysInMonth = new Date(y, m, 0).getDate();
     const ps = await getPayrollSettings();
