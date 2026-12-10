@@ -3,6 +3,7 @@ import prisma from '../db';
 import { getSettingsMap } from './settingsCache';
 import { settingBool } from './settingsDefaults';
 import { mayEmail, postWebhook } from './outbound';
+import { indiaMinutes } from './indiaTime';
 
 function parseTimeToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
@@ -13,8 +14,7 @@ function isQuietHours(settings: Record<string, string>): boolean {
   if (!settingBool(settings, 'notif_quiet_hours', false)) return false;
   const start = parseTimeToMinutes(settings.notif_quiet_start || '22:00');
   const end = parseTimeToMinutes(settings.notif_quiet_end || '06:00');
-  const now = new Date();
-  const mins = now.getHours() * 60 + now.getMinutes();
+  const mins = indiaMinutes(new Date());
   if (start <= end) {
     return mins >= start && mins < end;
   }
