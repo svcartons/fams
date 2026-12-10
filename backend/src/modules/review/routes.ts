@@ -19,8 +19,8 @@ function sendDecision(res: Response, decision: Decision) {
   if (decision === 'not_pending') return res.status(409).json({ error: 'This punch is not waiting for review' });
   if (decision === 'needs_checkout') return res.status(409).json({ error: 'Add the check-out first' });
   try {
-    const { getIO } = require('../../socket');
-    getIO().emit('bulk_sync_complete', { merged: 0, skipped: 0, failed: 0 }); // dashboards re-fetch
+    const { emitToCompany } = require('../../socket');
+    emitToCompany('bulk_sync_complete', { merged: 0, skipped: 0, failed: 0 }); // dashboards re-fetch
   } catch (_) {}
   return res.json({ ok: true });
 }

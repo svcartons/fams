@@ -1,9 +1,17 @@
 import crypto from 'crypto';
 import prisma from '../db';
+import { companyKey } from '../core/tenant';
 import { clearSettingsCache } from './settingsCache';
 
 /** Fixed token shipped by older versions; any install still using it is rotated. */
 const LEGACY_FIXED_TOKEN = 'fams-kiosk-secure-device-token';
+
+/** A new device credential. With several companies it names its company. */
+export function newKioskToken(): string {
+  const secret = crypto.randomBytes(16).toString('hex');
+  const company = companyKey();
+  return company ? `fams-kiosk-${company}.${secret}` : `fams-kiosk-${secret}`;
+}
 
 /**
  * Ensure `sec_kiosk_token` holds a random `fams-kiosk-*` credential,
@@ -13,7 +21,7 @@ export async function ensureKioskTokenSetting(): Promise<string> {
   const existing = (await prisma.systemSetting.findUnique({ where: { key: 'sec_kiosk_token' } }))?.value?.trim();
   if (existing && existing !== LEGACY_FIXED_TOKEN) return existing;
 
-  const token = `fams-kiosk-${crypto.randomBytes(16).toString('hex')}`;
+  const token = newKioskToken();
   await prisma.systemSetting.upsert({
     where: { key: 'sec_kiosk_token' },
     update: { value: token },

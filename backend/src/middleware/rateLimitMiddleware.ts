@@ -19,6 +19,7 @@ export async function rateLimitMiddleware(req: Request, res: Response, next: Nex
       (url.includes('/auth/login') ||
         url.includes('/auth/google') ||
         url.includes('/auth/setup') ||
+        url.includes('/auth/kiosk-unlock') ||
         url.includes('/auth/forgot-password') ||
         url.includes('/auth/kiosk-google'));
 

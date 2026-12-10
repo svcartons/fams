@@ -1,20 +1,15 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { companyClient } from './core/tenant';
 
-// Cap connection pool at 5 to avoid exhausting max_connections=20 on the low-memory PG config.
-// pool_timeout=20 means idle connections are released after 20 seconds.
-// These can also be set via DATABASE_URL query params (connection_limit=5&pool_timeout=20)
-// which docker-compose.yml already does for production; this object config covers dev/.env runs.
-const prisma = new PrismaClient({
-  datasources: {
-    db: {
-      url: (() => {
-        const base = process.env.DATABASE_URL || '';
-        // Avoid double-adding params if docker-compose already injects them
-        if (base.includes('connection_limit')) return base;
-        const sep = base.includes('?') ? '&' : '?';
-        return `${base}${sep}connection_limit=5&pool_timeout=20`;
-      })(),
-    },
+/**
+ * The database of the company in this request or job. Every use looks the company up
+ * again, so nothing that imports this can hold on to another company's connection.
+ */
+const prisma = new Proxy({} as PrismaClient, {
+  get(_target, property) {
+    const client = companyClient();
+    const value = Reflect.get(client, property);
+    return typeof value === 'function' ? value.bind(client) : value;
   },
 });
 

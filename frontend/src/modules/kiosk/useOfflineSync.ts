@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bulkSyncAttendance } from './api';
 import {
+  getHeldCount,
   getPendingCount,
   getQueuedEvents,
   getRejected,
@@ -20,10 +21,13 @@ export function useOfflineSync(opts: { enabled: boolean; polling: boolean; onAut
   const [pendingCount, setPendingCount] = useState(0);
   const [rejected, setRejected] = useState<KioskQueuedEvent[]>([]);
 
+  const [heldCount, setHeldCount] = useState(0);
+
   const refreshPendingCount = useCallback(async () => {
     try {
       setRejected(await getRejected());
       setPendingCount(await getPendingCount());
+      setHeldCount(await getHeldCount());
     } catch {
       /* ignore */
     }
@@ -65,5 +69,5 @@ export function useOfflineSync(opts: { enabled: boolean; polling: boolean; onAut
     return () => clearInterval(id);
   }, [opts.enabled, opts.polling, sync]);
 
-  return { online, pendingCount, rejected, refreshPendingCount, sync };
+  return { online, pendingCount, heldCount, rejected, refreshPendingCount, sync };
 }

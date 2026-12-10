@@ -2,16 +2,18 @@ import { useState } from 'react';
 import { AlertTriangle, Wifi, WifiOff } from 'lucide-react';
 import { PwaInstallButton } from '../../../app/components/PwaInstallButton';
 import type { KioskQueuedEvent } from '../offlineQueue';
+import { getKioskCompanyName } from '../token';
 
-type Props = { clock: string; online: boolean; pendingCount: number; rejected: KioskQueuedEvent[] };
+type Props = { clock: string; online: boolean; pendingCount: number; heldCount: number; rejected: KioskQueuedEvent[] };
 
-export function KioskChrome({ clock, online, pendingCount, rejected }: Props) {
+export function KioskChrome({ clock, online, pendingCount, heldCount, rejected }: Props) {
+  const company = getKioskCompanyName();
   const [showRejected, setShowRejected] = useState(false);
   return (
     <header className="fams-kiosk-chrome">
       <div className="fams-kiosk-chrome-brand">
         <span className="fams-kiosk-chrome-title">FAMS</span>
-        <span className="fams-kiosk-chrome-sub">Floor kiosk</span>
+        <span className="fams-kiosk-chrome-sub truncate max-w-[40vw]" title={company ?? undefined}>{company ?? 'Floor kiosk'}</span>
       </div>
       <div className="fams-kiosk-chrome-meta">
         <PwaInstallButton variant="chrome" />
@@ -23,6 +25,11 @@ export function KioskChrome({ clock, online, pendingCount, rejected }: Props) {
         {pendingCount > 0 && (
           <span className="fams-kiosk-badge is-pending">
             {pendingCount} waiting to sync
+          </span>
+        )}
+        {heldCount > 0 && (
+          <span className="fams-kiosk-badge is-pending">
+            {heldCount} saved for another company
           </span>
         )}
         {rejected.length > 0 && (

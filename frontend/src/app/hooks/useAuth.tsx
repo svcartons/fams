@@ -18,6 +18,7 @@ export interface User {
   authProvider?: string;
   mfaEnabled?: boolean;
   mfaEnrollmentSuggested?: boolean;
+  companyName?: string;
 }
 
 interface AuthContextType {

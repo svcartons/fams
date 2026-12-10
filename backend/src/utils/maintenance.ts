@@ -8,16 +8,20 @@ import {
 import { getSettingsMap } from './settingsCache';
 import { getTodayWorkDate } from '../modules/punches';
 import { logger } from './logger';
+import { forEachCompany } from '../core/registry';
+import { currentCompany } from '../core/tenant';
 import { checkMissedPunches, enforceSnapshotRetention, flagForgottenCheckouts } from '../modules/punches';
 
 const EXPORTS_DIR = path.join(__dirname, '..', '..', 'exports');
 
+/** The first company keeps the original folder, so its old downloads still work. */
 export function getExportsDir() {
-  return EXPORTS_DIR;
+  const company = currentCompany();
+  return company && !company.isFirst ? path.join(EXPORTS_DIR, `company-${company.id}`) : EXPORTS_DIR;
 }
 
 export function snapshotPathFor(csvFilename: string) {
-  return path.join(EXPORTS_DIR, `${csvFilename}.snapshot.json`);
+  return path.join(getExportsDir(), `${csvFilename}.snapshot.json`);
 }
 
 export async function generatePayrollExportFile(opts: {
@@ -36,8 +40,9 @@ export async function generatePayrollExportFile(opts: {
   to: string;
   report: SalaryPeriodReport;
 }> {
-  if (!fs.existsSync(EXPORTS_DIR)) {
-    fs.mkdirSync(EXPORTS_DIR, { recursive: true });
+  const exportsDir = getExportsDir();
+  if (!fs.existsSync(exportsDir)) {
+    fs.mkdirSync(exportsDir, { recursive: true });
   }
 
   const settings = await getSettingsMap();
@@ -60,7 +65,7 @@ export async function generatePayrollExportFile(opts: {
   const currency = report.currency || 'INR';
   const safePeriod = bounds.label.replace(/[^\w\-–, ]/g, '').slice(0, 60);
   const filename = `payroll_${safePeriod.replace(/\s+/g, '_')}_${Date.now()}.csv`;
-  const filepath = path.join(EXPORTS_DIR, filename);
+  const filepath = path.join(exportsDir, filename);
   const snapPath = snapshotPathFor(filename);
 
   const header =
@@ -109,19 +114,18 @@ let maintenanceInterval: ReturnType<typeof setInterval> | null = null;
 
 export function initMaintenanceSchedulers(): void {
   if (maintenanceInterval) return;
+  const jobs: [string, () => Promise<unknown>][] = [
+    ['missed punch', () => checkMissedPunches()],
+    ['forgotten check-out', () => flagForgottenCheckouts()],
+    ['biometric retention', () => enforceBiometricRetention()],
+    ['punch photo retention', () => enforceSnapshotRetention()],
+  ];
   maintenanceInterval = setInterval(() => {
-    checkMissedPunches().catch((err: unknown) => {
-      logger.error('missed punch maintenance failed', { message: (err as Error)?.message });
-    });
-    flagForgottenCheckouts().catch((err: unknown) => {
-      logger.error('forgotten check-out maintenance failed', { message: (err as Error)?.message });
-    });
-    enforceBiometricRetention().catch((err: unknown) => {
-      logger.error('biometric retention maintenance failed', { message: (err as Error)?.message });
-    });
-    enforceSnapshotRetention().catch((err: unknown) => {
-      logger.error('punch photo retention maintenance failed', { message: (err as Error)?.message });
-    });
+    for (const [name, job] of jobs) {
+      forEachCompany(job, (err, company) => {
+        logger.error(`${name} maintenance failed`, { company: company?.id, message: (err as Error)?.message });
+      });
+    }
   }, 15 * 60 * 1000);
 
   logger.info('maintenance schedulers initialized', {

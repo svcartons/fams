@@ -1,5 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
+import { currentCompany, hasDatabase, isMultiCompany } from '../core/tenant';
+import { releaseUsername, reserveUsername } from '../core/registry';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
@@ -71,7 +73,10 @@ async function issueAuthResponse(res: Response, user: AuthUserPayload) {
   const jwtExpiryMins = jwtExpirySetting ? Number(jwtExpirySetting.value) : 480;
 
   const token = jwt.sign(
-    { id: user.id, username: user.username, role: user.role, type: 'user' },
+    {
+      id: user.id, username: user.username, role: user.role, type: 'user',
+      ...(currentCompany() && { company: currentCompany()!.id }),
+    },
     JWT_SECRET,
     { expiresIn: `${jwtExpiryMins}m` }
   );
@@ -95,6 +100,7 @@ async function issueAuthResponse(res: Response, user: AuthUserPayload) {
       authProvider: user.authProvider || 'local',
       mfaEnabled: !!user.mfaEnabled,
       mfaEnrollmentSuggested,
+      companyName: currentCompany()?.name,
     },
   });
 }
@@ -159,7 +165,8 @@ router.post('/login', async (req: Request, res: Response) => {
   const recordFailure = async () => {
     const { maxAttempts, durationMins } = await lockoutSettings();
     const count = loginLockout.recordFailure(keys, maxAttempts, durationMins * 60 * 1000);
-    sendWebhookNotification(
+    // An unknown username belongs to no company, so there is nobody to alert
+    if (hasDatabase()) sendWebhookNotification(
       'notif_login_failed',
       `⚠️ *Failed Login Attempt*\n• Username: \`${username}\`\n• IP Address: \`${ip}\`\n• Attempts: \`${count}/${maxAttempts}\`${count >= maxAttempts ? ' *(LOCKED)*' : ''}`
     ).catch(() => {});
@@ -170,7 +177,8 @@ router.post('/login', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Username and password required' });
     }
 
-    const user = await prisma.user.findUnique({ where: { username } });
+    // A username no company has fails exactly like a wrong password
+    const user = hasDatabase() ? await prisma.user.findUnique({ where: { username } }) : null;
 
     // Check if user exists and password is valid (Google-only accounts have no password)
     let isValid = false;
@@ -194,10 +202,54 @@ router.post('/login', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/auth/kiosk-unlock — set up a gate tablet with the company account.
+// Returns the device token only, so the tablet never holds a signed-in session.
+router.post('/kiosk-unlock', async (req: Request, res: Response) => {
+  const ip = getIp(req);
+  const { username, password, otp } = req.body || {};
+  if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
+    return res.status(400).json({ error: 'Username and password required' });
+  }
+  const keys = LoginLockout.keysFor(ip, username);
+  const lockedMs = loginLockout.lockedForMs(keys);
+  if (lockedMs > 0) {
+    return res.status(429).json({ error: `Too many failed attempts. Try again in ${Math.ceil(lockedMs / 60000)} minutes.` });
+  }
+
+  try {
+    const user = hasDatabase() ? await prisma.user.findUnique({ where: { username } }) : null;
+    const isValid = !!user?.passwordHash && (await bcrypt.compare(password, user.passwordHash));
+    const fail = async () => {
+      const { maxAttempts, durationMins } = await lockoutSettings();
+      loginLockout.recordFailure(keys, maxAttempts, durationMins * 60 * 1000);
+    };
+    if (!isValid) {
+      await fail();
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+    const mfa = enforceEnrolledMfa(res, user!, otp);
+    if (mfa === 'invalid') await fail();
+    if (mfa) return;
+    if (user!.role !== 'admin') {
+      return res.status(403).json({ error: 'Only the company admin can set up a kiosk' });
+    }
+
+    loginLockout.clear(keys);
+    const token = await ensureKioskTokenSetting();
+    await prisma.auditLog.create({
+      data: { actor: user!.username, action: 'Kiosk Unlocked', target: 'Kiosk', details: 'Device set up by company sign-in', ipAddress: ip },
+    }).catch(() => {});
+    return res.json({ token, companyName: currentCompany()?.name });
+  } catch (err) {
+    return res.status(500).json({ error: 'Kiosk setup failed' });
+  }
+});
+
 // Public, deliberately narrow auth display configuration.
 router.get('/config', (_req: Request, res: Response) => {
   const siteName = (process.env.FAMS_SITE_NAME || '').trim();
   res.json({
+    multiCompany: isMultiCompany(),
     googleEnabled: Boolean(GOOGLE_CLIENT_ID),
     googleClientId: GOOGLE_CLIENT_ID || null,
     siteName: siteName || null,
@@ -280,7 +332,7 @@ router.post('/google', async (req: Request, res: Response) => {
         const baseUsername = email.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '') || 'admin';
         let username = baseUsername;
         let n = 0;
-        while (await prisma.user.findUnique({ where: { username } })) {
+        while ((await prisma.user.findUnique({ where: { username } })) || !(await reserveUsername(username))) {
           n += 1;
           username = `${baseUsername}${n}`;
         }
@@ -437,6 +489,7 @@ router.get('/session', authenticateToken, async (req: Request, res: Response) =>
       authProvider: user.authProvider || 'local',
       mfaEnabled: user.mfaEnabled,
       mfaEnrollmentSuggested: orgMfa && privileged && !user.mfaEnabled,
+      companyName: currentCompany()?.name,
     },
   });
 });
@@ -561,6 +614,8 @@ router.post('/onboarding-complete', authenticateToken, async (req: Request, res:
 
 // POST /api/auth/setup - Creates an initial admin if no users exist
 router.post('/setup', async (req: Request, res: Response) => {
+  // With several companies, accounts are created by the owner's command
+  if (isMultiCompany()) return res.status(403).json({ error: 'Setup already completed' });
   try {
     const count = await prisma.user.count();
     if (count > 0) {
@@ -632,9 +687,21 @@ router.post('/users', authenticateToken, async (req: Request, res: Response) => 
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
-    const user = await prisma.user.create({
-      data: { username, passwordHash, name, role, avatarUrl, email, workerId: workerId || null },
-    });
+    if (!(await reserveUsername(username))) {
+      return res.status(409).json({ error: 'Username already exists. Try another, such as name.company' });
+    }
+    let user;
+    try {
+      user = await prisma.user.create({
+        data: { username, passwordHash, name, role, avatarUrl, email, workerId: workerId || null },
+      });
+    } catch (err) {
+      // Give the name back unless this company already had it
+      if (!(await prisma.user.findFirst({ where: { username: { equals: username, mode: 'insensitive' } } }))) {
+        await releaseUsername(username);
+      }
+      throw err;
+    }
 
     // Audit Log
     await prisma.auditLog.create({
@@ -722,6 +789,7 @@ router.delete('/users/:id', authenticateToken, async (req: Request, res: Respons
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     await prisma.user.delete({ where: { id: String(req.params.id) } });
+    await releaseUsername(user.username);
 
     // Audit Log
     await prisma.auditLog.create({

@@ -55,4 +55,4 @@ ENV PORT=3001
 EXPOSE 3001
 
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/index.js"]
+CMD ["sh", "-c", "node dist/migrate.js && node dist/index.js"]

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { getGoogleClientId, kioskGooglePair } from '../api';
-import { setStoredKioskToken } from '../token';
+import { getGoogleClientId, kioskGooglePair, kioskUnlock } from '../api';
+import { setKioskCompanyName, setStoredKioskToken } from '../token';
+import { AuthField, AuthInput, AuthSubmit } from '../../../app/components/layout/AuthLayout';
 import { PwaInstallButton } from '../../../app/components/PwaInstallButton';
 
 function loadGoogleScript(): Promise<void> {
@@ -40,6 +41,29 @@ export function PairingScreen({
   const [googleConfigError, setGoogleConfigError] = useState<string | null>(null);
   const latest = useRef({ setPairError, onPaired });
   latest.current = { setPairError, onPaired };
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  const [needsOtp, setNeedsOtp] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setUnlocking(true);
+    setPairError(null);
+    try {
+      const { token, companyName } = await kioskUnlock(username.trim(), password, otp || undefined);
+      setStoredKioskToken(token);
+      setKioskCompanyName(companyName);
+      setPassword('');
+      await onPaired();
+    } catch (err: any) {
+      if (err?.code === 'MFA_REQUIRED') setNeedsOtp(true);
+      setPairError(err?.code === 'MFA_REQUIRED' ? 'Enter the 6-digit code from your authenticator app.' : err?.message || 'Sign in failed');
+    } finally {
+      setUnlocking(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -50,6 +74,7 @@ export function PairingScreen({
       try {
         const { token } = await kioskGooglePair(credential);
         setStoredKioskToken(token);
+        setKioskCompanyName(null);
         await latest.current.onPaired();
       } catch (err: any) {
         latest.current.setPairError(err?.message || 'Google Sign-In failed. Use an authorized admin account.');
@@ -112,8 +137,8 @@ export function PairingScreen({
         <p className="fams-kiosk-pair-eyebrow">FAMS</p>
         <h1 className="fams-kiosk-pair-title">Floor kiosk</h1>
         <p className="fams-kiosk-pair-copy">
-          Install this page to the home screen for a full-screen scanner. On factory
-          Wi‑Fi it unlocks automatically; off-site, an admin unlocks once with Google.
+          Install this page to the home screen for a full-screen scanner. An admin
+          signs in once to set up this device. Nobody stays signed in on it.
         </p>
 
         <PwaInstallButton variant="kiosk" />
@@ -128,6 +153,21 @@ export function PairingScreen({
             {pairError}
           </div>
         )}
+
+        <form onSubmit={handleSubmit} className="text-left">
+          <AuthField label="Username">
+            <AuthInput value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" autoCapitalize="none" required />
+          </AuthField>
+          <AuthField label="Password">
+            <AuthInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" required />
+          </AuthField>
+          {needsOtp && (
+            <AuthField label="Authenticator code">
+              <AuthInput inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} required />
+            </AuthField>
+          )}
+          <AuthSubmit loading={unlocking}>Set up this device</AuthSubmit>
+        </form>
 
         <div
           ref={googleBtnRef}

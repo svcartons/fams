@@ -6,6 +6,7 @@ export {
   reportLivenessFailed,
   bulkSyncAttendance,
   kioskGooglePair,
+  kioskUnlock,
   getGoogleClientId,
   type SystemSettings,
 } from '../../api/client';

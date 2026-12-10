@@ -5,8 +5,9 @@ import jwt from 'jsonwebtoken';
 import { sendWebhookNotification } from '../utils/notifications';
 import { clearSettingsCache, getSettingsMap } from '../utils/settingsCache';
 import { mergeSettings } from '../utils/settingsDefaults';
-import { generatePayrollExportFile } from '../utils/maintenance';
-import { ensureKioskTokenSetting } from '../utils/ensureKioskToken';
+import { generatePayrollExportFile, getExportsDir } from '../utils/maintenance';
+import { hasDatabase, isMultiCompany } from '../core/tenant';
+import { ensureKioskTokenSetting, newKioskToken } from '../utils/ensureKioskToken';
 import { getIp, isLanRequest } from '../utils/helpers';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -18,12 +19,13 @@ const JWT_SECRET = process.env.JWT_SECRET || 'fams-development-only-secret-chang
 // GET /api/settings — returns all settings merged with defaults
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const rows = await prisma.systemSetting.findMany();
+    // Before sign-in there is no company, so only the defaults are public
+    const rows = hasDatabase() ? await prisma.systemSetting.findMany() : [];
     const fromDB = Object.fromEntries(rows.map((r: any) => [r.key, r.value]));
     const merged = mergeSettings(fromDB);
 
     // Inject database URL with redacted password for security
-    let dbUrl = process.env.DATABASE_URL || '';
+    let dbUrl = isMultiCompany() ? '' : process.env.DATABASE_URL || '';
     if (dbUrl) {
       dbUrl = dbUrl.replace(/(:\/\/.*?):(.*?)@/, '$1:••••@');
     }
@@ -329,7 +331,7 @@ router.get('/payroll-exports/:id/download', authenticateToken, async (req: Reque
     const exportRow = await prisma.payrollExport.findUnique({ where: { id: String(req.params.id) } });
     if (!exportRow) return res.status(404).json({ error: 'Export not found' });
 
-    const exportsDir = path.join(__dirname, '..', '..', 'exports');
+    const exportsDir = getExportsDir();
     const filename = exportRow.filename;
     if (!filename || filename.includes('..') || filename.includes('/') || filename.includes('\\')) {
       return res.status(404).json({ error: 'Export file not found on disk' });
@@ -361,7 +363,7 @@ router.post('/regenerate-kiosk-token', authenticateToken, async (req: Request, r
     if (userRole !== 'admin') {
       return res.status(403).json({ error: 'Admin access required' });
     }
-    const token = `fams-kiosk-${crypto.randomBytes(16).toString('hex')}`;
+    const token = newKioskToken();
     await prisma.systemSetting.upsert({
       where: { key: 'sec_kiosk_token' },
       update: { value: token },
@@ -379,7 +381,8 @@ router.post('/regenerate-kiosk-token', authenticateToken, async (req: Request, r
 // Restricted to private/loopback clients (and always allowed outside production).
 router.get('/kiosk-bootstrap', async (req: Request, res: Response) => {
   try {
-    const allow = process.env.NODE_ENV !== 'production' || isLanRequest(req);
+    // With several companies a network address cannot say which one: use the company sign-in
+    const allow = !isMultiCompany() && (process.env.NODE_ENV !== 'production' || isLanRequest(req));
 
     if (!allow) {
       return res.status(403).json({
