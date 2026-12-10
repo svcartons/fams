@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { reviewReasons, reviewFields, validSnapshot, AlertLimiter, mergeReview, oldPunchFlags, withoutReason } = require('../dist/modules/punches/rules.js');
+const { reviewReasons, reviewFields, validSnapshot, AlertLimiter, mergeReview, oldPunchFlags, withoutReason, checkoutProblem } = require('../dist/modules/punches/rules.js');
 
 assert.deepEqual(reviewReasons({}), []);
 assert.deepEqual(reviewReasons({ livenessAttempts: 1 }), []);
@@ -58,5 +58,17 @@ assert.deepEqual(oldPunchFlags(hoursAgo(73), now, true), ['old_time']);
 assert.deepEqual(withoutReason('no_checkout', 'no_checkout'), { reviewReasons: null, reviewStatus: 'accepted' });
 assert.deepEqual(withoutReason('retried,no_checkout', 'no_checkout'), { reviewReasons: 'retried', reviewStatus: 'pending' });
 assert.deepEqual(withoutReason('liveness_off,no_checkout', 'no_checkout'), { reviewReasons: 'liveness_off', reviewStatus: 'accepted' });
+
+// A check-out added from the review card
+{
+  const at = (s) => new Date(`2026-12-0${s}+05:30`);
+  const problem = (when) => checkoutProblem(at('2T20:00:00'), at('3T17:00:00'), when, at('5T12:00:00'));
+  assert.equal(problem(at('3T05:00:00')), null);
+  assert.equal(problem(at('3T17:00:00')), null);
+  assert.match(problem(at('2T20:00:00')), /after the check-in/);
+  assert.match(problem(at('3T17:01:00')), /too late/);
+  assert.match(problem(new Date('nonsense')), /valid time/);
+  assert.match(checkoutProblem(at('2T09:00:00'), at('3T06:00:00'), at('2T18:00:00'), at('2T17:00:00')), /future/);
+}
 
 console.log('punch review checks passed');

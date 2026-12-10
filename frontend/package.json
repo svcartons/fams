@@ -6,7 +6,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
-    "test": "node scripts/test-kiosk-rules.mjs && node scripts/test-kiosk-settings.mjs && node scripts/test-kiosk-punch.mjs && node scripts/test-wake-lock.mjs && node scripts/test-liveness.mjs && node scripts/test-challenge.mjs && node scripts/test-deploy-routes.mjs && node scripts/test-live-stats.mjs"
+    "test": "node scripts/test-kiosk-rules.mjs && node scripts/test-kiosk-settings.mjs && node scripts/test-kiosk-punch.mjs && node scripts/test-wake-lock.mjs && node scripts/test-liveness.mjs && node scripts/test-challenge.mjs && node scripts/test-deploy-routes.mjs && node scripts/test-live-stats.mjs && node scripts/test-incomplete-days.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.2.3",

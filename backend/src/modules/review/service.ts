@@ -2,6 +2,7 @@
 import prisma from '../../db';
 import { writeAuditLog } from '../../utils/audit';
 import { decryptBiometric } from '../../utils/biometricCrypto';
+import { checkoutState } from '../punches';
 
 const REFUSED_DAYS = 7;
 
@@ -23,8 +24,14 @@ export async function getQueue() {
     select: { id: true, name: true, employeeCode: true },
   });
   const byId = new Map(workers.map((w) => [w.id, w]));
+  const states = await Promise.all(
+    events.map((e) => (e.reviewReasons?.split(',').includes('no_checkout') ? checkoutState(e) : null)),
+  );
   return {
-    pending: events.map((e) => ({
+    pending: events.map((e, i) => ({
+      missingCheckout: states[i]?.missing ?? false,
+      checkoutPending: states[i]?.pending ?? false,
+      shiftEndsAt: states[i]?.shiftEndsAt ?? null,
       eventId: e.id,
       workerId: e.workerId,
       workerName: e.worker.name,
@@ -56,7 +63,7 @@ export async function getReferencePhoto(workerId: string): Promise<string | null
   return worker?.avatarPhoto ?? null;
 }
 
-export type Decision = 'done' | 'not_found' | 'not_pending';
+export type Decision = 'done' | 'not_found' | 'not_pending' | 'needs_checkout';
 type Actor = { name: string; ipAddress: string };
 
 async function findPending(eventId: string) {
@@ -68,7 +75,15 @@ async function findPending(eventId: string) {
 export async function acceptPunch(eventId: string, actor: Actor): Promise<Decision> {
   const event = await findPending(eventId);
   if (typeof event === 'string') return event;
-  await prisma.attendanceEvent.update({ where: { id: eventId }, data: { reviewStatus: 'accepted' } });
+  const reasons = event.reviewReasons?.split(',') ?? [];
+  if (reasons.includes('no_checkout') && (await checkoutState(event)).missing) {
+    // Accept settles the other reasons only; "Live check off" is a note, not a reason
+    if (!reasons.some((r) => r !== 'no_checkout' && r !== 'liveness_off')) return 'needs_checkout';
+    const left = reasons.filter((r) => r === 'no_checkout' || r === 'liveness_off');
+    await prisma.attendanceEvent.update({ where: { id: eventId }, data: { reviewReasons: left.join(',') } });
+  } else {
+    await prisma.attendanceEvent.update({ where: { id: eventId }, data: { reviewStatus: 'accepted' } });
+  }
   await writeAuditLog({
     actor: actor.name,
     action: 'REVIEW_ACCEPT',

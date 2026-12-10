@@ -5,6 +5,7 @@ import { getSettingsMap } from '../../utils/settingsCache';
 import { sendWebhookNotification } from '../../utils/notifications';
 import { shiftEndAt } from '../../utils/shiftTimes';
 import { forgottenShifts, openShift } from './punchRules';
+import { checkoutState } from './service';
 
 export async function enforceSnapshotRetention(): Promise<void> {
   const settings = await getSettingsMap();
@@ -18,6 +19,8 @@ export async function enforceSnapshotRetention(): Promise<void> {
     include: { worker: true },
   });
   for (const event of unreviewed) {
+    // A forgotten check-out cannot be cleared until the check-out is added
+    if (event.reviewReasons?.split(',').includes('no_checkout') && (await checkoutState(event)).missing) continue;
     await prisma.attendanceEvent.update({ where: { id: event.id }, data: { reviewStatus: 'accepted' } });
     await writeAuditLog({
       actor: 'System',

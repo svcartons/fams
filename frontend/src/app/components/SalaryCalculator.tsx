@@ -15,6 +15,8 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { PageShell, DataPanel, EmptyState } from './layout/PageShell';
 import { PrintButton } from './ui/PrintButton';
+import { Link } from 'react-router';
+import { incompleteDays } from '../../modules/review';
 
 type DayOverrideEdit = {
   employeeCode: string;
@@ -296,12 +298,23 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
 
   const totalRegHours = records.reduce((s, r) => s + (r.totalRegularHours ?? 0), 0);
 
+  const missing = incompleteDays(records, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
+
   const content = (
     <>
       {toolbar}
       {incompleteDayCount > 0 && (
         <div className="fams-alert fams-alert-warning mb-4" role="status">
-          {incompleteDayCount} incomplete day(s) this month (checked in without checkout). Review before finalizing.
+          <p>{incompleteDayCount} incomplete day(s) this month (checked in without checkout). Fix these before finalizing.</p>
+          <ul className="mt-1">
+            {missing.map((m) => (
+              <li key={`${m.employeeCode}-${m.date}`}>
+                {m.name} ({m.employeeCode}) · {new Date(`${m.date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                {m.today ? ' · still in progress today' : ''}
+              </li>
+            ))}
+          </ul>
+          <Link to="/review" className="underline font-medium">Open Review</Link>
         </div>
       )}
       <div className="fams-stat-bar mb-4">

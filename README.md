@@ -142,7 +142,7 @@ Before a punch, the worker blinks a random number of times (1–5, exactly) and 
 
 ### Punch photos and review
 
-Every punch stores a small encrypted photo for 60 days (`snapshot_retention_days`). A punch that passed only after retries, or whose face match was close to the limit, **still counts** and is listed under **Review** for admins and supervisors. Accepting clears the flag. Rejecting needs a reason, removes the punch and keeps its photo until it expires; fix an unbalanced day under Corrections. A flagged punch nobody reviews is accepted when its photo expires. Tell workers that punches are photographed.
+Every punch stores a small encrypted photo for 60 days (`snapshot_retention_days`). A punch that passed only after retries, or whose face match was close to the limit, **still counts** and is listed under **Review** for admins and supervisors. A forgotten check-out is fixed there too: enter when the worker left and save. It is recorded as a manual correction, and supervisors without approval rights send it for approval. Such a card cannot be accepted, and does not expire, while the check-out is missing. Accepting clears the flag. Rejecting needs a reason, removes the punch and keeps its photo until it expires; fix an unbalanced day under Corrections. A flagged punch nobody reviews is accepted when its photo expires. Tell workers that punches are photographed.
 
 ### Settings
 

@@ -6,6 +6,7 @@ export {
   getReferencePhoto,
   acceptPunch,
   rejectPunch,
+  submitCorrection,
   type ReviewPending,
   type ReviewRefused,
 } from '../../api/client';
