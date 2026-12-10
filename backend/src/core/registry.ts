@@ -34,6 +34,8 @@ export async function createRegistryTables(): Promise<void> {
     username text PRIMARY KEY,
     company_id integer NOT NULL REFERENCES companies (id) ON DELETE CASCADE
   )`);
+  // Added later, so also on a registry made before
+  await db().$executeRawUnsafe('ALTER TABLE companies ADD COLUMN IF NOT EXISTS contact_name text, ADD COLUMN IF NOT EXISTS mobile text');
 }
 
 type Row = { id: number; name: string; db_name: string; status: CompanyRecord['status']; is_first: boolean };
@@ -84,6 +86,17 @@ export async function updateCompany(id: number, change: { status?: CompanyRecord
   if (change.status) await db().$executeRaw`UPDATE companies SET status = ${change.status} WHERE id = ${id}`;
   if (change.dbName) await db().$executeRaw`UPDATE companies SET db_name = ${change.dbName} WHERE id = ${id}`;
   forgetCompanies();
+}
+
+export async function setCompanyContact(id: number, contact: { name: string; mobile: string }): Promise<void> {
+  await db().$executeRaw`UPDATE companies SET contact_name = ${contact.name}, mobile = ${contact.mobile} WHERE id = ${id}`;
+}
+
+/** Who to call for each company that signed itself up. */
+export async function listContacts(): Promise<Map<number, string>> {
+  const rows = await db().$queryRaw<{ id: number; contact_name: string; mobile: string }[]>`
+    SELECT id, contact_name, mobile FROM companies WHERE mobile IS NOT NULL`;
+  return new Map(rows.map((r) => [r.id, `${r.contact_name} ${r.mobile}`]));
 }
 
 export async function removeCompany(id: number): Promise<void> {

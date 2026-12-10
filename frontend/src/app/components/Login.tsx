@@ -43,6 +43,7 @@ export function Login() {
   const [pendingGoogleCredential, setPendingGoogleCredential] = useState<string | null>(null);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [multiCompany, setMultiCompany] = useState(false);
+  const [signupOpen, setSignupOpen] = useState(false);
   const [siteName, setSiteName] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -87,12 +88,8 @@ export function Login() {
         setSiteName(config.siteName);
         setGoogleEnabled(config.googleEnabled);
         setMultiCompany(!!config.multiCompany);
-        if (!config.googleEnabled || !config.googleClientId) {
-          setFormError(
-            'Google SSO is off on the server. Set GOOGLE_CLIENT_ID on Render, then redeploy.'
-          );
-          return;
-        }
+        setSignupOpen(!!config.signupOpen);
+        if (!config.googleEnabled || !config.googleClientId) return;
         await loadGoogleScript();
         if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return;
         window.google.accounts.id.initialize({ client_id: config.googleClientId, callback: (response) => {
@@ -136,7 +133,8 @@ export function Login() {
   return (
     <AuthLayout title={mfaRequired ? 'Verify your identity' : 'Sign in'} siteName={siteName}
       subtitle={mfaRequired ? 'Use the code from your authenticator app to continue.' : 'Use your approved work account to access attendance operations.'}
-      footer={multiCompany ? undefined : <Link to="/setup" className="fams-auth-link">Set up the first administrator</Link>}>
+      footer={signupOpen ? <Link to="/register" className="fams-auth-link">Register your company</Link>
+        : multiCompany ? undefined : <Link to="/setup" className="fams-auth-link">Set up the first administrator</Link>}>
       {formError && <AuthNotice tone={isLockout ? 'warning' : 'danger'}>{formError}</AuthNotice>}
       {googleEnabled && !mfaRequired && <div className="fams-auth-sso">
         <p>Organization sign-in</p>

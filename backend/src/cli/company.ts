@@ -6,16 +6,15 @@
  * Passwords are asked for, or read from COMPANY_PASSWORD. Never pass one as an argument.
  */
 import bcrypt from 'bcryptjs';
-import { randomBytes } from 'crypto';
 import readline from 'readline';
 import prisma from '../db';
-import { createDatabase, databaseName, dropDatabase, migrate } from '../core/provision';
+import { createCompany } from '../core/createCompany';
+import { createDatabase, databaseName, migrate } from '../core/provision';
 import {
   addCompany, claimUsername, companyById, companyForUsername, createRegistryTables,
-  listCompanies, removeCompany, updateCompany,
+  listCompanies, listContacts, removeCompany, updateCompany,
 } from '../core/registry';
 import { databaseUrl, isMultiCompany, runAsCompany } from '../core/tenant';
-import { ensureKioskTokenSetting } from '../utils/ensureKioskToken';
 
 const MIN_PASSWORD = 12;
 
@@ -62,31 +61,8 @@ async function init(name: string) {
 async function add(name: string, username: string) {
   if ((await listCompanies()).length === 0) throw new Error('Run "init" first');
   const password = await askPassword();
-  const id = await addCompany(name, false, null);
-  // The suffix keeps two setups on one server, or a restored registry, from colliding
-  const dbName = `fams_company_${id}_${randomBytes(3).toString('hex')}`;
-  let created = false;
-  try {
-    if (!(await claimUsername(username, id))) throw new Error(`The username "${username}" is already taken`);
-    await createDatabase(dbName);
-    created = true;
-    await updateCompany(id, { dbName });
-    await migrate(databaseUrl(process.env.DATABASE_URL!, dbName));
-    await runAsCompany({ id, name, dbName, isFirst: false }, async () => {
-      await prisma.user.create({
-        data: { username, name, role: 'admin', passwordHash: await bcrypt.hash(password, 10), authProvider: 'local' },
-      });
-      await ensureKioskTokenSetting();
-      await prisma.$disconnect();
-    });
-    await updateCompany(id, { status: 'active' });
-    console.log(`Added "${name}" as company ${id}. It signs in as "${username}".`);
-  } catch (err) {
-    // Only ever drops the database made a moment ago
-    if (created) await dropDatabase(dbName);
-    await removeCompany(id);
-    throw err;
-  }
+  const id = await createCompany({ name, username, password });
+  console.log(`Added "${name}" as company ${id}. It signs in as "${username}".`);
 }
 
 async function setStatus(id: number, status: 'active' | 'disabled') {
@@ -121,7 +97,9 @@ async function main() {
   if (command === 'enable' && first) return setStatus(Number(first), 'active');
   if (command === 'reset-password' && first) return resetPassword(first);
   if (command === 'list') {
-    for (const c of await listCompanies()) console.log(`${c.id}\t${c.status}\t${c.name}`);
+    await createRegistryTables();
+    const contacts = await listContacts();
+    for (const c of await listCompanies()) console.log([c.id, c.status, c.name, contacts.get(c.id)].filter(Boolean).join('\t'));
     return;
   }
   throw new Error('Usage: company init "<name>" | add "<name>" <username> | list | disable <id> | enable <id> | reset-password <username>');

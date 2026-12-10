@@ -15,6 +15,7 @@ const AuditLogs = React.lazy(() => import('./components/AuditLogs').then(m => ({
 const Settings = React.lazy(() => import('./components/Settings').then(m => ({ default: m.Settings })));
 const KioskMode = React.lazy(() => import('../modules/kiosk').then(m => ({ default: m.KioskMode })));
 const ForgotPassword = React.lazy(() => import('./components/ForgotPassword').then(m => ({ default: m.ForgotPassword })));
+const Register = React.lazy(() => import('./components/Register').then(m => ({ default: m.Register })));
 const Setup = React.lazy(() => import('./components/Setup').then(m => ({ default: m.Setup })));
 const Welcome = React.lazy(() => import('./components/Welcome').then(m => ({ default: m.Welcome })));
 const PunchReview = React.lazy(loadPunchReview);
@@ -85,6 +86,7 @@ export default function App() {
           <Route path="/login" element={<AuthRedirect><Login /></AuthRedirect>} />
           <Route path="/forgot-password" element={<AuthRedirect><ForgotPassword /></AuthRedirect>} />
           <Route path="/setup" element={<AuthRedirect><Setup /></AuthRedirect>} />
+          <Route path="/register" element={<AuthRedirect><Register /></AuthRedirect>} />
           <Route path="/kiosk" element={<div className="size-full bg-white"><KioskMode /></div>} />
 
           <Route element={<ProtectedShell />}>

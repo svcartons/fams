@@ -191,6 +191,10 @@ To go back, unset `REGISTRY_DATABASE_URL`. Everyone signs in again.
 
 With several companies, webhooks must be public `https` addresses, and each company can send 20 alert emails an hour to at most 5 recipients. `MAX_COMPANY_POOLS` (default 5) caps how many company databases are connected at once, at 3 connections each; raise it with the PostgreSQL connection limit.
 
+**Self sign-up.** With several companies on and the first one registered, the sign-in screen offers "Register your company". A company answers a few questions and gets its own database, shifts and pay rules. `company -- list` shows who to call.
+
+Anyone can reach the sign-up page, so it is limited: `SIGNUP_DAILY_LIMIT` (default 3) per client address per day and `MAX_COMPANIES` (default 50) in all. `SIGNUP=off` closes it. The daily limit depends on the server seeing real client addresses: behind a second proxy (Vercel in front of Render) set `TRUST_PROXY`, or everyone shares one limit.
+
 **Day to day**
 
 | Task | Command (in `backend/`) |

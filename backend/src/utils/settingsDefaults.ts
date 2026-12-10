@@ -19,6 +19,7 @@ export const SETTINGS_DEFAULTS: Record<string, string> = {
   nightDiffRate: '1.25',
   nightDiffStart: '22:00',
   weekendOT: 'true',
+  weekly_off_days: '0,6',
   holidayPay: 'true',
   nightDiff: 'false',
   holiday_calendar: '[]',

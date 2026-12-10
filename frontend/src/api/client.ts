@@ -118,6 +118,7 @@ export const kioskUnlock = (username: string, password: string, otp?: string) =>
 
 export type PublicAuthConfig = {
   multiCompany?: boolean;
+  signupOpen?: boolean;
   googleEnabled: boolean;
   googleClientId: string | null;
   siteName: string | null;
@@ -143,6 +144,17 @@ export const setupAdmin = (data: { username: string; password: string; name: str
   fetchJson<{ message: string }>('/auth/setup', {
     method: 'POST',
     body: JSON.stringify(data),
+  });
+
+export const signUp = (data: {
+  companyName: string; name: string; mobile: string; username: string; password: string;
+  shifts: Array<{ name: string; startTime: string; endTime: string; workers: number }>;
+  lunchMinutes: number; weeklyOff: number[]; offDayPay: number | null; holidayPay: number | null; holidays: string[];
+}) =>
+  fetchJson<{ message: string }>('/signup', {
+    method: 'POST',
+    body: JSON.stringify(data),
+    redirectOnUnauthorized: false,
   });
 
 export const completeOnboarding = () =>
@@ -312,6 +324,8 @@ export interface DashboardData {
   missedPunchWorkers?: Array<{ employeeCode: string; name: string }>;
   shifts: Array<{ name: string; startTime: string; endTime: string; present: number; capacity: number }>;
   recentActivity: Array<{ time: string; worker: string; action: string; type: string }>;
+  /** What a new company still has to do. */
+  setup?: { hasWorkers: boolean; hasFaces: boolean; hasScans: boolean };
 }
 
 export const getDashboard = () => fetchJson<DashboardData>('/dashboard');
@@ -532,6 +546,7 @@ export interface SystemSettings {
   nightDiffRate?: string;
   nightDiffStart?: string;
   weekendOT?: string;
+  weekly_off_days?: string;
   holidayPay?: string;
   nightDiff?: string;
 
