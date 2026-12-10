@@ -14,7 +14,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsc && node dist/seed.js",
     "db:studio": "prisma studio",
-    "test": "tsc && node scripts/test-client-ip.mjs && node scripts/test-punch-rules.mjs && node scripts/test-terminal-scope.mjs && node scripts/test-login-lockout.mjs && node scripts/test-salary-workdate.mjs && node scripts/test-punch-review.mjs && node scripts/test-day-work.mjs"
+    "test": "tsc && node scripts/test-client-ip.mjs && node scripts/test-punch-rules.mjs && node scripts/test-terminal-scope.mjs && node scripts/test-login-lockout.mjs && node scripts/test-salary-workdate.mjs && node scripts/test-punch-review.mjs && node scripts/test-day-work.mjs && node scripts/test-session-cookie.mjs"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
