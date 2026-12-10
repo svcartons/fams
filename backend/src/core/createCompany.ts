@@ -20,6 +20,7 @@ export type NewCompany = {
   settings?: Record<string, string>;
   /** Skips the button-by-button tour. */
   hasSeenOnboarding?: boolean;
+  answers?: Record<string, string>;
 };
 
 export async function createCompany(input: NewCompany): Promise<number> {
@@ -30,7 +31,7 @@ export async function createCompany(input: NewCompany): Promise<number> {
   let created = false;
   try {
     if (!(await claimUsername(username, id))) throw new UsernameTaken(`The username "${username}" is already taken`);
-    if (input.contact) await setCompanyContact(id, input.contact);
+    if (input.contact) await setCompanyContact(id, input.contact, input.answers);
     await createDatabase(dbName);
     created = true;
     await updateCompany(id, { dbName });

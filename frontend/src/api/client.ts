@@ -150,6 +150,7 @@ export const signUp = (data: {
   companyName: string; name: string; mobile: string; username: string; password: string;
   shifts: Array<{ name: string; startTime: string; endTime: string; workers: number }>;
   lunchMinutes: number; weeklyOff: number[]; offDayPay: number | null; holidayPay: number | null; holidays: string[];
+  answers: Record<string, string>;
 }) =>
   fetchJson<{ message: string }>('/signup', {
     method: 'POST',

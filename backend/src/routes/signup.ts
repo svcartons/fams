@@ -55,6 +55,7 @@ router.post('/', async (req: Request, res: Response) => {
       shifts: value.shifts,
       settings: value.settings,
       hasSeenOnboarding: true,
+      answers: value.answers,
     });
     made.set(ip, { count: count + 1, resetAt: count ? recent!.resetAt : Date.now() + DAY_MS });
     logger.info('company signed up', { company: id });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { signUp, login as apiLogin } from '../../api/client';
@@ -6,7 +6,7 @@ import { useAuth } from '../hooks/useAuth';
 import { AuthField, AuthInput, AuthLayout, AuthNotice, AuthSubmit } from './layout/AuthLayout';
 
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const STEPS = ['Your account', 'Working hours', 'Pay rules'];
+const STEPS = ['Your business', 'Shifts and attendance', 'Pay', 'Logins, kiosk and consent'];
 
 type Shift = { name: string; startTime: string; endTime: string; workers: string };
 
@@ -24,10 +24,33 @@ export function Register() {
   const [holidayPay, setHolidayPay] = useState('2');
   const [holidays, setHolidays] = useState<string[]>([]);
   const [holiday, setHoliday] = useState('');
+  const [answers, setAnswers] = useState<Record<string, string>>({});
 
   const field = (key: keyof typeof account, label: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <AuthField label={label}>
       <AuthInput required value={account[key]} onChange={(e) => setAccount({ ...account, [key]: e.target.value })} {...extra} />
+    </AuthField>
+  );
+  // Each step starts at its top, not where the last one was left
+  useEffect(() => {
+    document.querySelector('.fams-auth-card')?.scrollIntoView({ block: 'start' });
+  }, [step]);
+
+  const answer = (key: string) => answers[key] ?? '';
+  const setAnswer = (key: string, value: string) => setAnswers({ ...answers, [key]: value });
+  /** An optional question, typed. */
+  const ask = (key: string, label: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <AuthField label={label}>
+      <AuthInput maxLength={300} value={answer(key)} onChange={(e) => setAnswer(key, e.target.value)} {...extra} />
+    </AuthField>
+  );
+  /** An optional question with set answers. */
+  const pick = (key: string, label: string, options: string[]) => (
+    <AuthField label={label}>
+      <select className="fams-input fams-auth-input" value={answer(key)} onChange={(e) => setAnswer(key, e.target.value)}>
+        <option value="">Choose</option>
+        {options.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
     </AuthField>
   );
   const changeShift = (i: number, change: Partial<Shift>) =>
@@ -56,6 +79,7 @@ export function Register() {
         offDayPay: weeklyOff === '' || offDayPay === '' ? null : Number(offDayPay),
         holidayPay: holidayPay === '' ? null : Number(holidayPay),
         holidays,
+        answers,
       });
     } catch (err: any) {
       setError(err.message || 'Your company could not be set up.');
@@ -83,8 +107,10 @@ export function Register() {
       <form onSubmit={submit}>
         {step === 0 && <>
           {field('companyName', 'Company name', { minLength: 2, maxLength: 80, autoComplete: 'organization' })}
-          {field('name', 'Your name', { maxLength: 80, autoComplete: 'name' })}
+          {ask('address', 'Company address', { autoComplete: 'street-address' })}
+          {field('name', 'Main contact name', { maxLength: 80, autoComplete: 'name' })}
           {field('mobile', 'Mobile number', { type: 'tel', inputMode: 'tel', placeholder: '98765 43210', autoComplete: 'tel' })}
+          {ask('email', 'Email', { type: 'email', autoComplete: 'email' })}
           {field('username', 'Username', { pattern: '[A-Za-z0-9._\\-]{3,30}', title: '3 to 30 letters, numbers, dots or dashes', autoComplete: 'username' })}
           {field('password', 'Password (12 characters or more)', { type: 'password', minLength: 12, maxLength: 72, autoComplete: 'new-password' })}
         </>}
@@ -116,12 +142,26 @@ export function Register() {
               Add another shift
             </button>
           )}
-          <AuthField label="Paid lunch (minutes)">
+          <AuthNotice>A shift that ends after midnight counts as a night shift.</AuthNotice>
+          {ask('sites', 'How many sites or gates?')}
+          {ask('breakTimes', 'When are lunch and tea breaks?', { placeholder: 'Lunch 1:00 to 1:30, tea 4:00' })}
+          <AuthField label="Paid lunch (minutes, 0 if lunch is not paid)">
             <AuthInput type="number" required min={0} max={120} value={lunch} onChange={(e) => setLunch(e.target.value)} />
           </AuthField>
+          <p className="mb-4 text-[12px] text-[var(--muted)]">Tea breaks are always paid.</p>
+          {ask('lateness', 'How late can someone be before it counts?')}
+          {answer('lateness') && <AuthNotice tone="warning">FAMS does not cut pay for lateness yet. Pay follows the hours worked.</AuthNotice>}
         </>}
 
         {step === 2 && <>
+          <AuthNotice>
+            How FAMS pays: a full shift is a full day. Time after the shift is overtime, at each worker's hourly rate.
+            A short day is paid for the hours worked. A forgotten check-out is flagged for you to fix.
+          </AuthNotice>
+          {pick('payType', 'How are workers paid?', ['Daily wage', 'Hourly', 'Monthly'])}
+          {['Hourly', 'Monthly'].includes(answer('payType')) && (
+            <AuthNotice tone="warning">FAMS works out pay from a daily wage only, so {answer('payType').toLowerCase()} pay is not supported yet.</AuthNotice>
+          )}
           <AuthField label="Weekly off day">
             <select className="fams-input fams-auth-input" value={weeklyOff} onChange={(e) => setWeeklyOff(e.target.value)}>
               {WEEK.map((day, i) => <option key={day} value={i}>{day}</option>)}
@@ -142,6 +182,28 @@ export function Register() {
               {new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} ✕
             </button>
           ))}
+          {ask('advances', 'Do you give advances or make deductions?')}
+          {answer('advances') && <AuthNotice tone="warning">FAMS does not handle advances or deductions yet.</AuthNotice>}
+          {ask('payDay', 'Which day do you pay?')}
+          {ask('report', 'What report does your accountant need?')}
+        </>}
+
+        {step === 3 && <>
+          {ask('logins', 'Who needs a login, and what may they see?', { placeholder: 'Owner, accounts, supervisor' })}
+          <p className="mb-4 text-[12px] text-[var(--muted)]">You add their logins and permissions after signing in.</p>
+          {pick('device', 'Do you have a tablet or phone with a good camera?', ['Yes', 'No', 'Not sure'])}
+          {pick('powerInternet', 'Is there power and internet at the gate?', ['Both', 'Power only', 'Neither', 'Not sure'])}
+          {pick('light', 'Is there enough light at the gate to see faces?', ['Yes', 'No', 'Not sure'])}
+          <AuthNotice tone="warning">FAMS stores face data and does not record consent yet. Collect signed consent before you register anyone's face.</AuthNotice>
+          {pick('consent', 'Have workers been told about face scanning, and will they sign consent?', ['Yes', 'Not yet', 'No'])}
+          {ask('consentLanguage', 'In which language?')}
+          {ask('refusal', 'How will someone who refuses mark attendance?')}
+          {answer('refusal') && <AuthNotice>The kiosk only reads faces. You can enter their attendance under Corrections.</AuthNotice>}
+          {pick('under18', 'Is anyone under 18?', ['No', 'Yes'])}
+          {answer('under18') === 'Yes' && <AuthNotice tone="warning">Check what the law requires before registering anyone under 18.</AuthNotice>}
+          {ask('records', 'Do you have existing worker records we can use?')}
+          {ask('startDate', 'When do you want to start?', { type: 'date' })}
+          {pick('parallelRun', 'Will you run your old method alongside for the first two weeks?', ['Yes', 'No', 'Not sure'])}
         </>}
 
         {step > 0 && (

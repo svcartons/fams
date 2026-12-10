@@ -1,4 +1,5 @@
 /** The answers on the sign-up form, checked and turned into shifts and settings. No database access. */
+import { ONBOARDING_QUESTIONS } from './onboardingQuestions';
 
 export type Signup = {
   companyName: string;
@@ -8,6 +9,8 @@ export type Signup = {
   password: string;
   shifts: Array<{ name: string; startTime: string; endTime: string; capacity: number }>;
   settings: Record<string, string>;
+  /** Optional answers, keyed as in ONBOARDING_QUESTIONS. */
+  answers: Record<string, string>;
 };
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -60,7 +63,17 @@ function read(body: any): Signup {
     'Enter each holiday as a date.',
   );
 
+  const given: unknown = body.answers ?? {};
+  check(typeof given === 'object' && given !== null && !Array.isArray(given), 'Fill in the form.');
+  const answers: Record<string, string> = {};
+  for (const [key, question] of Object.entries(ONBOARDING_QUESTIONS)) {
+    const answer = text((given as Record<string, unknown>)[key]);
+    check(answer.length <= 300, `Keep the answer to "${question}" under 300 characters.`);
+    if (answer) answers[key] = answer;
+  }
+
   return {
+    answers,
     companyName, adminName, mobile, username, password, shifts,
     settings: {
       lunchBreakDuration: String(body.lunchMinutes),
@@ -70,6 +83,8 @@ function read(body: any): Signup {
       holidayPay: String(holidayPay !== null),
       ...(holidayPay !== null && { holidayMultiplier: String(holidayPay) }),
       holiday_calendar: JSON.stringify([...new Set(holidays as string[])].sort()),
+      // Net pay is the full pay unless the company turns deductions on
+      payroll_tax_rate: '0',
     },
   };
 }

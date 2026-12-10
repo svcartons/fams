@@ -1,0 +1,23 @@
+/** Questions asked at sign-up that set nothing up. The answers are kept for the FAMS owner to read. */
+export const ONBOARDING_QUESTIONS: Record<string, string> = {
+  address: 'Company address',
+  email: 'Contact email',
+  sites: 'How many sites or gates?',
+  breakTimes: 'When are lunch and tea breaks?',
+  lateness: 'How late can someone be before it counts?',
+  payType: 'How are workers paid?',
+  advances: 'Advances or deductions?',
+  payDay: 'Which day do you pay?',
+  report: 'What report does your accountant need?',
+  logins: 'Who needs a login, and what may they see?',
+  device: 'A tablet or phone with a good camera?',
+  powerInternet: 'Power and internet at the gate?',
+  light: 'Enough light at the gate to see faces?',
+  consent: 'Have workers been told about face scanning, and will they sign consent?',
+  consentLanguage: 'In which language?',
+  refusal: 'How will someone who refuses mark attendance?',
+  under18: 'Is anyone under 18?',
+  records: 'Existing worker records we can use?',
+  startDate: 'When do you want to start?',
+  parallelRun: 'Run the old method alongside for two weeks?',
+};

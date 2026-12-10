@@ -6,9 +6,10 @@ This replaces "public sign-up" in the non-goals of the company isolation design.
 
 ## Goals
 - "Register your company" on the sign-in screen, three short steps, then signed in.
-- 1. Company name, your name, mobile number, username, password (12 or more).
-- 2. Shifts (name, start, end, number of workers) and paid lunch minutes.
-- 3. Weekly off day, extra pay on that day and on holidays, holiday dates.
+- Four steps from the owner's question list: business; shifts and attendance; pay; logins, kiosk and consent.
+- Only what sets the app up is required. The rest is optional and saved in the registry (`company -- answers <id>`).
+- Where an answer is something FAMS cannot do (monthly or hourly pay, late penalties, advances, consent records), the form says so.
+- A new company has no tax deduction until it turns one on.
 - A short "left to do" list on Today: add workers, register faces, record the first kiosk scan.
 
 ## Non-goals

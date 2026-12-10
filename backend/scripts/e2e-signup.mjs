@@ -79,7 +79,7 @@ try {
   assert.equal((await call('GET', '/api/auth/config')).body.signupOpen, true);
   assert.equal((await signUp(form('asha.acme', { password: 'short' }))).status, 400);
   assert.equal((await signUp(form('BOSS'))).status, 409, 'a username taken anywhere is refused');
-  assert.equal((await signUp(form('asha.acme'))).status, 201);
+  assert.equal((await signUp(form('asha.acme', { answers: { payType: 'Monthly', under18: 'No' } }))).status, 201);
 
   const login = await call('POST', '/api/auth/login', { body: { username: 'asha.acme', password: 'long-password-1' } });
   assert.equal(login.status, 200);
@@ -92,6 +92,7 @@ try {
   const settings = (await call('GET', '/api/settings', { token })).body;
   assert.equal(settings.lunchBreakDuration, '45');
   assert.equal(settings.weekly_off_days, '0');
+  assert.equal(settings.payroll_tax_rate, '0', 'nothing is deducted unless the company says so');
   assert.equal(settings.holiday_calendar, '["2027-01-26"]');
   // The tablet pairs with the company account
   const unlock = await call('POST', '/api/auth/kiosk-unlock', { body: { username: 'asha.acme', password: 'long-password-1' } });
@@ -108,6 +109,10 @@ try {
   const list = node(['dist/cli/company.js', 'list'], multi);
   assert.equal(list.trim().split('\n').length, 3, list);
   assert.ok(list.includes('9876543210'), 'the owner can reach a company that signed up');
+
+  const saved = node(['dist/cli/company.js', 'answers', '2'], multi);
+  assert.match(saved, /How are workers paid\?\s+Monthly/);
+  assert.match(saved, /under 18\?\s+No/);
 
   await start({ ...multi, MAX_COMPANIES: '3' });
   assert.equal((await signUp(form('over.cap'))).status, 403);

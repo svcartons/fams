@@ -17,7 +17,7 @@ assert.equal(read.value.mobile, '9876543210');
 assert.deepEqual(read.value.shifts, [{ name: 'Day', startTime: '09:00', endTime: '18:00', capacity: 40 }]);
 assert.deepEqual(read.value.settings, {
   lunchBreakDuration: '30', weekly_off_days: '0', weekendOT: 'true', weekendMultiplier: '2',
-  holidayPay: 'false', holiday_calendar: '["2027-01-26"]',
+  holidayPay: 'false', holiday_calendar: '["2027-01-26"]', payroll_tax_rate: '0',
 });
 
 for (const [change, word] of [
@@ -40,6 +40,15 @@ for (const [change, word] of [
   assert.ok(error?.toLowerCase().includes(word), `${JSON.stringify(change)} -> ${error}`);
 }
 assert.ok(readSignup(null).error);
+
+// The other questions are optional and only saved
+assert.deepEqual(read.value.answers, {});
+assert.deepEqual(
+  readSignup({ ...good, answers: { payType: ' Monthly ', address: '', email: 'a@b.co', somethingElse: 'x', under18: 5 } }).value.answers,
+  { email: 'a@b.co', payType: 'Monthly' },
+);
+assert.ok(readSignup({ ...good, answers: { address: 'x'.repeat(301) } }).error);
+assert.ok(readSignup({ ...good, answers: 'text' }).error);
 
 // Weekly off day: Saturday 2026-12-12, Sunday 2026-12-13
 const pay = (date, settings) =>
