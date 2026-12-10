@@ -70,7 +70,7 @@ export function Privacy() {
         </Section>
 
         <Section title="Protection">
-          <p>Face templates and punch photos are stored encrypted. Access needs a sign-in, and what a person can see depends on their role.</p>
+          <p>Face templates, face photos and punch photos are stored encrypted. Access needs a sign-in, and what a person can see depends on their role.</p>
         </Section>
 
         <Section title="Your choices">

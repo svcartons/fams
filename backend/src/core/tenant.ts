@@ -5,6 +5,7 @@
  * With it set, asking for a database outside runAsCompany() throws: there is no default.
  */
 import { AsyncLocalStorage } from 'async_hooks';
+import { withFacePhotos } from '../utils/facePhotos';
 import { PrismaClient } from '@prisma/client';
 
 export type Company = {
@@ -55,7 +56,7 @@ function singleClient(): PrismaClient {
   const url = base.includes('connection_limit')
     ? base
     : `${base}${base.includes('?') ? '&' : '?'}connection_limit=5&pool_timeout=20`;
-  single = new PrismaClient({ datasources: { db: { url } } });
+  single = withFacePhotos(new PrismaClient({ datasources: { db: { url } } }));
   return single;
 }
 
@@ -67,7 +68,7 @@ export function companyClient(): PrismaClient {
   if (!entry) {
     while (clients.size >= MAX_POOLS) closeOldest();
     const url = databaseUrl(process.env.DATABASE_URL || '', company.dbName);
-    entry = { client: new PrismaClient({ datasources: { db: { url } } }), usedAt: 0 };
+    entry = { client: withFacePhotos(new PrismaClient({ datasources: { db: { url } } })), usedAt: 0 };
     clients.set(company.dbName, entry);
   }
   entry.usedAt = Date.now();

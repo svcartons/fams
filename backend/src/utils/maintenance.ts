@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { encryptStoredFacePhotos } from './facePhotos';
 import * as path from 'path';
 import {
   buildSalaryPeriodReport,
@@ -118,18 +119,24 @@ export function initMaintenanceSchedulers(): void {
     ['missed punch', () => checkMissedPunches()],
     ['forgotten check-out', () => flagForgottenCheckouts()],
     ['biometric retention', () => enforceBiometricRetention()],
+    ['face photo encryption', async () => encryptStoredFacePhotos((await import('../db')).default)],
     ['punch photo retention', () => enforceSnapshotRetention()],
   ];
-  maintenanceInterval = setInterval(() => {
+  const run = () => {
     for (const [name, job] of jobs) {
       forEachCompany(job, (err, company) => {
         logger.error(`${name} maintenance failed`, { company: company?.id, message: (err as Error)?.message });
       });
     }
-  }, 15 * 60 * 1000);
+  };
+  maintenanceInterval = setInterval(run, 15 * 60 * 1000);
+  // Photos saved before encryption are not left waiting for the first interval
+  forEachCompany(async () => encryptStoredFacePhotos((await import('../db')).default), (err, company) => {
+    logger.error('face photo encryption failed', { company: company?.id, message: (err as Error)?.message });
+  });
 
   logger.info('maintenance schedulers initialized', {
-    jobs: ['missed_punch', 'forgotten_checkout', 'biometric_retention', 'punch_photo_retention'],
+    jobs: ['missed_punch', 'forgotten_checkout', 'biometric_retention', 'punch_photo_retention', 'face_photo_encryption'],
     intervalMinutes: 15,
   });
 }
