@@ -9,6 +9,7 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "company": "node dist/cli/company.js",
+    "test:reports": "tsc && node scripts/test-owner-reports.mjs",
     "test:isolation": "tsc && node scripts/test-company-isolation.mjs",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",

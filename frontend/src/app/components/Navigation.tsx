@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
-import { LayoutDashboard, Users, FileText, Edit, ScrollText, Settings, LogOut, MoreHorizontal, X, ScanFace } from 'lucide-react';
+import { LayoutDashboard, Users, FileText, Edit, ScrollText, Settings, LogOut, MoreHorizontal, X, ScanFace, MessageSquareWarning } from 'lucide-react';
+import { ReportProblem } from './ReportProblem';
 import { useAuth } from '../hooks/useAuth';
 import { getCorrections } from '../../api/client';
 import { canReview, useReviewCount } from '../../modules/review';
@@ -46,6 +47,7 @@ export function Navigation() {
   const location = useLocation();
   const [pendingCorrections, setPendingCorrections] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const reviewer = canReview(user?.role);
   const pendingReviews = useReviewCount(reviewer);
   const mainNav = [...SUPERVISOR_NAV, ...(reviewer ? [REVIEW_NAV] : [])];
@@ -162,6 +164,10 @@ export function Navigation() {
             <p className="text-[13px] font-medium text-[var(--text)] truncate">{user?.name}</p>
             <p className="text-[11px] text-[var(--muted)] capitalize">{user?.role}</p>
           </div>
+          <button type="button" onClick={() => setReporting(true)} className="fams-nav-link w-full text-[var(--muted)]">
+            <MessageSquareWarning className="w-4 h-4" />
+            Report a problem
+          </button>
           <button type="button" onClick={logout} className="fams-nav-link w-full text-[var(--muted)]">
             <LogOut className="w-4 h-4" />
             Sign out
@@ -222,6 +228,10 @@ export function Navigation() {
                 );
               })}
             </nav>
+            <button type="button" onClick={() => { setMobileMenuOpen(false); setReporting(true); }} className="fams-mobile-menu-link">
+              <MessageSquareWarning aria-hidden="true" />
+              <span>Report a problem</span>
+            </button>
             <button type="button" onClick={logout} className="fams-mobile-menu-signout">
               <LogOut aria-hidden="true" />
               Sign out
@@ -229,6 +239,7 @@ export function Navigation() {
           </section>
         </>
       )}
+      {reporting && <ReportProblem onClose={() => setReporting(false)} />}
     </>
   );
 }

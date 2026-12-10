@@ -23,6 +23,7 @@ import { applyAdminPasswordResetFromEnv } from './utils/adminPasswordReset';
 import { getLogLevel, logger } from './utils/logger';
 import { configureTrustProxy } from './utils/helpers';
 import { resolveCompany } from './core/resolveCompany';
+import { captureFailures, intake, owner, reportServerFault } from './owner/routes';
 import { firstCompany } from './core/registry';
 import { isMultiCompany, runAsCompany } from './core/tenant';
 
@@ -36,6 +37,10 @@ const PORT = process.env.PORT || 3007;
 app.use(rateLimitMiddleware);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
+// Fault reports and the owner's dashboard need no company, so they come first
+app.use(captureFailures);
+app.use('/api/reports', intake);
+app.use('/api/owner', owner);
 // Everything after this runs against one company's database
 app.use(resolveCompany);
 app.use(httpsEnforcementMiddleware);
@@ -174,6 +179,7 @@ async function gracefulShutdown(signal: string) {
 // One server serves every company: a missed error in one request must not stop it
 process.on('unhandledRejection', (reason) => {
   logger.error('unhandled rejection', { message: (reason as Error)?.message });
+  reportServerFault((reason as Error)?.message || 'Unhandled rejection', (reason as Error)?.stack);
 });
 
 process.on('SIGTERM', () => {
