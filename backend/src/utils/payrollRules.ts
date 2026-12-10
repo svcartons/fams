@@ -16,6 +16,8 @@ export type PayrollSettings = {
   nightDiffRate: number;
   nightDiffStart: string;
   weekendOT: boolean;
+  /** Days of the week that count as weekend; 0 is Sunday. */
+  weeklyOffDays: number[];
   holidayPay: boolean;
   nightDiff: boolean;
   holidays: string[];
@@ -46,6 +48,7 @@ export function buildPayrollSettings(settings: Record<string, string>): PayrollS
     nightDiffRate: settingNum(settings, 'nightDiffRate', 1.25),
     nightDiffStart: settings.nightDiffStart || '22:00',
     weekendOT: settingBool(settings, 'weekendOT', true),
+    weeklyOffDays: (settings.weekly_off_days ?? '0,6').split(',').filter(Boolean).map(Number),
     holidayPay: settingBool(settings, 'holidayPay', true),
     nightDiff: settingBool(settings, 'nightDiff', false),
     holidays: parseHolidayCalendar(settings.holiday_calendar),
@@ -75,10 +78,8 @@ export function roundHours(hours: number, rule: string): number {
   }
 }
 
-function isWeekend(dateStr: string): boolean {
-  const d = new Date(dateStr + 'T12:00:00');
-  const day = d.getDay();
-  return day === 0 || day === 6;
+function isWeekend(dateStr: string, offDays: number[]): boolean {
+  return offDays.includes(new Date(dateStr + 'T12:00:00Z').getUTCDay());
 }
 
 function wageMultiplierForDate(dateStr: string, ps: PayrollSettings): number {
@@ -86,7 +87,7 @@ function wageMultiplierForDate(dateStr: string, ps: PayrollSettings): number {
   if (ps.holidayPay && ps.holidays.includes(dateStr)) {
     mult = Math.max(mult, ps.holidayMultiplier);
   }
-  if (ps.weekendOT && isWeekend(dateStr)) {
+  if (ps.weekendOT && isWeekend(dateStr, ps.weeklyOffDays)) {
     mult = Math.max(mult, ps.weekendMultiplier);
   }
   return mult;

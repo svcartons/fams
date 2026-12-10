@@ -13,6 +13,7 @@ import { sendWebhookNotification } from '../utils/notifications';
 import { generateTotpSecret, verifyTotp } from '../utils/totp';
 import { ensureKioskTokenSetting } from '../utils/ensureKioskToken';
 
+import { signupOpen } from './signup';
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'fams-development-only-secret-change-me';
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
@@ -260,10 +261,11 @@ router.post('/kiosk-unlock', async (req: Request, res: Response) => {
 });
 
 // Public, deliberately narrow auth display configuration.
-router.get('/config', (_req: Request, res: Response) => {
+router.get('/config', async (_req: Request, res: Response) => {
   const siteName = (process.env.FAMS_SITE_NAME || '').trim();
   res.json({
     multiCompany: isMultiCompany(),
+    signupOpen: await signupOpen(),
     googleEnabled: Boolean(GOOGLE_CLIENT_ID),
     googleClientId: GOOGLE_CLIENT_ID || null,
     siteName: siteName || null,

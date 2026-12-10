@@ -156,7 +156,11 @@ router.get('/', async (_req: Request, res: Response) => {
       };
     });
 
+    // What a new company still has to do
+    const faces = await prisma.worker.count({ where: { isActive: true, faceDescriptor: { not: null } } });
+
     res.json({
+      setup: { hasWorkers: total > 0, hasFaces: faces > 0, hasScans: attendanceEventCount > 0 },
       kpi,
       alerts,
       missedPunchWorkers,
