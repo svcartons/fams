@@ -28,7 +28,13 @@ function getCookie(req: Request, name: string): string | null {
   const raw = req.headers.cookie;
   if (!raw) return null;
   const match = raw.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
-  return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+  if (!match) return null;
+  // Anyone can send any cookie: a badly encoded one is no cookie at all
+  try {
+    return decodeURIComponent(match.slice(name.length + 1));
+  } catch {
+    return null;
+  }
 }
 
 export function getRequestToken(req: Request): string | null {
