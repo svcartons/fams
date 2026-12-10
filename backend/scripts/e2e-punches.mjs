@@ -129,7 +129,7 @@ try {
   // Punches remember the shift they were made under; no shift assigned means 9 to 5
   assert.deepEqual([first.body.shiftStart, first.body.shiftEnd], ['09:00', '17:00']);
 
-  // A shift left open too long is flagged once, and stays accepted after review
+  // A shift left open too long is flagged once, and cannot be accepted without its check-out
   const stale = await punch({ employeeCode: 'P8', occurredAt: new Date(Date.now() - 40 * 3600000).toISOString() });
   assert.equal(stale.status, 201, JSON.stringify(stale.body));
   await db.attendanceEvent.update({ where: { id: stale.body.id }, data: { reviewStatus: 'none', reviewReasons: null } });
@@ -139,7 +139,7 @@ try {
   const flagged = await db.attendanceEvent.findUnique({ where: { id: stale.body.id } });
   assert.equal(flagged.reviewStatus, 'pending');
   assert.equal(flagged.reviewReasons, 'no_checkout');
-  assert.equal((await call(`/review/${stale.body.id}/accept`, { token: admin, method: 'POST' })).status, 200);
+  assert.equal((await call(`/review/${stale.body.id}/accept`, { token: admin, method: 'POST' })).status, 409);
   assert.equal(await flagForgottenCheckouts(), 0);
 
   // A shift still open from before midnight shows as checked in

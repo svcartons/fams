@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { getIp } from '../../utils/helpers';
+import { mayApproveCorrections } from '../../utils/correctionPermission';
 import { acceptPunch, getPendingCount, getPhoto, getQueue, getReferencePhoto, rejectPunch, type Decision } from './service';
 
 const router = Router();
@@ -16,6 +17,7 @@ const actorOf = (req: Request) => ({ name: (req as any).user?.username || 'Unkno
 function sendDecision(res: Response, decision: Decision) {
   if (decision === 'not_found') return res.status(404).json({ error: 'Punch not found' });
   if (decision === 'not_pending') return res.status(409).json({ error: 'This punch is not waiting for review' });
+  if (decision === 'needs_checkout') return res.status(409).json({ error: 'Add the check-out first' });
   try {
     const { getIO } = require('../../socket');
     getIO().emit('bulk_sync_complete', { merged: 0, skipped: 0, failed: 0 }); // dashboards re-fetch
@@ -23,7 +25,8 @@ function sendDecision(res: Response, decision: Decision) {
   return res.json({ ok: true });
 }
 
-router.get('/', handle(async (_req, res) => res.json(await getQueue())));
+router.get('/', handle(async (req, res) =>
+  res.json({ ...(await getQueue()), canApply: await mayApproveCorrections((req as any).user?.role) })));
 
 router.get('/count', handle(async (_req, res) => res.json({ pending: await getPendingCount() })));
 

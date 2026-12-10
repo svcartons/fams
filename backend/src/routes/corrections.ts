@@ -1,11 +1,85 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
 import { getIp } from '../utils/helpers';
-import { checkCorrection, resolveForgottenFlag } from '../modules/punches';
+import { Prisma } from '@prisma/client';
+import { checkCorrection, checkoutProblem, checkoutState, resolveForgottenFlag, withWorkerLock } from '../modules/punches';
+import { mayApproveCorrections } from '../utils/correctionPermission';
 import { requireUser } from '../middleware/authMiddleware';
 import { writeAuditLog } from '../utils/audit';
 
 const router = Router();
+
+type PendingCorrection = Prisma.ManualCorrectionGetPayload<{ include: { worker: true } }>;
+
+/** Approves a pending correction: puts its punch into attendance, or says why it does not fit. */
+async function applyCorrection(existing: PendingCorrection, req: Request) {
+  const actor = (req as any).user;
+  const eventTimestamp = existing.correctedTime || new Date();
+  const place = await checkCorrection(existing.workerId, existing.eventType, eventTimestamp);
+  if (!place.ok) return { ok: false as const, error: place.error };
+
+  // Start a transaction: Update status AND insert attendance event
+  const [, appliedEvent] = await prisma.$transaction([
+    prisma.manualCorrection.update({
+      where: { id: existing.id },
+      data: {
+        status: 'approved',
+        approverId: actor?.id,
+        decidedAt: new Date(),
+        afterSnapshot: JSON.stringify({ correctedTime: eventTimestamp.toISOString(), eventType: existing.eventType }),
+      },
+    }),
+    prisma.attendanceEvent.create({
+      data: {
+        workerId: existing.workerId,
+        eventType: existing.eventType,
+        method: 'manual',
+        timestamp: eventTimestamp,
+        occurredAt: eventTimestamp,
+        receivedAt: new Date(),
+        actorId: actor?.id,
+        syncStatus: 'accepted',
+        // hourlyRate is deprecated
+        workDate: place.workDate,
+        shiftStart: place.shiftStart,
+        shiftEnd: place.shiftEnd,
+      }
+    })
+  ]);
+
+  const correction = await prisma.manualCorrection.update({
+    where: { id: existing.id },
+    data: { appliedEventId: appliedEvent.id },
+    include: { worker: true },
+  });
+
+  if (existing.eventType === 'checked-out') await resolveForgottenFlag(existing.workerId, eventTimestamp);
+
+  await prisma.auditLog.create({
+    data: {
+      actor: actor?.username || 'Unknown',
+      action: 'Correction Approved',
+      target: `${existing.worker.name} (${existing.worker.employeeCode})`,
+      details: `Approved ${existing.eventType} manual correction (requested by ${existing.requestedBy}). Attendance record injected.`,
+      ipAddress: getIp(req),
+    },
+  });
+
+  try {
+    const { getIO } = require('../socket');
+    getIO().emit('worker_scanned', {
+      id: existing.worker.employeeCode,
+      name: existing.worker.name,
+      department: existing.worker.department,
+      role: existing.worker.role,
+      status: existing.eventType,
+      lastEvent: eventTimestamp.toISOString(),
+      method: 'manual',
+    });
+  } catch (_) {}
+
+  return { ok: true as const, correction };
+}
 
 // GET /api/corrections - get all corrections
 router.get('/', async (_req: Request, res: Response) => {
@@ -22,7 +96,7 @@ router.get('/', async (_req: Request, res: Response) => {
 
 // POST /api/corrections - submit a correction request
 router.post('/', requireUser, async (req: Request, res: Response) => {
-  const { employeeCode, reason, eventType, originalTime, correctedTime } = req.body;
+  const { employeeCode, reason, eventType, originalTime, correctedTime, closesEventId, applyNow } = req.body;
   const actor = (req as any).user;
   if (!employeeCode || !reason || !eventType) {
     return res.status(400).json({ error: 'Missing required fields' });
@@ -32,7 +106,7 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
     const worker = await prisma.worker.findUnique({ where: { employeeCode } });
     if (!worker) return res.status(404).json({ error: 'Worker not found' });
 
-    const correction = await prisma.manualCorrection.create({
+    const create = () => prisma.manualCorrection.create({
       data: {
         workerId: worker.id,
         requestedBy: actor.username,
@@ -48,7 +122,7 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
       include: { worker: true },
     });
 
-    await writeAuditLog({
+    const logRequest = () => writeAuditLog({
       actor: actor.username,
       action: 'Correction Requested',
       target: `${worker.name} (${worker.employeeCode})`,
@@ -56,7 +130,39 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
       ipAddress: getIp(req),
     });
 
-    res.status(201).json(correction);
+    if (!closesEventId) {
+      const correction = await create();
+      await logRequest();
+      return res.status(201).json(correction);
+    }
+
+    // From the review card: nothing is written unless the check-out fits that check-in
+    if (applyNow && !(await mayApproveCorrections(actor.role))) {
+      return res.status(403).json({ error: 'You cannot approve corrections; send it for approval instead.' });
+    }
+    const checkIn = await prisma.attendanceEvent.findUnique({ where: { id: String(closesEventId) } });
+    if (eventType !== 'checked-out' || checkIn?.workerId !== worker.id || checkIn.eventType !== 'checked-in') {
+      return res.status(400).json({ error: 'That check-in was not found' });
+    }
+    const at = new Date(correctedTime);
+
+    // The lock stops two saves of the same card both going through
+    const result = await withWorkerLock(worker.id, async () => {
+      const state = await checkoutState(checkIn);
+      if (!state.missing) return { status: 409, body: { error: 'This check-out has already been added' } };
+      if (state.pending) return { status: 409, body: { error: 'A check-out is already waiting for approval' } };
+      const problem = checkoutProblem(checkIn.timestamp, state.deadline, at, new Date());
+      if (problem) return { status: 400, body: { error: problem } };
+      const place = await checkCorrection(worker.id, eventType, at);
+      if (!place.ok) return { status: 400, body: { error: place.error } };
+
+      const correction = await create();
+      await logRequest();
+      if (!applyNow) return { status: 201, body: correction };
+      const applied = await applyCorrection(correction, req);
+      return applied.ok ? { status: 201, body: applied.correction } : { status: 400, body: { error: applied.error } };
+    });
+    res.status(result.status).json(result.body);
   } catch (err) {
     res.status(500).json({ error: 'Failed to submit correction' });
   }
@@ -69,11 +175,8 @@ router.patch('/:id/approve', async (req: Request, res: Response) => {
     const username = (req as any).user?.username || 'Unknown';
 
     // Enforce: Only admins or authorized supervisors can approve corrections
-    if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_correction_approve' } });
-      if (setting?.value !== 'true') {
-        return res.status(403).json({ error: 'Only administrators are authorized to approve corrections.' });
-      }
+    if (!(await mayApproveCorrections(userRole))) {
+      return res.status(403).json({ error: 'Only administrators are authorized to approve corrections.' });
     }
 
     const existing = await prisma.manualCorrection.findUnique({ 
@@ -85,72 +188,10 @@ router.patch('/:id/approve', async (req: Request, res: Response) => {
       return res.status(400).json({ error: `Correction is already ${existing.status}` });
     }
 
-    const eventTimestamp = existing.correctedTime || new Date();
-    const place = await checkCorrection(existing.workerId, existing.eventType, eventTimestamp);
-    if (!place.ok) return res.status(400).json({ error: place.error });
+    const applied = await applyCorrection(existing, req);
+    if (!applied.ok) return res.status(400).json({ error: applied.error });
 
-    // Start a transaction: Update status AND insert attendance event
-    const [correction, appliedEvent] = await prisma.$transaction([
-      prisma.manualCorrection.update({
-        where: { id: String(req.params.id) },
-        data: { 
-          status: 'approved',
-          approverId: (req as any).user?.id,
-          decidedAt: new Date(),
-          afterSnapshot: JSON.stringify({ correctedTime: eventTimestamp.toISOString(), eventType: existing.eventType }),
-        },
-        include: { worker: true },
-      }),
-      prisma.attendanceEvent.create({
-        data: {
-          workerId: existing.workerId,
-          eventType: existing.eventType,
-          method: 'manual',
-          timestamp: eventTimestamp,
-          occurredAt: eventTimestamp,
-          receivedAt: new Date(),
-          actorId: (req as any).user?.id,
-          syncStatus: 'accepted',
-          // hourlyRate is deprecated
-          workDate: place.workDate,
-          shiftStart: place.shiftStart,
-          shiftEnd: place.shiftEnd,
-        }
-      })
-    ]);
-
-    const persistedCorrection = await prisma.manualCorrection.update({
-      where: { id: String(req.params.id) },
-      data: { appliedEventId: appliedEvent.id },
-      include: { worker: true },
-    });
-
-    if (existing.eventType === 'checked-out') await resolveForgottenFlag(existing.workerId, eventTimestamp);
-
-    await prisma.auditLog.create({
-      data: {
-        actor: username,
-        action: 'Correction Approved',
-        target: `${existing.worker.name} (${existing.worker.employeeCode})`,
-        details: `Approved ${existing.eventType} manual correction (requested by ${existing.requestedBy}). Attendance record injected.`,
-        ipAddress: getIp(req),
-      },
-    });
-
-    try {
-      const { getIO } = require('../socket');
-      getIO().emit('worker_scanned', {
-        id: existing.worker.employeeCode,
-        name: existing.worker.name,
-        department: existing.worker.department,
-        role: existing.worker.role,
-        status: existing.eventType,
-        lastEvent: eventTimestamp.toISOString(),
-        method: 'manual',
-      });
-    } catch (_) {}
-
-    res.json(persistedCorrection);
+    res.json(applied.correction);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to approve correction' });
@@ -164,11 +205,8 @@ router.patch('/:id/reject', async (req: Request, res: Response) => {
     const username = (req as any).user?.username || 'Unknown';
 
     // Enforce: Only admins or authorized supervisors can reject corrections
-    if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_correction_approve' } });
-      if (setting?.value !== 'true') {
-        return res.status(403).json({ error: 'Only administrators are authorized to reject corrections.' });
-      }
+    if (!(await mayApproveCorrections(userRole))) {
+      return res.status(403).json({ error: 'Only administrators are authorized to reject corrections.' });
     }
 
     // BUG-19: check existence; BUG-20: guard non-pending

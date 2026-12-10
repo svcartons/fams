@@ -5,7 +5,7 @@ import { getSettingsMap } from '../../utils/settingsCache';
 import { sendWebhookNotification } from '../../utils/notifications';
 import { writeAuditLog } from '../../utils/audit';
 import { computeDayWork } from '../../utils/attendanceCalc';
-import { eventShiftTimes } from '../../utils/shiftTimes';
+import { checkoutDeadline, eventShiftTimes, shiftDateFor, shiftEndAt } from '../../utils/shiftTimes';
 import { buildPayrollSettings, dayRules } from '../../utils/payrollRules';
 import { AUTO_PUNCH_COOLDOWN_MS, currentStatus, decidePunch, openShift, placeCorrection, shiftForNewDay, type PunchDecision, type PunchType } from './punchRules';
 import { getTodayWorkDate, statusEventsWhere } from './rollover';
@@ -143,6 +143,40 @@ export async function checkCorrection(workerId: string, eventType: string, at: D
   };
   const newDay = shiftForNewDay(at, current, await nearest('lt'), await nearest('gt'));
   return placeCorrection(events, { eventType, timestamp: at }, current, newDay);
+}
+
+type CheckIn = {
+  workerId: string;
+  workDate: string | null;
+  timestamp: Date;
+  shiftStart: string | null;
+  shiftEnd: string | null;
+};
+
+/** What a check-in still lacks: whether it has a check-out, one awaiting approval, and when its shift ends. */
+export async function checkoutState(checkIn: CheckIn) {
+  const times = eventShiftTimes(checkIn, await currentShiftOf(checkIn.workerId));
+  const workDate = checkIn.workDate ?? shiftDateFor(checkIn.timestamp, times);
+  const deadline = checkoutDeadline(workDate, times);
+  const closed = await prisma.attendanceEvent.findFirst({
+    where: {
+      workerId: checkIn.workerId,
+      workDate: checkIn.workDate,
+      eventType: 'checked-out',
+      timestamp: { gt: checkIn.timestamp },
+    },
+    select: { id: true },
+  });
+  const pending = await prisma.manualCorrection.findFirst({
+    where: {
+      workerId: checkIn.workerId,
+      eventType: 'checked-out',
+      status: 'pending',
+      correctedTime: { gt: checkIn.timestamp, lte: deadline },
+    },
+    select: { id: true },
+  });
+  return { missing: !closed, pending: !!pending, shiftEndsAt: shiftEndAt(workDate, times), deadline };
 }
 
 /** A check-out has been added at `at`: the shift it closes is no longer forgotten. */

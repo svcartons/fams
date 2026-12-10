@@ -84,3 +84,12 @@ export function withoutReason(reviewReasons: string | null, reason: string) {
     reviewStatus: left.some((r) => r !== 'liveness_off') ? ('pending' as const) : ('accepted' as const),
   };
 }
+
+/** Why a check-out added from the review card cannot close that check-in, or null when it can. */
+export function checkoutProblem(checkIn: Date, deadline: Date, at: Date, now: Date): string | null {
+  if (Number.isNaN(at.getTime())) return 'Enter a valid time.';
+  if (at <= checkIn) return 'The check-out must be after the check-in.';
+  if (at > now) return 'The check-out cannot be in the future.';
+  if (at > deadline) return 'That is too late for this shift: it ends within 3 hours of the next one.';
+  return null;
+}
