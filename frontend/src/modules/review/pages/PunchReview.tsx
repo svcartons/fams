@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, RefreshCw, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { Link } from 'react-router';
+import { useAuth } from '../../../app/hooks/useAuth';
 import { PageShell, DataPanel, EmptyState, ErrorState } from '../../../app/components/layout/PageShell';
-import { FormField, FormTextarea, Modal } from '../../../app/components/ui/FormField';
+import { FormField, FormInput, FormTextarea, Modal } from '../../../app/components/ui/FormField';
 import {
   acceptPunch,
   getReferencePhoto,
   getReviewQueue,
   getSnapshot,
   rejectPunch,
+  submitCorrection,
   type ReviewPending,
   type ReviewRefused,
 } from '../api';
@@ -55,12 +58,28 @@ function Photo({ label, load, missing }: { label: string; load: (() => Promise<s
   );
 }
 
-function PendingCard({ punch, busy, onAccept, onReject }: {
+/** A stored time as the value of a date-and-time field, in this device's time. */
+const toField = (iso: string) => {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+function PendingCard({ punch, busy, canApply, error: cardError, onAccept, onReject, onCheckout }: {
   punch: ReviewPending;
   busy: boolean;
+  canApply: boolean;
+  error: string | null;
   onAccept(): void;
   onReject(): void;
+  onCheckout(leftAt: string): void;
 }) {
+  const [leftAt, setLeftAt] = useState(() => (punch.shiftEndsAt ? toField(punch.shiftEndsAt) : ''));
+  const missing = punch.missingCheckout;
+  const waiting = missing && punch.checkoutPending;
+  const needsTime = missing && !punch.checkoutPending;
+  // Reasons Accept can settle while the check-out is still missing
+  const otherReasons = punch.reasons.some((r) => r !== 'no_checkout' && r !== 'liveness_off');
+
   return (
     <article className="fams-card p-4 flex flex-col gap-3">
       <div className="flex gap-3">
@@ -85,18 +104,46 @@ function PendingCard({ punch, busy, onAccept, onReject }: {
             If this was really the next day's arrival, set both days' hours in the salary calculator, then accept.
           </p>
         )}
-        {punch.reasons.includes('no_checkout') && (
+        {waiting && (
           <p className="text-[12px] text-[var(--muted)] mt-1">
-            Add the check-out under Manual corrections; this clears the flag. Reject deletes the check-in.
+            Check-out waiting for approval.{' '}
+            {canApply && (
+              <Link to="/corrections" className="underline">
+                Open corrections
+              </Link>
+            )}
           </p>
         )}
       </div>
+      {needsTime && (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onCheckout(leftAt);
+          }}
+        >
+          <FormField label="Left at">
+            <FormInput type="datetime-local" required value={leftAt} onChange={(e) => setLeftAt(e.target.value)} />
+          </FormField>
+{cardError && (
+            <p role="alert" className="text-[12px] text-[var(--danger)]">
+              {cardError}
+            </p>
+          )}
+          <button type="submit" className="fams-btn fams-btn-primary" disabled={busy || !leftAt}>
+            <Check className="w-4 h-4" /> {canApply ? 'Save check-out' : 'Send for approval'}
+          </button>
+        </form>
+      )}
       <div className="flex gap-2">
-        <button type="button" className="fams-btn fams-btn-primary flex-1" disabled={busy} onClick={onAccept}>
-          <Check className="w-4 h-4" /> Accept
-        </button>
+        {(!missing || otherReasons) && (
+          <button type="button" className={`fams-btn flex-1 ${missing ? 'fams-btn-outline' : 'fams-btn-primary'}`} disabled={busy} onClick={onAccept}>
+            <Check className="w-4 h-4" /> {missing ? 'Accept other flags' : 'Accept'}
+          </button>
+        )}
         <button type="button" className="fams-btn fams-btn-ghost flex-1 text-[var(--danger)]" disabled={busy} onClick={onReject}>
-          <X className="w-4 h-4" /> Reject
+          <X className="w-4 h-4" /> {missing ? 'Reject check-in' : 'Reject'}
         </button>
       </div>
     </article>
@@ -112,6 +159,9 @@ export function PunchReview() {
   const [rejecting, setRejecting] = useState<ReviewPending | null>(null);
   const [reason, setReason] = useState('');
   const [viewing, setViewing] = useState<ReviewRefused | null>(null);
+  const [canApply, setCanApply] = useState(false);
+  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
+  const { user } = useAuth();
 
   const load = useCallback(async () => {
     try {
@@ -119,6 +169,7 @@ export function PunchReview() {
       const queue = await getReviewQueue();
       setPending(queue.pending);
       setRefused(queue.refused);
+      setCanApply(queue.canApply);
       setError(null);
     } catch (err: any) {
       setError(err.message ?? 'Failed to load punches');
@@ -133,12 +184,15 @@ export function PunchReview() {
 
   const decide = async (punch: ReviewPending, action: () => Promise<unknown>, done: string) => {
     setBusy(punch.eventId);
+    setFailed(null);
     try {
       await action();
       toast.success(done);
       setRejecting(null);
     } catch (err: any) {
-      toast.error(err.message ?? 'Could not save the decision');
+      const message = err.message ?? 'Could not save the decision';
+      setFailed({ id: punch.eventId, message });
+      toast.error(message);
     } finally {
       setBusy(null);
       window.dispatchEvent(new Event(REVIEW_CHANGED));
@@ -146,12 +200,28 @@ export function PunchReview() {
     }
   };
 
+  const addCheckout = (p: ReviewPending, leftAt: string) =>
+    decide(
+      p,
+      () =>
+        submitCorrection({
+          employeeCode: p.employeeCode,
+          requestedBy: user?.name ?? '',
+          reason: 'Forgot to check out',
+          eventType: 'checked-out',
+          correctedTime: new Date(leftAt).toISOString(),
+          closesEventId: p.eventId,
+          applyNow: canApply,
+        }),
+      canApply ? 'Check-out saved' : 'Sent for approval',
+    );
+
   if (error) return <ErrorState message={error} onRetry={() => void load()} />;
 
   return (
     <PageShell
       title="Punch review"
-      description="Flagged punches already count. Accept them, or reject to remove the punch and keep its photo."
+      description="Flagged punches already count. Accept them, add a missing check-out, or reject to remove the punch and keep its photo."
       actions={
         <button type="button" className="fams-btn fams-btn-ghost" onClick={() => void load()}>
           <RefreshCw className="w-4 h-4" /> Refresh
@@ -169,7 +239,10 @@ export function PunchReview() {
               key={p.eventId}
               punch={p}
               busy={busy === p.eventId}
-              onAccept={() => void decide(p, () => acceptPunch(p.eventId), 'Punch accepted')}
+              canApply={canApply}
+              error={failed?.id === p.eventId ? failed.message : null}
+              onCheckout={(leftAt) => void addCheckout(p, leftAt)}
+              onAccept={() => void decide(p, () => acceptPunch(p.eventId), p.missingCheckout ? 'Other flags accepted' : 'Punch accepted')}
               onReject={() => {
                 setReason('');
                 setRejecting(p);

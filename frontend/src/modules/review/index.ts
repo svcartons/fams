@@ -2,3 +2,4 @@
 export { useReviewCount } from './useReviewCount';
 export const canReview = (role?: string) => role === 'admin' || role === 'supervisor';
 export const loadPunchReview = () => import('./pages/PunchReview').then((m) => ({ default: m.PunchReview }));
+export { incompleteDays } from './incompleteDays';

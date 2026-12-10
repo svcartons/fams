@@ -328,6 +328,9 @@ export const submitCorrection = (data: {
   eventType: string;
   originalTime?: string;
   correctedTime?: string;
+  /** The check-in this check-out closes, when added from the review card */
+  closesEventId?: string;
+  applyNow?: boolean;
 }) =>
   fetchJson<Correction>('/corrections', {
     method: 'POST',
@@ -749,10 +752,13 @@ export type ReviewPending = {
   device: string | null;
   reasons: string[];
   snapshotId: string | null;
+  missingCheckout: boolean;
+  checkoutPending: boolean;
+  shiftEndsAt: string | null;
 };
 export type ReviewRefused = { snapshotId: string; employeeCode: string | null; workerName: string | null; takenAt: string };
 
-export const getReviewQueue = () => fetchJson<{ pending: ReviewPending[]; refused: ReviewRefused[] }>('/review');
+export const getReviewQueue = () => fetchJson<{ pending: ReviewPending[]; refused: ReviewRefused[]; canApply: boolean }>('/review');
 export const getReviewCount = () => fetchJson<{ pending: number }>('/review/count');
 export const getSnapshot = (id: string) => fetchJson<{ image: string }>(`/review/snapshot/${encodeURIComponent(id)}`);
 export const getReferencePhoto = (workerId: string) => fetchJson<{ image: string | null }>(`/review/reference/${encodeURIComponent(workerId)}`);
