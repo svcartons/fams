@@ -22,6 +22,9 @@ export function isAllowedOrigin(origin: string | undefined): boolean {
     .filter(Boolean);
 
   if (defaults.includes(origin) || fromEnv.includes(origin)) return true;
+  // With several companies on one server, only listed addresses may call it
+  if (process.env.REGISTRY_DATABASE_URL) return false;
+
   if (origin.startsWith('capacitor://')) return true;
   // Vercel preview + production frontends
   if (/^https:\/\/([a-z0-9-]+\.)+vercel\.app$/i.test(origin)) return true;

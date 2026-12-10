@@ -22,6 +22,9 @@ import { isAllowedOrigin } from './utils/allowedOrigins';
 import { applyAdminPasswordResetFromEnv } from './utils/adminPasswordReset';
 import { getLogLevel, logger } from './utils/logger';
 import { configureTrustProxy } from './utils/helpers';
+import { resolveCompany } from './core/resolveCompany';
+import { firstCompany } from './core/registry';
+import { isMultiCompany, runAsCompany } from './core/tenant';
 
 const app = express();
 configureTrustProxy(app);
@@ -31,10 +34,12 @@ const PORT = process.env.PORT || 3007;
 
 // Global Middleware
 app.use(rateLimitMiddleware);
-app.use(httpsEnforcementMiddleware);
-app.use(ipWhitelistMiddleware);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
+// Everything after this runs against one company's database
+app.use(resolveCompany);
+app.use(httpsEnforcementMiddleware);
+app.use(ipWhitelistMiddleware);
 
 // Controlled request logging (never logs bodies, cookies, or Authorization)
 app.use((req, res, next) => {
@@ -166,6 +171,11 @@ async function gracefulShutdown(signal: string) {
   process.exit(0);
 }
 
+// One server serves every company: a missed error in one request must not stop it
+process.on('unhandledRejection', (reason) => {
+  logger.error('unhandled rejection', { message: (reason as Error)?.message });
+});
+
 process.on('SIGTERM', () => {
   void gracefulShutdown('SIGTERM');
 });
@@ -179,16 +189,21 @@ httpServer.listen(Number(PORT), '0.0.0.0', async () => {
     apiBase: `http://localhost:${PORT}/api`,
     logLevel: getLogLevel(),
   });
-  try {
-    await ensureKioskTokenSetting();
-  } catch (err) {
-    logger.error('kiosk token ensure failed', { message: (err as Error)?.message });
-  }
-  try {
-    await applyAdminPasswordResetFromEnv();
-  } catch (err) {
-    logger.error('admin password reset failed', { message: (err as Error)?.message });
-  }
+  // Both are set up from environment variables, which belong to the first company
+  const forFirstCompany = async (name: string, job: () => Promise<unknown>) => {
+    try {
+      if (!isMultiCompany()) {
+        await job();
+        return;
+      }
+      const company = await firstCompany();
+      if (company?.status === 'active') await runAsCompany(company, async () => await job());
+    } catch (err) {
+      logger.error(`${name} failed`, { message: (err as Error)?.message });
+    }
+  };
+  await forFirstCompany('kiosk token ensure', ensureKioskTokenSetting);
+  await forFirstCompany('admin password reset', applyAdminPasswordResetFromEnv);
   initMaintenanceSchedulers();
 });
 

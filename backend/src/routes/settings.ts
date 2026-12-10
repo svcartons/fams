@@ -1,33 +1,26 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
 import { authenticateToken, getRequestToken, tokensMatch } from '../middleware/authMiddleware';
-import jwt from 'jsonwebtoken';
 import { sendWebhookNotification } from '../utils/notifications';
 import { clearSettingsCache, getSettingsMap } from '../utils/settingsCache';
 import { mergeSettings } from '../utils/settingsDefaults';
-import { generatePayrollExportFile } from '../utils/maintenance';
-import { ensureKioskTokenSetting } from '../utils/ensureKioskToken';
+import { generatePayrollExportFile, getExportsDir } from '../utils/maintenance';
+import { verifySession } from '../core/session';
+import { hasDatabase, isMultiCompany } from '../core/tenant';
+import { ensureKioskTokenSetting, newKioskToken } from '../utils/ensureKioskToken';
 import { getIp, isLanRequest } from '../utils/helpers';
 import * as fs from 'fs';
 import * as path from 'path';
 import crypto from 'crypto';
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'fams-development-only-secret-change-me';
 
 // GET /api/settings — returns all settings merged with defaults
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const rows = await prisma.systemSetting.findMany();
-    const fromDB = Object.fromEntries(rows.map((r: any) => [r.key, r.value]));
-    const merged = mergeSettings(fromDB);
-
-    // Inject database URL with redacted password for security
-    let dbUrl = process.env.DATABASE_URL || '';
-    if (dbUrl) {
-      dbUrl = dbUrl.replace(/(:\/\/.*?):(.*?)@/, '$1:••••@');
-    }
-    merged.sys_db_url = dbUrl;
+    // Before sign-in there is no company, so only the defaults are public
+    const rows = hasDatabase() ? await prisma.systemSetting.findMany() : [];
+    let merged = mergeSettings(Object.fromEntries(rows.map((r: any) => [r.key, r.value])));
 
     // Only admin sessions may receive sensitive settings. Public and kiosk clients
     // receive a deliberately small operational configuration surface.
@@ -37,20 +30,22 @@ router.get('/', async (req: Request, res: Response) => {
 
     if (token) {
       // 1. Check if it's the kiosk token
-      const currentKioskToken = merged.sec_kiosk_token;
-      if (tokensMatch(token, currentKioskToken)) {
+      if (tokensMatch(token, merged.sec_kiosk_token)) {
         isAuthenticated = true;
       } else {
-        // 2. Check if it's a valid user JWT
+        // 2. Check if it's a valid user session
         try {
-          const payload = jwt.verify(token, JWT_SECRET) as any;
+          isAdmin = verifySession(token).role === 'admin';
           isAuthenticated = true;
-          isAdmin = payload.role === 'admin';
-        } catch (jwtErr) {
+        } catch {
           // Token invalid, keep as unauthenticated
         }
       }
     }
+
+    // A made-up kiosk token can name any company; it learns nothing about it
+    if (isMultiCompany() && !isAuthenticated) merged = mergeSettings({});
+    merged.sys_db_url = isMultiCompany() ? '' : (process.env.DATABASE_URL || '').replace(/(:\/\/.*?):(.*?)@/, '$1:••••@');
 
     if (!isAuthenticated || !isAdmin) {
       const keys = Object.keys(merged);
@@ -329,7 +324,7 @@ router.get('/payroll-exports/:id/download', authenticateToken, async (req: Reque
     const exportRow = await prisma.payrollExport.findUnique({ where: { id: String(req.params.id) } });
     if (!exportRow) return res.status(404).json({ error: 'Export not found' });
 
-    const exportsDir = path.join(__dirname, '..', '..', 'exports');
+    const exportsDir = getExportsDir();
     const filename = exportRow.filename;
     if (!filename || filename.includes('..') || filename.includes('/') || filename.includes('\\')) {
       return res.status(404).json({ error: 'Export file not found on disk' });
@@ -361,7 +356,7 @@ router.post('/regenerate-kiosk-token', authenticateToken, async (req: Request, r
     if (userRole !== 'admin') {
       return res.status(403).json({ error: 'Admin access required' });
     }
-    const token = `fams-kiosk-${crypto.randomBytes(16).toString('hex')}`;
+    const token = newKioskToken();
     await prisma.systemSetting.upsert({
       where: { key: 'sec_kiosk_token' },
       update: { value: token },
@@ -379,7 +374,8 @@ router.post('/regenerate-kiosk-token', authenticateToken, async (req: Request, r
 // Restricted to private/loopback clients (and always allowed outside production).
 router.get('/kiosk-bootstrap', async (req: Request, res: Response) => {
   try {
-    const allow = process.env.NODE_ENV !== 'production' || isLanRequest(req);
+    // With several companies a network address cannot say which one: use the company sign-in
+    const allow = !isMultiCompany() && (process.env.NODE_ENV !== 'production' || isLanRequest(req));
 
     if (!allow) {
       return res.status(403).json({

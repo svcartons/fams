@@ -181,3 +181,15 @@ export async function syncQueue(deps: {
   }
   return { removed };
 }
+
+/** The company inside a kiosk token. A token that names none belongs to the first company. */
+export function companyOfKioskToken(token: string | null): number {
+  const match = /^fams-kiosk-(\d+)\./.exec(token ?? '');
+  return match ? Number(match[1]) : 1;
+}
+
+/** Punches saved on this device for `company`, and the ones left over from another. */
+export function splitByCompany<T extends { company?: number }>(items: T[], company: number) {
+  const mine = items.filter((e) => (e.company ?? 1) === company);
+  return { mine, held: items.length - mine.length };
+}

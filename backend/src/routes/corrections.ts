@@ -66,8 +66,8 @@ async function applyCorrection(existing: PendingCorrection, req: Request) {
   });
 
   try {
-    const { getIO } = require('../socket');
-    getIO().emit('worker_scanned', {
+    const { emitToCompany } = require('../socket');
+    emitToCompany('worker_scanned', {
       id: existing.worker.employeeCode,
       name: existing.worker.name,
       department: existing.worker.department,

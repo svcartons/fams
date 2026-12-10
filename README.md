@@ -175,6 +175,36 @@ All routes are under `/api`. Most require a session or kiosk token.
 | `/audit` | Audit log |
 | `/health` | Health check |
 
+## Several companies
+
+One server can serve several companies, each with its own database, users, workers, settings and kiosk. With `REGISTRY_DATABASE_URL` unset, FAMS serves one company as before.
+
+**Turning it on** (back up first):
+
+1. Build the backend: `npm run build` in `backend/`.
+2. Set `REGISTRY_DATABASE_URL` to a new database on the same server, and `CORS_ORIGIN` to the address people open FAMS at. Without it, sign-in from the browser is refused. The database user must be allowed to create databases.
+3. Register the company already using FAMS: `npm run company -- init "Company name"`.
+4. Start the server with `node dist/migrate.js && node dist/index.js` (the Docker image already does this).
+5. Check that an existing user can sign in and the kiosk can punch.
+
+To go back, unset `REGISTRY_DATABASE_URL`. Everyone signs in again.
+
+With several companies, webhooks must be public `https` addresses, and each company can send 20 alert emails an hour to at most 5 recipients. `MAX_COMPANY_POOLS` (default 5) caps how many company databases are connected at once, at 3 connections each; raise it with the PostgreSQL connection limit.
+
+**Day to day**
+
+| Task | Command (in `backend/`) |
+|---|---|
+| Add a company and its admin | `npm run company -- add "Company name" username` |
+| List companies | `npm run company -- list` |
+| Block or restore one | `npm run company -- disable 2` / `enable 2` |
+| Set a forgotten password | `npm run company -- reset-password username` |
+
+- A username can be used once across all companies, for example `ravi.acme`.
+- The admin sets up a gate tablet by signing in on `/kiosk`. The tablet keeps only a device token.
+- Google sign-in, `ADMIN_RESET_*` and `FAMS_SITE_NAME` apply to the first company only.
+- Restore one company by running `pg_restore` on its own dump and database.
+
 ## Data and backups
 
 - Docker keeps the database in the `fams-postgres-data` volume.

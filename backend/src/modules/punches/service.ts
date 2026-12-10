@@ -193,8 +193,8 @@ export async function resolveForgottenFlag(workerId: string, at: Date): Promise<
 
 function emitWorkerScanned(worker: any, event: any, status: string) {
   try {
-    const { getIO } = require('../../socket');
-    getIO().emit('worker_scanned', {
+    const { emitToCompany } = require('../../socket');
+    emitToCompany('worker_scanned', {
       id: worker.employeeCode,
       name: worker.name,
       department: worker.department,
@@ -493,8 +493,8 @@ export async function syncPunches(events: any[], actor: PunchActor) {
   });
 
   try {
-    const { getIO } = require('../../socket');
-    getIO().emit('bulk_sync_complete', totals);
+    const { emitToCompany } = require('../../socket');
+    emitToCompany('bulk_sync_complete', totals);
   } catch (_) {}
 
   return { ...totals, total: events.length, results };

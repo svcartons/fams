@@ -11,14 +11,26 @@ KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 # Give the backend time to apply migrations on a fresh install
 sleep "${BACKUP_START_DELAY_SEC:-120}"
 
-while true; do
-  name="fams_$(date -u +%Y%m%d_%H%M%S).dump"
-  if pg_dump -Fc -f "/backups/$name.partial"; then
-    mv "/backups/$name.partial" "/backups/$name"
-    echo "backup ok: $name"
+# Every database on the server: the company registry and each company's own
+dump() {
+  if pg_dump -Fc -d "$1" -f "/backups/$2.partial"; then
+    mv "/backups/$2.partial" "/backups/$2"
+    echo "backup ok: $2"
   else
-    echo "backup FAILED: $name" >&2
+    echo "backup FAILED: $2" >&2
   fi
+}
+
+while true; do
+  stamp="$(date -u +%Y%m%d_%H%M%S)"
+  databases="$(psql -Atc "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres'")"
+  for database in ${databases:-$PGDATABASE}; do
+    if [ "$database" = "$PGDATABASE" ]; then
+      dump "$database" "fams_$stamp.dump"
+    else
+      dump "$database" "fams_${database}_$stamp.dump"
+    fi
+  done
   find /backups -name '*.partial' -mmin +60 -delete
   find /backups -name 'fams_*.dump' -mtime "+$KEEP_DAYS" -delete
   sleep "$INTERVAL"

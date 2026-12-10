@@ -1,4 +1,14 @@
 const KIOSK_TOKEN_KEY = 'fams_kiosk_token';
+const KIOSK_COMPANY_KEY = 'fams_kiosk_company';
+
+export function getKioskCompanyName(): string | null {
+  return localStorage.getItem(KIOSK_COMPANY_KEY);
+}
+
+export function setKioskCompanyName(name: string | null | undefined): void {
+  if (name) localStorage.setItem(KIOSK_COMPANY_KEY, name);
+  else localStorage.removeItem(KIOSK_COMPANY_KEY);
+}
 
 export function getStoredKioskToken(): string | null {
   return localStorage.getItem(KIOSK_TOKEN_KEY);
@@ -10,6 +20,7 @@ export function setStoredKioskToken(token: string): void {
 
 export function clearStoredKioskToken(): void {
   localStorage.removeItem(KIOSK_TOKEN_KEY);
+  localStorage.removeItem(KIOSK_COMPANY_KEY);
 }
 
 /** Ensure kiosk attendance requests include a valid device token. */

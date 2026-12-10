@@ -1,5 +1,6 @@
 /** A live check the kiosk gave up on: keep the photo, log it and alert. */
 import prisma from '../../db';
+import { companyKey } from '../../core/tenant';
 import { writeAuditLog } from '../../utils/audit';
 import { sendWebhookNotification } from '../../utils/notifications';
 import { savePunchPhoto } from './photos';
@@ -28,7 +29,7 @@ export async function recordRefusedPunch(p: {
     details: JSON.stringify({ reason: p.reason, snapshotId, occurredAt: p.occurredAt.toISOString() }),
     ipAddress: p.ipAddress,
   });
-  if (alertLimiter.allow(p.employeeCode)) {
+  if (alertLimiter.allow(`${companyKey()}:${p.employeeCode}`)) {
     sendWebhookNotification(
       'notif_spoof_attempt',
       `🚫 **Failed live check**\nThe kiosk refused a punch for \`${worker.name}\` (${worker.employeeCode}). See Punch review.`,

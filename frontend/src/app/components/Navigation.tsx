@@ -126,7 +126,7 @@ export function Navigation() {
         <div className="fams-mobile-topbar-brand">
           <span className="fams-mobile-topbar-mark" aria-hidden="true">F</span>
           <div className="min-w-0">
-            <p className="fams-mobile-topbar-product">FAMS</p>
+            <p className="fams-mobile-topbar-product truncate">{user?.companyName ?? 'FAMS'}</p>
             <p className="fams-mobile-topbar-title">{mobilePageTitle}</p>
           </div>
         </div>
@@ -143,7 +143,10 @@ export function Navigation() {
 
       <aside className="hidden md:flex fams-sidebar flex-shrink-0">
         <div className="h-14 flex items-center px-4 border-b border-[var(--border)]" data-tour="sidebar-brand">
-          <span className="text-[15px] font-semibold text-[var(--text)] tracking-tight">FAMS</span>
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold text-[var(--text)] tracking-tight leading-tight">FAMS</p>
+            {user?.companyName && <p className="text-[11px] text-[var(--muted)] truncate" title={user.companyName}>{user.companyName}</p>}
+          </div>
         </div>
 
         <nav className="flex-1 py-3 overflow-y-auto no-scrollbar">
@@ -200,7 +203,7 @@ export function Navigation() {
           <section className="fams-mobile-menu md:hidden" role="dialog" aria-modal="true" aria-label="More navigation">
             <div className="fams-mobile-menu-head">
               <div>
-                <p className="fams-mobile-menu-kicker">FAMS</p>
+                <p className="fams-mobile-menu-kicker">{user?.companyName ?? 'FAMS'}</p>
                 <p className="fams-mobile-menu-user">{user?.name} <span>{user?.role}</span></p>
               </div>
               <button type="button" className="fams-icon-btn" onClick={() => setMobileMenuOpen(false)} aria-label="Close navigation menu" title="Close navigation menu">

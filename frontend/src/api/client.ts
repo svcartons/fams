@@ -83,6 +83,8 @@ export type AuthUser = {
   authProvider?: string;
   mfaEnabled?: boolean;
   mfaEnrollmentSuggested?: boolean;
+  /** Only set when FAMS serves several companies */
+  companyName?: string;
 };
 
 export const login = (username: string, password: string, otp?: string) =>
@@ -106,7 +108,16 @@ export const kioskGooglePair = (credential: string) =>
     body: JSON.stringify({ credential }),
   });
 
+/** Set up a gate tablet with the company account. No session is created. */
+export const kioskUnlock = (username: string, password: string, otp?: string) =>
+  fetchJson<{ token: string; companyName?: string }>('/auth/kiosk-unlock', {
+    method: 'POST',
+    body: JSON.stringify({ username, password, otp }),
+    redirectOnUnauthorized: false,
+  });
+
 export type PublicAuthConfig = {
+  multiCompany?: boolean;
   googleEnabled: boolean;
   googleClientId: string | null;
   siteName: string | null;

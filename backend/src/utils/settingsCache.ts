@@ -1,25 +1,24 @@
 import prisma from '../db';
+import { companyKey } from '../core/tenant';
 import { mergeSettings, SETTINGS_DEFAULTS } from './settingsDefaults';
 
-let cached: Record<string, string> | null = null;
-let cachedAt = 0;
+const cache = new Map<number, { settings: Record<string, string>; at: number }>();
 const TTL_MS = 30_000;
 
 export async function getSettingsMap(force = false): Promise<Record<string, string>> {
+  const company = companyKey();
   const now = Date.now();
-  if (!force && cached && now - cachedAt < TTL_MS) {
-    return cached;
-  }
+  const hit = cache.get(company);
+  if (!force && hit && now - hit.at < TTL_MS) return hit.settings;
   const rows = await prisma.systemSetting.findMany();
   const fromDb = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  cached = mergeSettings(fromDb);
-  cachedAt = now;
-  return cached;
+  const settings = mergeSettings(fromDb);
+  cache.set(company, { settings, at: now });
+  return settings;
 }
 
 export function clearSettingsCache(): void {
-  cached = null;
-  cachedAt = 0;
+  cache.delete(companyKey());
 }
 
 export { SETTINGS_DEFAULTS };

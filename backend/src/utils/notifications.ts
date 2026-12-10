@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import prisma from '../db';
 import { getSettingsMap } from './settingsCache';
 import { settingBool } from './settingsDefaults';
+import { mayEmail, postWebhook } from './outbound';
 import { indiaMinutes } from './indiaTime';
 
 function parseTimeToMinutes(hhmm: string): number {
@@ -109,13 +110,11 @@ export async function sendWebhookNotification(eventKey: string, message: string)
           username: 'FAMS Notifier',
           timestamp: new Date().toISOString(),
         };
-        const response = await fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        if (!response.ok) {
-          console.warn(`[Notification] Webhook failed: ${response.status}`);
+        try {
+          const status = await postWebhook(webhookUrl, JSON.stringify(payload));
+          if (status < 200 || status >= 300) console.warn(`[Notification] Webhook failed: ${status}`);
+        } catch (err) {
+          console.warn(`[Notification] Webhook not sent: ${(err as Error).message}`);
         }
       }
     }
@@ -124,6 +123,8 @@ export async function sendWebhookNotification(eventKey: string, message: string)
       const email = (settings.notif_email || '').trim();
       if (!email) {
         console.log(`[Notification] Skipping email — no recipients configured`);
+      } else if (!mayEmail(email)) {
+        console.warn('[Notification] Email limit reached for this company');
       } else if (!smtpConfigured()) {
         await logEmailFailure(
           'Email channel selected but SMTP_* env vars are missing. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM in backend .env'

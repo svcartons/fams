@@ -1,5 +1,6 @@
 /** Offline punch queue for the web kiosk (IndexedDB with localStorage fallback). */
-import { trimPhotos, type PunchEvidence } from './punch';
+import { companyOfKioskToken, splitByCompany, trimPhotos, type PunchEvidence } from './punch';
+import { getStoredKioskToken } from './token';
 
 export type KioskQueuedEvent = {
   localId: string;
@@ -13,6 +14,8 @@ export type KioskQueuedEvent = {
   /** Set when the server refused the punch for good; it is then only shown, never sent again */
   rejectedReason?: string;
   rejectedAt?: string;
+  /** Whose punch this is; missing means the first company */
+  company?: number;
 } & PunchEvidence;
 
 const REJECTED_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
@@ -112,10 +115,19 @@ async function idbDeleteMany(localIds: string[]): Promise<boolean> {
   });
 }
 
+async function allQueued(): Promise<KioskQueuedEvent[]> {
+  return (await idbGetAll()) ?? readLocalStorage();
+}
+
+const currentCompany = () => companyOfKioskToken(getStoredKioskToken());
+
+/** Only the punches of the company this device is paired with; others stay stored, unsent. */
 export async function getQueuedEvents(): Promise<KioskQueuedEvent[]> {
-  const fromIdb = await idbGetAll();
-  if (fromIdb) return fromIdb;
-  return readLocalStorage();
+  return splitByCompany(await allQueued(), currentCompany()).mine;
+}
+
+export async function getHeldCount(): Promise<number> {
+  return splitByCompany(await allQueued(), currentCompany()).held;
 }
 
 export async function getPendingCount(): Promise<number> {
@@ -133,6 +145,7 @@ export async function enqueueOfflinePunch(event: {
 } & PunchEvidence): Promise<KioskQueuedEvent> {
   const item: KioskQueuedEvent = {
     localId: makeId(),
+    company: currentCompany(),
     clientEventId: event.clientEventId || makeId(),
     employeeCode: event.employeeCode,
     workerName: event.workerName,

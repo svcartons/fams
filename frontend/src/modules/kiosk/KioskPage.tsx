@@ -73,7 +73,7 @@ export function KioskPage() {
     []
   );
 
-  const { online, pendingCount, rejected, refreshPendingCount, sync: syncOfflineQueue } = useOfflineSync({
+  const { online, pendingCount, heldCount, rejected, refreshPendingCount, sync: syncOfflineQueue } = useOfflineSync({
     enabled: runtime.offlineMode,
     polling: ['scanning', 'challenge', 'sleeping', 'processing', 'success', 'offline', 'duplicate', 'scan_failed'].includes(status),
     onAuthFailure: () => forceRePair(REVOKED),
@@ -258,9 +258,7 @@ export function KioskPage() {
         setStatus('pairing');
         setMessage('An administrator must unlock this device');
         if (boot.reason === 'forbidden') {
-          setPairError(
-            'This device is not on the factory LAN. An administrator must unlock it with Google once.'
-          );
+          setPairError('An administrator must sign in once to set up this device.');
         } else if (boot.reason === 'network') {
           setPairError('Could not reach the server to auto-pair. Check network, then unlock with Google.');
         }
@@ -323,7 +321,7 @@ export function KioskPage() {
     [stopCameraAndScan]
   );
 
-  const chrome = <KioskChrome clock={clock} online={online} pendingCount={pendingCount} rejected={rejected} />;
+  const chrome = <KioskChrome clock={clock} online={online} pendingCount={pendingCount} heldCount={heldCount} rejected={rejected} />;
 
   if (status === 'pairing') {
     return <PairingScreen pairError={pairError} setPairError={setPairError} onPaired={startScanner} />;

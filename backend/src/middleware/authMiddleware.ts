@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
 import prisma from '../db';
+import { verifySession } from '../core/session';
+import { hasDatabase } from '../core/tenant';
+import { getRequestToken, SESSION_COOKIE } from '../utils/requestToken';
 import { getIp, isPrivateIp } from '../utils/helpers';
 import crypto from 'crypto';
 
@@ -8,37 +10,12 @@ const configuredSecret = process.env.JWT_SECRET;
 if (process.env.NODE_ENV === 'production' && (!configuredSecret || configuredSecret.length < 32)) {
   throw new Error('JWT_SECRET must be configured with at least 32 characters in production');
 }
-const JWT_SECRET = configuredSecret || 'fams-development-only-secret-change-me';
-const SESSION_COOKIE = 'fams_session';
 
 export interface AuthUser {
   id: string;
   username: string;
   role: string;
   authType?: 'user' | 'terminal';
-}
-
-export function getBearerToken(req: Request): string | null {
-  const authHeader = req.headers.authorization;
-  if (authHeader?.startsWith('Bearer ')) return authHeader.slice(7).trim() || null;
-  return null;
-}
-
-function getCookie(req: Request, name: string): string | null {
-  const raw = req.headers.cookie;
-  if (!raw) return null;
-  const match = raw.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
-  if (!match) return null;
-  // Anyone can send any cookie: a badly encoded one is no cookie at all
-  try {
-    return decodeURIComponent(match.slice(name.length + 1));
-  } catch {
-    return null;
-  }
-}
-
-export function getRequestToken(req: Request): string | null {
-  return getBearerToken(req) || getCookie(req, SESSION_COOKIE);
 }
 
 export function setSessionCookie(res: Response, token: string): void {
@@ -92,6 +69,11 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
     return res.status(401).json({ error: 'Access token required' });
   }
 
+  // With several companies, a token that names none of them gets no further
+  if (!hasDatabase()) {
+    return res.status(403).json({ error: 'Invalid or expired token' });
+  }
+
   // 1. Browser kiosk credential (`fams-kiosk-*` from Settings → regenerate)
   try {
     const kioskSetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_kiosk_token' } });
@@ -106,14 +88,15 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
   }
 
   // 2. Otherwise verify as supervisor/admin JWT
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) {
-      return res.status(403).json({ error: 'Invalid or expired token' });
-    }
-    // @ts-ignore
-    req.user = { ...(user as AuthUser), authType: 'user' } as AuthUser;
-    next();
-  });
+  let user: AuthUser;
+  try {
+    user = verifySession(token) as unknown as AuthUser;
+  } catch {
+    return res.status(403).json({ error: 'Invalid or expired token' });
+  }
+  // @ts-ignore
+  req.user = { ...user, authType: 'user' } as AuthUser;
+  next();
 };
 
 export const authorizeRoles = (...roles: string[]) => (req: Request, res: Response, next: NextFunction) => {
@@ -168,7 +151,7 @@ function ipInCidr(ip: string, cidr: string): boolean {
 
 export const ipWhitelistMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   // Factory floor devices (mobile kiosks, terminals) always use /api/* — never block API on LAN
-  if (req.path === '/' || req.path.startsWith('/api/')) {
+  if (req.path === '/' || req.path.startsWith('/api/') || !hasDatabase()) {
     return next();
   }
 
@@ -207,6 +190,7 @@ export const ipWhitelistMiddleware = async (req: Request, res: Response, next: N
 };
 
 export const httpsEnforcementMiddleware = async (req: Request, res: Response, next: NextFunction) => {
+  if (!hasDatabase()) return next();
   try {
     const forceHttpsSetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_force_https' } });
     
@@ -229,3 +213,5 @@ export const httpsEnforcementMiddleware = async (req: Request, res: Response, ne
   }
   next();
 };
+
+export { getBearerToken, getRequestToken } from '../utils/requestToken';

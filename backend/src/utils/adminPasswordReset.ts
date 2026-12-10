@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import prisma from '../db';
+import { reserveUsername } from '../core/registry';
 
 /**
  * One-time / emergency admin password set from Render env.
@@ -55,6 +56,10 @@ export async function applyAdminPasswordResetFromEnv(): Promise<void> {
     return;
   }
 
+  if (!(await reserveUsername(username))) {
+    console.error('[AdminReset] That username belongs to another company. Skipped.');
+    return;
+  }
   await prisma.user.create({
     data: {
       username,

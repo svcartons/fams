@@ -1,7 +1,9 @@
 import { Server as SocketIOServer } from 'socket.io';
 import { Server as HttpServer } from 'http';
-import jwt from 'jsonwebtoken';
 import prisma from './db';
+import { verifySession } from './core/session';
+import { companyOfToken } from './core/resolveCompany';
+import { companyKey, isMultiCompany, runAsCompany } from './core/tenant';
 import { isAllowedOrigin } from './utils/allowedOrigins';
 import { logger } from './utils/logger';
 
@@ -53,17 +55,18 @@ export const initSocket = (server: HttpServer) => {
       const token = supplied || (cookieToken ? decodeURIComponent(cookieToken) : null);
       if (!token) return rejectAuth(next, 'missing_token', 'Authentication required');
 
-      const secret = process.env.JWT_SECRET || 'fams-development-only-secret-change-me';
       let claims: { id?: string; role?: string };
       try {
-        claims = jwt.verify(token, secret) as { id?: string; role?: string };
+        claims = verifySession(token) as { id?: string; role?: string };
       } catch {
         return rejectAuth(next, 'invalid_token', 'Invalid or expired session');
       }
 
       if (!claims.id) return rejectAuth(next, 'invalid_token', 'Invalid session');
 
-      const user = await prisma.user.findUnique({
+      const company = isMultiCompany() ? await companyOfToken(token) : undefined;
+      if (isMultiCompany() && !company) return rejectAuth(next, 'invalid_token', 'Invalid session');
+      const findUser = () => prisma.user.findUnique({
         where: { id: claims.id },
         select: {
           id: true,
@@ -72,6 +75,7 @@ export const initSocket = (server: HttpServer) => {
           worker: { select: { isActive: true } },
         },
       });
+      const user = await (company ? runAsCompany(company, async () => await findUser()) : findUser());
 
       if (!user) return rejectAuth(next, 'user_missing', 'Session user not found');
       if (user.worker && !user.worker.isActive) {
@@ -86,6 +90,7 @@ export const initSocket = (server: HttpServer) => {
         username: user.username,
         role: user.role,
       };
+      socket.data.room = `company:${company?.id ?? 0}`;
       next();
     } catch {
       return rejectAuth(next, 'auth_error', 'Invalid or expired session');
@@ -93,6 +98,8 @@ export const initSocket = (server: HttpServer) => {
   });
 
   io.on('connection', (socket) => {
+    // Live updates only ever go to one company's room
+    socket.join(socket.data.room);
     logger.info('socket connected', {
       socketId: socket.id,
       username: socket.data.user?.username ?? 'unknown',
@@ -113,11 +120,12 @@ export const initSocket = (server: HttpServer) => {
   return io;
 };
 
-export const getIO = () => {
+/** Sends a live update to the signed-in screens of the current company only. */
+export const emitToCompany = (event: string, payload: unknown) => {
   if (!io) {
     throw new Error('Socket.io is not initialized!');
   }
-  return io;
+  io.to(`company:${companyKey()}`).emit(event, payload);
 };
 
 /** Stop accepting new connections and close existing sockets. */

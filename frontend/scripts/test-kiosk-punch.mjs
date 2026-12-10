@@ -167,3 +167,11 @@ assert.deepEqual(trimPhotos(photos, 12), photos);
 assert.equal(photos[0].snapshot, 'aaaa', 'the input is not changed');
 
 console.log('kiosk punch checks passed');
+
+// A tablet moved to another company never sends the old company's punches
+const { companyOfKioskToken, splitByCompany } = await import('../src/modules/kiosk/punch.ts');
+assert.equal(companyOfKioskToken('fams-kiosk-abc123'), 1);
+assert.equal(companyOfKioskToken('fams-kiosk-7.abc123'), 7);
+assert.equal(companyOfKioskToken(null), 1);
+assert.deepEqual(splitByCompany([{ id: 1 }, { id: 2, company: 1 }, { id: 3, company: 2 }], 2), { mine: [{ id: 3, company: 2 }], held: 2 });
+assert.deepEqual(splitByCompany([{ id: 1 }, { id: 3, company: 2 }], 1), { mine: [{ id: 1 }], held: 1 });

@@ -42,6 +42,7 @@ export function Login() {
   const [mfaRequired, setMfaRequired] = useState(false);
   const [pendingGoogleCredential, setPendingGoogleCredential] = useState<string | null>(null);
   const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [multiCompany, setMultiCompany] = useState(false);
   const [siteName, setSiteName] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -85,6 +86,7 @@ export function Login() {
         if (cancelled) return;
         setSiteName(config.siteName);
         setGoogleEnabled(config.googleEnabled);
+        setMultiCompany(!!config.multiCompany);
         if (!config.googleEnabled || !config.googleClientId) {
           setFormError(
             'Google SSO is off on the server. Set GOOGLE_CLIENT_ID on Render, then redeploy.'
@@ -134,7 +136,7 @@ export function Login() {
   return (
     <AuthLayout title={mfaRequired ? 'Verify your identity' : 'Sign in'} siteName={siteName}
       subtitle={mfaRequired ? 'Use the code from your authenticator app to continue.' : 'Use your approved work account to access attendance operations.'}
-      footer={<Link to="/setup" className="fams-auth-link">Set up the first administrator</Link>}>
+      footer={multiCompany ? undefined : <Link to="/setup" className="fams-auth-link">Set up the first administrator</Link>}>
       {formError && <AuthNotice tone={isLockout ? 'warning' : 'danger'}>{formError}</AuthNotice>}
       {googleEnabled && !mfaRequired && <div className="fams-auth-sso">
         <p>Organization sign-in</p>
