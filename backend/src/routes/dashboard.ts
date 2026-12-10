@@ -4,6 +4,7 @@ import { currentStatus, getTodayWorkDate, statusEventsWhere } from '../modules/p
 import { computeDayWork } from '../utils/attendanceCalc';
 import { buildPayrollSettings, dayRules } from '../utils/payrollRules';
 import { sendWebhookNotification } from '../utils/notifications';
+import { indiaClock12, trendPeriods } from '../utils/indiaTime';
 
 const router = Router();
 
@@ -161,7 +162,7 @@ router.get('/', async (_req: Request, res: Response) => {
       missedPunchWorkers,
       shifts: shiftData,
       recentActivity: recentActivity.map((e: any) => ({
-        time: new Date(e.timestamp).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+        time: indiaClock12(e.timestamp),
         worker: `${e.worker.name}${!e.worker.isActive ? ' (Inactive)' : ''}`,
         action: e.eventType.replace(/-/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
         type: e.method,
@@ -179,108 +180,28 @@ router.get('/trend', async (req: Request, res: Response) => {
     const range = (req.query.range as string) || 'day';
     const workersCount = await prisma.worker.count({ where: { isActive: true } });
 
-    if (range === 'day') {
-      const dateRanges = Array.from({ length: 7 }, (_, i) => {
-        const startOfDay = new Date();
-        startOfDay.setDate(startOfDay.getDate() - (6 - i));
-        startOfDay.setHours(0, 0, 0, 0);
-        const endOfDay = new Date(startOfDay);
-        endOfDay.setHours(23, 59, 59, 999);
-        const dateStr = startOfDay.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        const workDate = startOfDay.toISOString().split('T')[0];
-        return { startOfDay, endOfDay, dateStr, workDate };
-      });
-
-      const counts = await Promise.all(
-        dateRanges.map(({ workDate }: any) =>
-          prisma.attendanceEvent.groupBy({
-            by: ['workerId'],
-            where: { eventType: 'checked-in', workDate },
-          }),
-        ),
-      );
-
-      const result = dateRanges.map(({ dateStr }: any, i: number) => {
-        const present = counts[i].length;
-        return { date: dateStr, present, absent: Math.max(0, workersCount - present) };
-      });
-
-      return res.json(result);
-    } else if (range === 'month') {
-      const monthRanges = Array.from({ length: 12 }, (_, i) => {
-        const idx = 11 - i;
-        const startOfMonth = new Date();
-        startOfMonth.setMonth(startOfMonth.getMonth() - idx);
-        startOfMonth.setDate(1);
-        startOfMonth.setHours(0, 0, 0, 0);
-        const endOfMonth = new Date(startOfMonth.getFullYear(), startOfMonth.getMonth() + 1, 0);
-        endOfMonth.setHours(23, 59, 59, 999);
-        const label = startOfMonth.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
-        const daysInPeriod = idx === 0 ? new Date().getDate() : endOfMonth.getDate();
-        return { startOfMonth, endOfMonth, label, daysInPeriod };
-      });
-
-      const presences = await Promise.all(
-        monthRanges.map(({ startOfMonth, endOfMonth }: any) =>
-          prisma.attendanceEvent.groupBy({
-            by: ['workerId', 'workDate'],
-            where: {
-              eventType: 'checked-in',
-              timestamp: { gte: startOfMonth, lte: endOfMonth },
-              workDate: { not: null },
-            },
-          }),
-        ),
-      );
-
-      const result = monthRanges.map(({ label, daysInPeriod }: any, i: number) => {
-        const uniqueWorkerDays = presences[i].length;
-        const avgPresent = Math.round(uniqueWorkerDays / daysInPeriod);
-        return { date: label, present: avgPresent, absent: Math.max(0, workersCount - avgPresent) };
-      });
-
-      return res.json(result);
-    } else if (range === 'year') {
-      const yearRanges = Array.from({ length: 5 }, (_, i) => {
-        const idx = 4 - i;
-        const startOfYear = new Date();
-        startOfYear.setFullYear(startOfYear.getFullYear() - idx);
-        startOfYear.setMonth(0);
-        startOfYear.setDate(1);
-        startOfYear.setHours(0, 0, 0, 0);
-        const endOfYear = new Date(startOfYear.getFullYear(), 11, 31);
-        endOfYear.setHours(23, 59, 59, 999);
-        const label = String(startOfYear.getFullYear());
-        const isCurrentYear = idx === 0;
-        const totalDays = isCurrentYear
-          ? Math.floor((Date.now() - startOfYear.getTime()) / 86400000) + 1
-          : 365;
-        return { startOfYear, endOfYear, label, totalDays };
-      });
-
-      const presences = await Promise.all(
-        yearRanges.map(({ startOfYear, endOfYear }: any) =>
-          prisma.attendanceEvent.groupBy({
-            by: ['workerId', 'workDate'],
-            where: {
-              eventType: 'checked-in',
-              timestamp: { gte: startOfYear, lte: endOfYear },
-              workDate: { not: null },
-            },
-          }),
-        ),
-      );
-
-      const result = yearRanges.map(({ label, totalDays }: any, i: number) => {
-        const uniqueWorkerDays = presences[i].length;
-        const avgPresent = Math.round(uniqueWorkerDays / totalDays);
-        return { date: label, present: avgPresent, absent: Math.max(0, workersCount - avgPresent) };
-      });
-
-      return res.json(result);
+    if (range !== 'day' && range !== 'month' && range !== 'year') {
+      return res.json([]);
     }
 
-    res.json([]);
+    // Counted by work date, so days, months and years change over at Indian midnight
+    const periods = trendPeriods(range, await getTodayWorkDate());
+    const presences = await Promise.all(
+      periods.map(({ from, to }) =>
+        prisma.attendanceEvent.groupBy({
+          by: ['workerId', 'workDate'],
+          where: { eventType: 'checked-in', workDate: { gte: from, lte: to } },
+        }),
+      ),
+    );
+
+    return res.json(
+      periods.map(({ label, days }, i) => {
+        // Over more than a day, the figure is the average number present
+        const present = range === 'day' ? presences[i].length : Math.round(presences[i].length / days);
+        return { date: label, present, absent: Math.max(0, workersCount - present) };
+      }),
+    );
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch trend data' });
   }

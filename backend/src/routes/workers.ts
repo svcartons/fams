@@ -92,7 +92,7 @@ router.get('/:id/summary', authenticateToken, async (req: Request, res: Response
     const monthStr = req.query.month as string;
     const [y, m] = monthStr
       ? monthStr.split('-').map(Number)
-      : [new Date().getFullYear(), new Date().getMonth() + 1];
+      : (await getTodayWorkDate()).split('-').map(Number);
 
     const worker = await prisma.worker.findUnique({ where: { employeeCode }, include: { shift: true } });
     if (!worker) return res.status(404).json({ error: 'Worker not found' });
