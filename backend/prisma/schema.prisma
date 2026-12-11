@@ -47,6 +47,7 @@ model Worker {
   updatedAt        DateTime           @updatedAt
   attendanceEvents AttendanceEvent[]
   dailyOverrides   DailyOverride[]
+  advances         Advance[]
   corrections      ManualCorrection[]
   user             User?
   shiftId          String?
@@ -214,4 +215,30 @@ model MobileTerminal {
 
   @@index([status])
   @@index([pairingCode])
+}
+
+model Advance {
+  id               String             @id @default(cuid())
+  workerId         String
+  date             String
+  amount           Float
+  monthlyDeduction Float?
+  note             String?
+  createdBy        String?
+  createdAt        DateTime           @default(now())
+  worker           Worker             @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  repayments       AdvanceRepayment[]
+
+  @@index([workerId])
+}
+
+/// What a finalized month took back from an advance.
+model AdvanceRepayment {
+  id        String   @id @default(cuid())
+  advanceId String
+  period    String
+  amount    Float
+  advance   Advance  @relation(fields: [advanceId], references: [id], onDelete: Cascade)
+
+  @@unique([advanceId, period])
 }

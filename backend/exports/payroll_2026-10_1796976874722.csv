@@ -1,0 +1,2 @@
+employeeCode,name,department,daysPresent,incompleteDays,regularHours,otHours,basePay,otPay,gross,tax,net,advanceDeducted,finalPay,advanceOwed,currency
+ADV1,"Ravi",x,3,0,24,0,3000,0,3000,0,3000,2000,1000,3000,INR

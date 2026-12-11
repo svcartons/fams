@@ -5,6 +5,7 @@ import { sendWebhookNotification } from '../utils/notifications';
 import { clearSettingsCache, getSettingsMap } from '../utils/settingsCache';
 import { mergeSettings } from '../utils/settingsDefaults';
 import { generatePayrollExportFile, getExportsDir } from '../utils/maintenance';
+import { recordAdvanceRepayments } from '../utils/salaryPeriod';
 import { verifySession } from '../core/session';
 import { hasDatabase, isMultiCompany } from '../core/tenant';
 import { ensureKioskTokenSetting, newKioskToken } from '../utils/ensureKioskToken';
@@ -226,6 +227,8 @@ router.post('/payroll-exports', authenticateToken, async (req: Request, res: Res
 
     // Void prior finalized exports for the same period label when re-finalizing
     if (shouldFinalize) {
+      await recordAdvanceRepayments(periodLabel, generated.to, generated.report.records);
+
       await prisma.payrollExport.updateMany({
         where: {
           period: periodLabel,
@@ -293,6 +296,14 @@ router.post('/payroll-exports/:id/unfinalize', authenticateToken, async (req: Re
       where: { id: exportRow.id },
       data: { finalizedAt: null, finalizedBy: null, status: 'void' },
     });
+
+    // The month is open again, so what it took back from advances is owed again
+    const stillFinalized = await prisma.payrollExport.findFirst({
+      where: { period: exportRow.period, finalizedAt: { not: null }, status: 'finalized' },
+    });
+    if (!stillFinalized) {
+      await prisma.advanceRepayment.deleteMany({ where: { period: exportRow.period } });
+    }
 
     await prisma.auditLog.create({
       data: {
