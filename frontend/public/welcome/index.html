@@ -101,7 +101,7 @@
 .fw-btn { display: inline-flex; align-items: center; height: var(--btn-h-sm); padding: 0 var(--s-4); border-radius: var(--r-btn); font-size: var(--t-small); font-weight: 500; border: 1px solid transparent; background: color-mix(in oklab, var(--fw-ink) 8%, #fff); }
 .fw-btn--main { background: var(--fw-blue); color: #fff; }
 .fw-adv { margin-top: 12px; }
-@media (max-width: 639px) { .fw-adv { display: none; } .fw-today [data-ly-steps] > .fw-row:nth-child(n+3) { display: none; } .fw-today .fw-bar > span:last-child { display: none; } }
+@media (max-width: 639px) { .fw-adv { display: none; } .fw-today .fw-bar > span:last-child { display: none; } }
 .fw-adv h4 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--fw-muted); }
 .fw-adv .fw-line { border-bottom-style: solid; }
 
@@ -124,14 +124,10 @@
 .rt-step span { display: block; font-size: 15px; }
 .rt-step:hover { background: var(--p-surface); }
 .rt-step.is-on { background: var(--p-surface); color: var(--ink); }
-.rt-step i, .rt-q i { position: absolute; left: 20px; right: 20px; bottom: 6px; height: 2px; background: var(--p-accent); transform: scaleX(0); transform-origin: left; }
-.is-on > i { transform: scaleX(1); }
-.is-running .is-on > i { animation: rt-fill var(--step) linear both; }
-@keyframes rt-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .rt-pause { margin-top: var(--s-4); cursor: pointer; }
 .rt-pause[hidden] { display: none; }
 .rt-stage { display: grid; height: min(560px, 64svh); border-radius: 16px; overflow: hidden; background: #e9edf4; }
-.rt-pane { grid-area: 1 / 1; min-height: 0; opacity: 0; transform: translateY(24px) scale(.97); transition: opacity .5s ease, transform .7s cubic-bezier(.16,1,.3,1); }
+.rt-pane { grid-area: 1 / 1; min-height: 0; opacity: 0; transform: translateY(28px) scale(.97); transition: opacity .7s ease, transform .8s cubic-bezier(.16,1,.3,1), visibility .7s; }
 .rt-pane.is-on { opacity: 1; transform: none; }
 .fw-kiosk__dev { max-height: 90%; }
 
@@ -181,6 +177,14 @@
 }
 @media (max-width: 639px) { .rt-step { padding: 12px 16px 14px; } .rt-step span { font-size: 14px; } .rt-stage { height: 300px; } .ask__words { display: grid; } }
 @media (max-width: 639px) { .rt-step:not(.is-on) span { display: none; } .rt-steps { gap: 4px; margin-top: var(--s-4); } .rt-step.is-on { min-height: 118px; } }
+/* the 3 steps hold on screen while the page scrolls (rotate.js adds is-pinned) */
+#gate.is-pinned { height: 300svh; min-height: 0; padding-block: 0; overflow: visible; }
+#gate.is-pinned > .wrap { position: sticky; top: var(--pin-top, 72px); height: calc(100svh - var(--pin-top, 72px)); display: flex; flex-direction: column; justify-content: center; }
+#gate.is-pinned .gate-grid { width: 100%; }
+@media (max-width: 1023px) { #gate.is-pinned .gate-grid { row-gap: 0; } #gate.is-pinned .rt-stage { height: min(340px, 40svh); margin-top: var(--s-3); } }
+/* the hero list: the top row leaves, the rest move up, it joins the end */
+.queue { overflow: hidden; }
+@media (max-width: 639px) { .queue { max-height: 112px; } }
 @media (prefers-reduced-motion: reduce) { .rt-pane, .rt-a, .ask__words > span, .rt-q, .feat { transition: none; } }
 </style>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
@@ -222,13 +226,13 @@
         <div class="ly-piece fw fw-today" aria-hidden="true">
           <div class="fw-bar"><span class="fw-dots"><i></i><i></i><i></i></span><span><b>Today</b> · Thursday 11 December</span><span class="sp"></span><span>Morning shift · 8:00 am</span></div>
           <div class="fw-sum"><b>42</b> on site · <b>3</b> late · <b>3</b> not in yet · <b>1</b> to check</div>
-          <div data-ly-steps="900">
-            <div class="fw-row is-on" data-step><span class="fw-av" style="background:#c7d7fe">RK</span><span class="fw-who"><b>Ravi Kumar</b><span>W01 · Packing line 2</span></span><span class="fw-time">8:58 am</span><span class="fw-chip fw-chip--late">Late 58 min</span></div>
+          <div class="queue" data-queue><div class="queue__track">
+            <div class="fw-row"><span class="fw-av" style="background:#c7d7fe">RK</span><span class="fw-who"><b>Ravi Kumar</b><span>W01 · Packing line 2</span></span><span class="fw-time">8:58 am</span><span class="fw-chip fw-chip--late">Late 58 min</span></div>
             <div class="fw-row"><span class="fw-av" style="background:#bbf7d0">LS</span><span class="fw-who"><b>Lakshmi S</b><span>W07 · Printing</span></span><span class="fw-time">7:51 am</span><span class="fw-chip fw-chip--in">In</span></div>
             <div class="fw-row"><span class="fw-av" style="background:#fde68a">MA</span><span class="fw-who"><b>Murugan A</b><span>W12 · Corrugation</span></span><span class="fw-time">7:46 am</span><span class="fw-chip fw-chip--in">In</span></div>
             <div class="fw-row"><span class="fw-av" style="background:#fecaca">MP</span><span class="fw-who"><b>Meena P</b><span>W15 · Packing line 1</span></span><span class="fw-time">7:58 am</span><span class="fw-chip fw-chip--check">Check photo</span></div>
             <div class="fw-row"><span class="fw-av" style="background:#e9d5c3">SV</span><span class="fw-who"><b>Selvam V</b><span>W21 · Dispatch</span></span><span class="fw-time">7:40 am</span><span class="fw-chip fw-chip--in">In</span></div>
-          </div>
+          </div></div>
         </div>
       </div>
     </div></div>
@@ -278,15 +282,14 @@
 
   <section class="section" id="gate" aria-labelledby="gate-h">
     <div class="wrap">
-      <div class="grid gate-grid" data-rotate="3500">
+      <div class="grid gate-grid" data-scroll-steps>
         <div class="span-5">
           <h2 id="gate-h">The gate tablet, in 3 steps</h2>
           <div class="rt-steps">
-        <button type="button" class="rt-step" data-to><b>1. The worker looks at the tablet</b><span>A double tap wakes the screen. No cards or fingerprints, and nothing to touch after that.</span><i aria-hidden="true"></i></button>
-        <button type="button" class="rt-step" data-to><b>2. Two blinks and a head turn</b><span>A printed photo or a phone held up to the camera does not pass the check.</span><i aria-hidden="true"></i></button>
-        <button type="button" class="rt-step" data-to><b>3. The punch is saved with its shift</b><span>It shows on your Today screen at once, in India time. Doubtful ones keep their photo for review.</span><i aria-hidden="true"></i></button>
+        <button type="button" class="rt-step" data-to><b>1. The worker looks at the tablet</b><span>A double tap wakes the screen. No cards or fingerprints, and nothing to touch after that.</span></button>
+        <button type="button" class="rt-step" data-to><b>2. Two blinks and a head turn</b><span>A printed photo or a phone held up to the camera does not pass the check.</span></button>
+        <button type="button" class="rt-step" data-to><b>3. The punch is saved with its shift</b><span>It shows on your Today screen at once, in India time. Doubtful ones keep their photo for review.</span></button>
           </div>
-          <button type="button" class="btn btn--secondary rt-pause" data-pause>Pause</button>
         </div>
         <div class="rt-stage span-6 start-7">
         <div class="rt-pane" data-show role="img" aria-label="The gate tablet asking the worker to look at the screen"><div class="fw-kiosk" aria-hidden="true"><div class="fw-kiosk__dev"><div class="fw-kiosk__scr">
@@ -332,15 +335,15 @@
   </section>
 
   <section class="section" id="faq" aria-labelledby="faq-h">
-    <div class="wrap" data-rotate="4500">
+    <div class="wrap" data-rotate="3000">
       <h2 id="faq-h" class="ask" aria-label="Questions about FAMS">Questions about <span class="ask__words" aria-hidden="true"><span data-word>the tablet</span><span data-word>the internet</span><span data-word>photo tricks</span><span data-word>overtime</span><span data-word>your accountant</span></span></h2>
       <div class="grid ask-grid">
         <div class="ask-list span-5">
-          <button type="button" class="rt-q" data-to>Which tablet does FAMS need at the gate?<i aria-hidden="true"></i></button>
-          <button type="button" class="rt-q" data-to>Does FAMS work when the internet is down?<i aria-hidden="true"></i></button>
-          <button type="button" class="rt-q" data-to>Can a worker check in with someone’s photo?<i aria-hidden="true"></i></button>
-          <button type="button" class="rt-q" data-to>How does FAMS pay overtime?<i aria-hidden="true"></i></button>
-          <button type="button" class="rt-q" data-to>Can my accountant get the monthly pay?<i aria-hidden="true"></i></button>
+          <button type="button" class="rt-q" data-to>Which tablet does FAMS need at the gate?</button>
+          <button type="button" class="rt-q" data-to>Does FAMS work when the internet is down?</button>
+          <button type="button" class="rt-q" data-to>Can a worker check in with someone’s photo?</button>
+          <button type="button" class="rt-q" data-to>How does FAMS pay overtime?</button>
+          <button type="button" class="rt-q" data-to>Can my accountant get the monthly pay?</button>
           <button type="button" class="btn btn--secondary rt-pause" data-pause>Pause</button>
         </div>
         <div class="ask-answer span-6 start-7">
