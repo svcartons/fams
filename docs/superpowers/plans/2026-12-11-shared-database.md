@@ -56,11 +56,35 @@
 - Independent security review of the branch, attacker being another company's admin. Fix what it finds, with tests.
 
 ## Step 8. Rehearse, then go live
-1. Copy the live database to a local container. Migrate it; compare counts and this month's salary report; run undo; compare again.
-2. Owner approves. Back up live; note the time.
-3. Merge at a quiet time. Kiosks queue punches offline during the deploy.
-4. Check sign-in, a punch, a worker photo, Today and a report.
-5. If anything is wrong: restore the backup and redeploy the previous version.
+**The kiosk must be off during the deploy.** While the change is being applied, the old server is still answering but sees no rows (it does not name a company). It would answer the kiosk with "token revoked", the kiosk would unpair itself, and that punch would be lost. Kiosks do **not** queue punches in this case. So: deploy only while the factory is closed, with the kiosk tablet switched off or its page closed. Dashboard users will see empty screens for those minutes.
+
+### 8a. Before the day (owner)
+1. Change the Render database password (it was shown in a terminal) and update `DATABASE_URL` on the backend. Check sign-in.
+2. On the Render dashboard note: the PostgreSQL version, whether the database plan has backups and how to restore one, and whether merging to `main` deploys by itself.
+3. On the backend's environment: `MULTI_COMPANY` and `REGISTRY_DATABASE_URL` are both unset.
+
+### 8b. Rehearse on a copy of live data
+1. Write `backend/scripts/rehearse-live-copy.sh` (to build). It asks for the external database URL at a hidden prompt, passes it to `pg_dump` through environment variables (never as an argument), and restores into a throwaway local container owned by a user that cannot bypass row security. It then records row counts and a checksum of every table, runs the migration, compares, runs the undo script, compares again, and migrates once more.
+2. The owner runs it. Pass: every row unchanged after the migration and after the undo.
+3. Start the new server against the copy; the owner signs in and compares last month's salary report with live. Face photos need the live `BIOMETRIC_ENCRYPTION_KEY`; without it they are blank, which is expected locally.
+4. Delete the container and the dump: they hold real names, password hashes and face data.
+
+If the migration fails here, fix it and rehearse again. Do not go on. (All links it adds existed before, so orphan rows are not expected; the new capital-insensitive username list fails if two usernames differ only in capitals.)
+
+### 8c. Go live (factory closed)
+1. Push the branch and open the pull request (public repo: check the diff holds no real data). Do not merge yet.
+2. Switch the kiosk off. Back up the live database and note the time.
+3. Merge. Watch the Render deploy log until the new server is listening.
+4. Check on the dashboard: sign-in, Today, a worker photo, one report. Then switch the kiosk on: it must still be paired, and a test punch must appear.
+
+### 8d. If something is wrong
+1. Switch the kiosk off.
+2. On Render, roll back to the previous deploy first. This also stops the new code from applying the change again.
+3. Run `backend/scripts/undo-shared-database.sql` on the live database (only valid while there is one company). Check sign-in and a punch.
+4. Revert the merge on `main` before turning automatic deploys back on.
+5. Restore the backup only if the undo fails: it loses everything recorded since the backup.
+
+If the migration itself fails during the deploy, the old server keeps running on the old structure, but Prisma records a failed migration that blocks the next start. Switch the kiosk off and clear it with `prisma migrate resolve --rolled-back 20261211000000_shared_database` before anything restarts.
 
 ## Step 0 result (11 Dec 2026)
 Passed locally on PostgreSQL 15 with Prisma 5.22, the app user owning the table and unable to bypass row security (`backend/scripts/proof-row-security.mjs`):

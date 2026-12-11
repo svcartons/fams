@@ -40,7 +40,7 @@ Creating a database per company, per-company migrations and connection pools, an
 
 ## Moving the live data
 1. Rehearse on a copy of the live database; compare row counts and one salary report before and after.
-2. Back up. Pause punching (kiosks keep punches offline).
+2. Back up. Switch the kiosk off: it unpairs itself if the old server answers during the change (see step 8 of the plan).
 3. One migration: add `company_id`, set it to 1, replace unique keys and links, turn on row security.
 4. Check sign-in, a punch, Today and a report.
 
