@@ -1,7 +1,7 @@
 /**
  * Two companies on one server: neither can read, write or hear anything of the other's.
- * Needs a throwaway Postgres whose user may create databases, and the frontend's
- * node_modules for the socket client:
+ * Needs a throwaway Postgres reached as a superuser, which makes a database and a user that
+ * cannot bypass row security for the server, and the frontend's node_modules for the socket client:
  *   docker run -d --rm --name fams-test-db -e POSTGRES_PASSWORD=test -p 127.0.0.1:5440:5432 postgres:15-alpine
  *   TEST_PG=postgresql://postgres:test@127.0.0.1:5440 npm run test:isolation
  */
@@ -18,6 +18,7 @@ const { io } = createRequire(path.join(root, '..', 'frontend', 'package.json'))(
 const jwt = require('jsonwebtoken');
 
 const PG = process.env.TEST_PG || 'postgresql://postgres:test@127.0.0.1:5440';
+const { PrismaClient } = require('@prisma/client');
 const PORT = 3999;
 const BASE = `http://127.0.0.1:${PORT}`;
 const stamp = Date.now();
@@ -28,10 +29,23 @@ const env = {
   LOG_LEVEL: 'error',
   JWT_SECRET: 'isolation-test-secret-isolation-test-secret',
   BIOMETRIC_ENCRYPTION_KEY: 'isolation-test-biometric-key',
-  DATABASE_URL: `${PG}/first_${stamp}`,
 };
-delete env.REGISTRY_DATABASE_URL;
-const multi = { ...env, REGISTRY_DATABASE_URL: `${PG}/registry_${stamp}` };
+delete env.MULTI_COMPANY;
+const multi = { ...env, MULTI_COMPANY: 'true' };
+
+// The server's own user, like the hosted one: owns the tables, cannot bypass row security
+const admin = new PrismaClient({ datasources: { db: { url: `${PG}/postgres` } } });
+await admin.$executeRawUnsafe(`DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'fams_isolation') THEN
+    CREATE ROLE fams_isolation LOGIN PASSWORD 'isolation' NOSUPERUSER NOBYPASSRLS;
+  END IF; END $$`);
+await admin.$executeRawUnsafe(`CREATE DATABASE first_${stamp} OWNER fams_isolation`);
+await admin.$disconnect();
+const pg = new URL(PG);
+pg.username = 'fams_isolation';
+pg.password = 'isolation';
+pg.pathname = `/first_${stamp}`;
+env.DATABASE_URL = multi.DATABASE_URL = pg.toString();
 
 const node = (args, e) => execFileSync(process.execPath, args, { cwd: root, env: e, encoding: 'utf8', stdio: 'pipe' });
 const company = (args, password) => node(['dist/cli/company.js', ...args], { ...multi, COMPANY_PASSWORD: password || '' });
@@ -87,15 +101,16 @@ try {
   assert.equal((await call('GET', '/api/auth/session', { headers: { cookie: 'fams_session=%' } })).status, 401);
   await ok('GET', '/api/health');
 
-  // A first attempt at setting up that fails must not change the first company's number
+  // Usernames differing only in capitals cannot be told apart at sign-in, even with one company
   const clash = { username: 'Boss', password: 'staff-password-1', name: 'Clash', role: 'supervisor' };
-  await ok('POST', '/api/auth/users', { token: oldSession, body: clash });
-  assert.throws(() => company(['init', 'First Co']), /differ only in capitals/);
-  const clashing = (await ok('GET', '/api/auth/users', { token: oldSession })).find((u) => u.username === 'Boss');
-  await ok('DELETE', `/api/auth/users/${clashing.id}`, { token: oldSession });
+  assert.equal((await call('POST', '/api/auth/users', { token: oldSession, body: clash })).status, 409);
   await stop();
 
-  assert.match(company(['init', 'First Co']), /is company 1,/);
+  // Several companies refuse to start for a database user that could see them all
+  const bypass = spawn(process.execPath, ['dist/index.js'], { cwd: root, env: { ...multi, DATABASE_URL: `${PG}/first_${stamp}` }, stdio: 'ignore' });
+  assert.equal(await new Promise((r) => bypass.once('exit', r)), 1);
+
+  assert.match(company(['name', 'First Co']), /Company 1 is now called "First Co"/);
   assert.match(company(['add', 'Acme', 'acme'], 'acme-password-1'), /company 2/);
   assert.throws(() => company(['add', 'Copycat', 'BOSS'], 'copy-password-1'), /already taken/);
   assert.doesNotMatch(company(['list']), /Copycat/);

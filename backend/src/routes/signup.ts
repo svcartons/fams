@@ -1,7 +1,7 @@
 /** A company signs itself up. Anyone can reach this, so it is limited. */
 import { Router, Request, Response } from 'express';
 import { createCompany, UsernameTaken } from '../core/createCompany';
-import { companyForUsername, createRegistryTables, listCompanies } from '../core/registry';
+import { companyForUsername, listCompanies } from '../core/registry';
 import { isMultiCompany } from '../core/tenant';
 import { getIp } from '../utils/helpers';
 import { logger } from '../utils/logger';
@@ -13,7 +13,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const perDay = () => Number(process.env.SIGNUP_DAILY_LIMIT) || 3;
 const maxCompanies = () => Number(process.env.MAX_COMPANIES) || 50;
 const made = new Map<string, { count: number; resetAt: number }>();
-/** Making a database is heavy work, so one at a time. */
+/** One at a time, which keeps the company count check exact. */
 let busy = false;
 
 /** Needs several companies on, and the one already using FAMS set up as the first. */
@@ -39,7 +39,6 @@ router.post('/', async (req: Request, res: Response) => {
 
   busy = true;
   try {
-    await createRegistryTables();
     if ((await listCompanies()).length >= maxCompanies()) {
       return res.status(403).json({ error: 'Sign-up is full at the moment. Contact the FAMS owner.' });
     }

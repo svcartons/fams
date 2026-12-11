@@ -7,9 +7,8 @@ import { clearSettingsCache } from './settingsCache';
 const LEGACY_FIXED_TOKEN = 'fams-kiosk-secure-device-token';
 
 /** A new device credential. With several companies it names its company. */
-export function newKioskToken(): string {
+export function newKioskToken(company = companyKey()): string {
   const secret = crypto.randomBytes(16).toString('hex');
-  const company = companyKey();
   return company ? `fams-kiosk-${company}.${secret}` : `fams-kiosk-${secret}`;
 }
 

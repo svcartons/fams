@@ -26,7 +26,8 @@ import { configureTrustProxy } from './utils/helpers';
 import { resolveCompany } from './core/resolveCompany';
 import { captureFailures, intake, owner, reportServerFault } from './owner/routes';
 import { firstCompany } from './core/registry';
-import { isMultiCompany, runAsCompany } from './core/tenant';
+import { runAsCompany } from './core/tenant';
+import { checkRowSecurity } from './db';
 
 const app = express();
 configureTrustProxy(app);
@@ -191,7 +192,16 @@ process.on('SIGINT', () => {
   void gracefulShutdown('SIGINT');
 });
 
-httpServer.listen(Number(PORT), '0.0.0.0', async () => {
+// Refuses to start with several companies if the database user could see them all
+checkRowSecurity().then(
+  () => httpServer.listen(Number(PORT), '0.0.0.0', onListening),
+  (err: Error) => {
+    logger.error('startup refused', { message: err.message });
+    process.exit(1);
+  },
+);
+
+async function onListening() {
   logger.info('backend listening', {
     port: Number(PORT),
     apiBase: `http://localhost:${PORT}/api`,
@@ -200,10 +210,6 @@ httpServer.listen(Number(PORT), '0.0.0.0', async () => {
   // Both are set up from environment variables, which belong to the first company
   const forFirstCompany = async (name: string, job: () => Promise<unknown>) => {
     try {
-      if (!isMultiCompany()) {
-        await job();
-        return;
-      }
       const company = await firstCompany();
       if (company?.status === 'active') await runAsCompany(company, async () => await job());
     } catch (err) {
@@ -213,6 +219,6 @@ httpServer.listen(Number(PORT), '0.0.0.0', async () => {
   await forFirstCompany('kiosk token ensure', ensureKioskTokenSetting);
   await forFirstCompany('admin password reset', applyAdminPasswordResetFromEnv);
   initMaintenanceSchedulers();
-});
+}
 
 export default app;

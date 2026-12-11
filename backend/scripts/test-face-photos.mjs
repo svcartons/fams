@@ -13,7 +13,7 @@ const { PrismaClient } = require('@prisma/client');
 const pg = process.env.TEST_PG || 'postgresql://postgres:test@127.0.0.1:5440';
 const port = 3912;
 const env = {
-  ...process.env, PORT: String(port), JWT_SECRET: 'test-secret-test-secret-test-secret-1234', REGISTRY_DATABASE_URL: '',
+  ...process.env, PORT: String(port), JWT_SECRET: 'test-secret-test-secret-test-secret-1234', MULTI_COMPANY: '',
   DATABASE_URL: `${pg}/photos_${Date.now()}`, NODE_ENV: 'development', LOG_LEVEL: 'error',
 };
 execFileSync('npx', ['prisma', 'migrate', 'deploy'], { env, stdio: 'ignore' });

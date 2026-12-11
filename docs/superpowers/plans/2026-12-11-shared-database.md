@@ -101,3 +101,14 @@ Every lookup by employee code, setting name or device event id now names the com
 Checks: the company test also shows each company finding its own E1, its own value for the same setting and its own punch for the same device event id. Unit tests pass. On a copy of the sample data, with the test scripts' own connection defaulting to company 1, the end-to-end punch, offline sync, punch review, missed check-out and India time tests pass, and so does the face photo test. The test scripts' own lookups were updated to match.
 
 Moved to step 4: owner reports (`owner/store.ts`) and company list queries moving into the main database, since they change together with sign-in and sign-up.
+
+## Steps 4 and 5 result (11 Dec 2026)
+Done together: once the company list lived in the main database, the per-database code had nothing left to do.
+- `MULTI_COMPANY=true` replaces `REGISTRY_DATABASE_URL`. With it on, the server refuses to start if its database user is a superuser or can bypass row security.
+- `core/registry.ts` reads `companies` and `logins` from the main database. Logins are kept up to date with one company too (first-time setup now records its admin), so turning several companies on needs no copying.
+- `core/createCompany.ts` makes the company, its login, admin, shifts, settings and kiosk token in one transaction: a failed sign-up leaves nothing behind.
+- The owner's command: `init` became `name` (company 1 exists from the migration); `add` needs `MULTI_COMPANY`; enabling a company no longer migrates anything.
+- Owner error reports use the main database and always show the company name.
+- Removed: `core/provision.ts`, per-company connection pools, `databaseUrl`, `MAX_COMPANY_POOLS`. `migrate.ts` migrates the one database. The seed fills company 1.
+
+Checks on throwaway databases, the server's user unable to bypass row security: the two-company test (sign-in, workers, kiosks, forged sessions and tokens, live updates, settings, one username list, a disabled company, switching back to one company, and the refusal to start for a user that could bypass row security), the sign-up test, owner reports, face photos, the company database test, the end-to-end punch tests and the unit tests all pass.

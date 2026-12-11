@@ -1,5 +1,6 @@
 /**
- * A company signs itself up. Needs a throwaway Postgres whose user may create databases:
+ * A company signs itself up. Needs a throwaway Postgres reached as a superuser, which makes a
+ * database and a user that cannot bypass row security for the server:
  *   TEST_PG=postgresql://postgres:test@127.0.0.1:5440 node scripts/e2e-signup.mjs   (after npm run build)
  */
 import assert from 'node:assert/strict';
@@ -11,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const PG = process.env.TEST_PG || 'postgresql://postgres:test@127.0.0.1:5440';
+const { PrismaClient } = require('@prisma/client');
 const PORT = 3998;
 const BASE = `http://127.0.0.1:${PORT}`;
 const stamp = Date.now();
@@ -21,11 +23,23 @@ const env = {
   LOG_LEVEL: 'error',
   JWT_SECRET: 'signup-test-secret-signup-test-secret',
   BIOMETRIC_ENCRYPTION_KEY: 'signup-test-biometric-key',
-  DATABASE_URL: `${PG}/su_first_${stamp}`,
   SIGNUP_DAILY_LIMIT: '2',
 };
-delete env.REGISTRY_DATABASE_URL;
-const multi = { ...env, REGISTRY_DATABASE_URL: `${PG}/su_registry_${stamp}` };
+delete env.MULTI_COMPANY;
+
+const admin = new PrismaClient({ datasources: { db: { url: `${PG}/postgres` } } });
+await admin.$executeRawUnsafe(`DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'fams_isolation') THEN
+    CREATE ROLE fams_isolation LOGIN PASSWORD 'isolation' NOSUPERUSER NOBYPASSRLS;
+  END IF; END $$`);
+await admin.$executeRawUnsafe(`CREATE DATABASE su_first_${stamp} OWNER fams_isolation`);
+await admin.$disconnect();
+const pg = new URL(PG);
+pg.username = 'fams_isolation';
+pg.password = 'isolation';
+pg.pathname = `/su_first_${stamp}`;
+env.DATABASE_URL = pg.toString();
+const multi = { ...env, MULTI_COMPANY: 'true' };
 const node = (args, e) => execFileSync(process.execPath, args, { cwd: root, env: e, encoding: 'utf8', stdio: 'pipe' });
 
 let server;
@@ -69,11 +83,7 @@ try {
   await call('POST', '/api/auth/setup', { body: { username: 'boss', password: 'boss-password-1', name: 'Boss' } });
   await stop();
 
-  // Several companies, but the first is not set up yet
-  await start(multi);
-  assert.notEqual((await signUp(form('early.bird'))).status, 201);
-  await stop();
-  node(['dist/cli/company.js', 'init', 'First Co'], multi);
+  node(['dist/cli/company.js', 'name', 'First Co'], multi);
 
   await start(multi);
   assert.equal((await call('GET', '/api/auth/config')).body.signupOpen, true);

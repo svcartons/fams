@@ -662,6 +662,8 @@ router.post('/setup', async (req: Request, res: Response) => {
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
+    // Sign-in finds the company by username, so the login list always matches the users
+    await reserveUsername(username);
     const user = await prisma.user.create({
       data: {
         username,

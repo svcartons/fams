@@ -14,7 +14,7 @@ if (!url) {
 }
 process.env.DATABASE_URL = url;
 process.env.BIOMETRIC_ENCRYPTION_KEY ||= 'test-key-for-company-database-check';
-delete process.env.REGISTRY_DATABASE_URL;
+delete process.env.MULTI_COMPANY;
 
 const require = createRequire(import.meta.url);
 const { default: prisma, companyId, settingKey, workerCode, deviceEvent } = require('../dist/db.js');
@@ -26,7 +26,7 @@ const admin = new PrismaClient({ datasources: { db: { url } } });
 const one = { id: 1, name: 'Company 1', dbName: '', isFirst: true };
 const two = { id: 2, name: 'Company 2', dbName: '', isFirst: false };
 const as = (company, fn) => runAsCompany(company, async () => await fn());
-const multi = (on) => (on ? (process.env.REGISTRY_DATABASE_URL = 'on') : delete process.env.REGISTRY_DATABASE_URL);
+const multi = (on) => (on ? (process.env.MULTI_COMPANY = 'true') : delete process.env.MULTI_COMPANY);
 const pass = (name) => console.log(`PASS ${name}`);
 
 async function cleanup() {

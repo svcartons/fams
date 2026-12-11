@@ -21,7 +21,7 @@ const secret = 'test-secret-test-secret-test-secret-1234';
 const port = 3911;
 const env = {
   ...process.env, PORT: String(port), JWT_SECRET: secret, OWNER_PASSWORD: 'owner-password-123',
-  DATABASE_URL: `${pg}/reports_${Date.now()}`, REGISTRY_DATABASE_URL: '', NODE_ENV: 'development', LOG_LEVEL: 'error',
+  DATABASE_URL: `${pg}/reports_${Date.now()}`, MULTI_COMPANY: '', NODE_ENV: 'development', LOG_LEVEL: 'error',
 };
 execFileSync('npx', ['prisma', 'migrate', 'deploy'], { env, stdio: 'ignore' });
 const server = spawn('node', ['dist/index.js'], { env, stdio: 'ignore' });

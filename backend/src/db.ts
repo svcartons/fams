@@ -36,9 +36,26 @@ function poolUrl(): string {
 
 const base = withFacePhotos(new PrismaClient({ datasources: { db: { url: poolUrl() } } }));
 
+/**
+ * The same database with no company set: for the tables outside row security only
+ * (companies, logins, error reports). Every company table reads as empty through it.
+ */
+export const ownerDatabase = base;
+
 type Runner = Pick<PrismaClient, '$executeRaw'>;
-const setCompany = (db: Runner, id: number) =>
+/** Inside a transaction, shows it company `id`'s rows from here on. */
+export const setCompany = (db: Runner, id: number) =>
   db.$executeRaw`SELECT set_config('app.company_id', ${String(id)}, true)`;
+
+/** Several companies rely on row security, which a superuser or BYPASSRLS user skips. */
+export async function checkRowSecurity(): Promise<void> {
+  if (!isMultiCompany()) return;
+  const [me] = await base.$queryRaw<{ rolsuper: boolean; rolbypassrls: boolean }[]>`
+    SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`;
+  if (!me || me.rolsuper || me.rolbypassrls) {
+    throw new Error('MULTI_COMPANY needs a database user that cannot bypass row security');
+  }
+}
 
 /** Model queries: set the company, then run the query, in one transaction. */
 const scoped = base.$extends({
