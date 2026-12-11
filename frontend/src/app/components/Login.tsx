@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth';
 import { getAuthConfig, googleLogin, login as apiLogin } from '../../api/client';
 import { getHomeRoute } from '../utils/routing';
 import { AuthField, AuthInput, AuthLayout, AuthNotice, AuthSubmit } from './layout/AuthLayout';
+import { GatePanel } from './layout/GatePanel';
 
 declare global {
   interface Window {
@@ -49,12 +50,18 @@ export function Login() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const { login } = useAuth();
   const navigate = useNavigate();
   const isLockout = formError?.toLowerCase().includes('too many') ?? false;
 
-  const finishLogin = useCallback((data: { user: { role: string; mfaEnrollmentSuggested?: boolean }; token: string }) => {
+  const finishLogin = useCallback(async (data: { user: { role: string; mfaEnrollmentSuggested?: boolean }; token: string }) => {
+    setSignedIn(true);
+    // let the gate show "In" for a moment, only where the gate is on screen and motion is welcome
+    if (window.matchMedia?.('(min-width: 1024px) and (prefers-reduced-motion: no-preference)').matches) {
+      await new Promise((resolve) => window.setTimeout(resolve, 700));
+    }
     login(data.user as any, data.token);
     if (data.user.mfaEnrollmentSuggested) toast.message('Enable 2FA from Settings > My Profile.');
     else toast.success('Welcome back');
@@ -131,7 +138,8 @@ export function Login() {
   };
 
   return (
-    <AuthLayout title={mfaRequired ? 'Verify your identity' : 'Sign in'} siteName={siteName}
+    <AuthLayout aside={<GatePanel name={username} status={signedIn ? 'in' : loading || googleLoading ? 'checking' : 'waiting'} />}
+      title={mfaRequired ? 'Verify your identity' : 'Sign in'} siteName={siteName}
       subtitle={mfaRequired ? 'Use the code from your authenticator app to continue.' : 'Use your approved work account to access attendance operations.'}
       footer={signupOpen ? <Link to="/register" className="fams-auth-link">Register your company</Link>
         : multiCompany ? undefined : <Link to="/setup" className="fams-auth-link">Set up the first administrator</Link>}>

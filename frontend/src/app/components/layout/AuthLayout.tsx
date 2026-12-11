@@ -7,11 +7,13 @@ type AuthShellProps = {
   children: ReactNode;
   footer?: ReactNode;
   siteName?: string | null;
+  /** A second half beside the form on wide screens. */
+  aside?: ReactNode;
 };
 
-export function AuthShell({ title, subtitle, children, footer, siteName }: AuthShellProps) {
+export function AuthShell({ title, subtitle, children, footer, siteName, aside }: AuthShellProps) {
   return (
-    <main className="fams-auth-shell">
+    <main className={`fams-auth-shell${aside ? ' fams-auth-shell--gate' : ''}`}>
       <section className="fams-auth-frame" aria-label="FAMS account access">
         <header className="fams-auth-identity">
           <div>
@@ -40,6 +42,7 @@ export function AuthShell({ title, subtitle, children, footer, siteName }: AuthS
           <a href="/privacy" className="fams-auth-link">Privacy policy</a>
         </div>
       </section>
+      {aside}
     </main>
   );
 }
