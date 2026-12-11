@@ -78,23 +78,61 @@ for (const root of document.querySelectorAll('[data-scroll-steps]')) {
 }
 
 // [data-queue]: a list in a continuous loop. The top row fades out upwards, the rest move up.
+// The salary screen: the right side shows the month of the worker at the top of the list.
+const rupees = (n) => `₹${n.toLocaleString('en-IN')}`;
+function openMonth(app, row) {
+  const pane = app.querySelector('.app__pane--open');
+  const [code, unit, days, rate, ot, taken, monthly, left, from] = row.dataset.w.split('|');
+  pane.classList.add('is-swap');
+  setTimeout(() => {
+    const [name, where] = pane.querySelectorAll('.fw-bar > b, .fw-bar > b + span');
+    name.textContent = row.querySelector('.fw-who b').textContent;
+    where.textContent = `${code} · ${unit}`;
+    const [worked, extra, back] = pane.querySelectorAll('.fw-lines > .fw-line');
+    worked.firstElementChild.textContent = `${days} days at ${rupees(+rate)}`;
+    worked.lastElementChild.textContent = rupees(days * rate);
+    extra.firstElementChild.textContent = `${ot} overtime hours at ₹100`;
+    extra.lastElementChild.textContent = rupees(ot * 100);
+    back.firstElementChild.textContent = taken ? `Advance taken back, from ${from}` : 'Advance taken back';
+    back.lastElementChild.textContent = taken ? `−${rupees(+monthly)}` : rupees(0);
+    const adv = pane.querySelector('.fw-adv');
+    adv.style.visibility = taken ? '' : 'hidden';
+    if (taken) {
+      const [when, plan] = adv.querySelectorAll('.fw-line');
+      when.lastElementChild.textContent = rupees(+taken);
+      plan.firstElementChild.textContent = `${rupees(+monthly)} a month, from ${from}`;
+      plan.lastElementChild.textContent = `${rupees(+left)} left`;
+    }
+    pane.querySelector('.fw-total b').textContent = row.querySelector('.fw-time').textContent;
+    pane.classList.remove('is-swap');
+  }, 300);
+}
+
+// [data-queue="ms"]: the top row leaves, the rest move up, it joins the end.
 for (const box of document.querySelectorAll('[data-queue]')) {
   const track = box.firstElementChild;
+  const app = box.closest('.app');
+  const watch = app || box;
   let seen = false, held = false, busy = false;
-  new IntersectionObserver(([e]) => { seen = e.isIntersecting; }).observe(box);
-  box.addEventListener('pointerenter', (e) => { held = e.pointerType === 'mouse'; });
-  box.addEventListener('pointerleave', () => { held = false; });
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; }).observe(watch);
+  watch.addEventListener('pointerenter', (e) => { held = e.pointerType === 'mouse'; });
+  watch.addEventListener('pointerleave', () => { held = false; });
   setInterval(() => {
     if (!seen || held || busy || still.matches || document.hidden) return;
     busy = true;
     const first = track.firstElementChild;
     const timing = { duration: 700, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'forwards' };
     box.style.height = `${track.offsetHeight}px`; // the extra copy must not grow the box
+    if (app) {
+      first.classList.remove('is-on');
+      first.nextElementSibling.classList.add('is-on');
+      openMonth(app, first.nextElementSibling);
+    }
     // a copy waits at the end, so the list never shows a gap while it moves
     const copy = first.cloneNode(true);
     track.append(copy);
     const fade = first.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: 450 });
     const move = track.animate([{ transform: 'translateY(0)' }, { transform: `translateY(-${first.offsetHeight}px)` }], timing);
     move.onfinish = () => { first.remove(); fade.cancel(); move.cancel(); box.style.height = ''; busy = false; };
-  }, 1800);
+  }, Number(box.dataset.queue) || 1800);
 }

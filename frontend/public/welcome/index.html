@@ -102,6 +102,9 @@
 .fw-btn--main { background: var(--fw-blue); color: #fff; }
 .fw-adv { margin-top: 12px; }
 @media (max-width: 639px) { .fw-adv { display: none; } .fw-today .fw-bar > span:last-child { display: none; } }
+/* short screens: drop the extra lines so the amount to pay is never cut */
+@media (min-width: 640px) and (max-height: 859px) { .fw-adv { display: none; } }
+@media (max-width: 639px) { .app .fw-acts { display: none; } }
 .fw-adv h4 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--fw-muted); }
 .fw-adv .fw-line { border-bottom-style: solid; }
 
@@ -177,6 +180,11 @@
 }
 @media (max-width: 639px) { .rt-step { padding: 12px 16px 14px; } .rt-step span { font-size: 14px; } .rt-stage { height: 300px; } .ask__words { display: grid; } }
 @media (max-width: 639px) { .rt-step:not(.is-on) span { display: none; } .rt-steps { gap: 4px; margin-top: var(--s-4); } .rt-step.is-on { min-height: 118px; } }
+/* salary screen: the open month changes with the name at the top of the list */
+.app__pane--open .fw-pay, .app__pane--open .fw-bar { transition: opacity .3s ease, transform .4s cubic-bezier(.16,1,.3,1); }
+.app__pane--open.is-swap .fw-pay, .app__pane--open.is-swap .fw-bar { opacity: 0; transform: translateY(10px); }
+.app__pane--list .fw-row { transition: background-color .5s; }
+@media (prefers-reduced-motion: reduce) { .app__pane--open .fw-pay, .app__pane--open .fw-bar { transition: none; } }
 /* the 3 steps hold on screen while the page scrolls (rotate.js adds is-pinned) */
 #gate.is-pinned { height: 300svh; min-height: 0; padding-block: 0; overflow: visible; }
 #gate.is-pinned > .wrap { position: sticky; top: var(--pin-top, 72px); height: calc(100svh - var(--pin-top, 72px)); display: flex; flex-direction: column; justify-content: center; }
@@ -244,19 +252,21 @@
         <h2 id="pay-h" class="span-5">Each worker's pay, worked out for the month</h2>
         <p class="span-6 start-7 muted t-lead">Days and overtime come from the gate. Advances are taken back by instalment, from salary or overtime pay. Check the amount, then export the month for your accountant.</p>
       </div>
-      <div class="ui app fill" role="img" aria-label="The FAMS salary screen: a list of workers with their pay for December, and Ravi Kumar's month opened with days, overtime, the advance taken back and the amount to pay">
+      <div class="ui app fill" role="img" aria-label="The FAMS salary screen: a list of workers with their pay for December, and one worker's month at a time, opened with days, overtime, the advance taken back and the amount to pay">
         <div class="app__pane app__pane--list fw" aria-hidden="true">
           <div class="fw-bar"><b>Salary</b><span>December 2026</span><span class="sp"></span><span>45 workers</span></div>
-          <div class="fw-row is-on"><span class="fw-av" style="background:#c7d7fe">RK</span><span class="fw-who"><b>Ravi Kumar</b><span>26 days · 12 h OT · advance</span></span><span class="fw-time">₹14,800</span><span></span></div>
-          <div class="fw-row"><span class="fw-av" style="background:#bbf7d0">LS</span><span class="fw-who"><b>Lakshmi S</b><span>25 days · 4 h OT</span></span><span class="fw-time">₹15,400</span><span></span></div>
-          <div class="fw-row"><span class="fw-av" style="background:#fde68a">MA</span><span class="fw-who"><b>Murugan A</b><span>26 days · 18 h OT</span></span><span class="fw-time">₹18,350</span><span></span></div>
-          <div class="fw-row"><span class="fw-av" style="background:#fecaca">MP</span><span class="fw-who"><b>Meena P</b><span>24 days · advance</span></span><span class="fw-time">₹12,900</span><span></span></div>
-          <div class="fw-row"><span class="fw-av" style="background:#e9d5c3">SV</span><span class="fw-who"><b>Selvam V</b><span>26 days · 9 h OT</span></span><span class="fw-time">₹16,700</span><span></span></div>
-          <div class="fw-row"><span class="fw-av" style="background:#ddd6c8">KR</span><span class="fw-who"><b>Kavitha R</b><span>22 days</span></span><span class="fw-time">₹11,000</span><span></span></div>
-          <div class="fw-row"><span class="fw-av" style="background:#c7e9f2">AN</span><span class="fw-who"><b>Anand N</b><span>26 days · 6 h OT</span></span><span class="fw-time">₹16,200</span><span></span></div>
-          <div class="fw-row"><span class="fw-av" style="background:#d9f99d">GM</span><span class="fw-who"><b>Ganesh M</b><span>25 days · 2 h OT</span></span><span class="fw-time">₹15,200</span><span></span></div>
-          <div class="fw-row"><span class="fw-av" style="background:#fbcfe8">DJ</span><span class="fw-who"><b>Devi J</b><span>26 days</span></span><span class="fw-time">₹13,000</span><span></span></div>
-          <div class="fw-row"><span class="fw-av" style="background:#e2e8f0">BK</span><span class="fw-who"><b>Bala K</b><span>23 days · 3 h OT</span></span><span class="fw-time">₹14,100</span><span></span></div>
+          <div class="queue" data-queue="3600"><div class="queue__track">
+          <div data-w="W01|Packing line 2|26|600|12|6000|2000|2000|salary" class="fw-row is-on"><span class="fw-av" style="background:#c7d7fe">RK</span><span class="fw-who"><b>Ravi Kumar</b><span>26 days · 12 h OT · advance</span></span><span class="fw-time">₹14,800</span><span></span></div>
+          <div data-w="W07|Printing|25|600|4" class="fw-row"><span class="fw-av" style="background:#bbf7d0">LS</span><span class="fw-who"><b>Lakshmi S</b><span>25 days · 4 h OT</span></span><span class="fw-time">₹15,400</span><span></span></div>
+          <div data-w="W12|Corrugation|26|600|18" class="fw-row"><span class="fw-av" style="background:#fde68a">MA</span><span class="fw-who"><b>Murugan A</b><span>26 days · 18 h OT</span></span><span class="fw-time">₹17,400</span><span></span></div>
+          <div data-w="W15|Packing line 1|24|600|15|4500|1500|1500|OT pay" class="fw-row"><span class="fw-av" style="background:#fecaca">MP</span><span class="fw-who"><b>Meena P</b><span>24 days · 15 h OT · advance</span></span><span class="fw-time">₹14,400</span><span></span></div>
+          <div data-w="W21|Dispatch|26|600|9" class="fw-row"><span class="fw-av" style="background:#e9d5c3">SV</span><span class="fw-who"><b>Selvam V</b><span>26 days · 9 h OT</span></span><span class="fw-time">₹16,500</span><span></span></div>
+          <div data-w="W24|Pasting|22|500|0" class="fw-row"><span class="fw-av" style="background:#ddd6c8">KR</span><span class="fw-who"><b>Kavitha R</b><span>22 days</span></span><span class="fw-time">₹11,000</span><span></span></div>
+          <div data-w="W28|Die cutting|26|600|6" class="fw-row"><span class="fw-av" style="background:#c7e9f2">AN</span><span class="fw-who"><b>Anand N</b><span>26 days · 6 h OT</span></span><span class="fw-time">₹16,200</span><span></span></div>
+          <div data-w="W31|Stitching|25|600|2" class="fw-row"><span class="fw-av" style="background:#d9f99d">GM</span><span class="fw-who"><b>Ganesh M</b><span>25 days · 2 h OT</span></span><span class="fw-time">₹15,200</span><span></span></div>
+          <div data-w="W36|Packing line 2|26|500|0" class="fw-row"><span class="fw-av" style="background:#fbcfe8">DJ</span><span class="fw-who"><b>Devi J</b><span>26 days</span></span><span class="fw-time">₹13,000</span><span></span></div>
+          <div data-w="W40|Dispatch|23|600|3" class="fw-row"><span class="fw-av" style="background:#e2e8f0">BK</span><span class="fw-who"><b>Bala K</b><span>23 days · 3 h OT</span></span><span class="fw-time">₹14,100</span><span></span></div>
+          </div></div>
         </div>
         <div class="app__pane app__pane--open fw" aria-hidden="true">
           <div class="fw-bar"><b>Ravi Kumar</b><span>W01 · Packing line 2</span><span class="sp"></span><span class="fw-chip fw-chip--out">Not finalised</span></div>
