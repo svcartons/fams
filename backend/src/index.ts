@@ -11,6 +11,7 @@ import settingsRoutes from './routes/settings';
 import shiftsRoutes from './routes/shifts';
 import authRoutes, { stopLoginAttemptPruner } from './routes/auth';
 import { authenticateToken, authorizeRoles, ipWhitelistMiddleware, httpsEnforcementMiddleware } from './middleware/authMiddleware';
+import signupRoutes from './routes/signup';
 import { punchRoutes } from './modules/punches';
 import { reviewRoutes } from './modules/review';
 import { createServer } from 'http';
@@ -102,6 +103,7 @@ app.use(cors({
 
 // Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/signup', signupRoutes);
 
 // Workers route has individual auth checks inside, so Kiosk can access /faces
 app.use('/api/workers', workerRoutes);

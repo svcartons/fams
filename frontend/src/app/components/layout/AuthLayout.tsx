@@ -87,10 +87,10 @@ export function AuthNotice({
   return <div className={`fams-auth-notice fams-auth-notice-${tone}`} role={tone === 'danger' ? 'alert' : 'status'}>{children}</div>;
 }
 
-export function AuthSubmit({ loading, children, disabled }: { loading?: boolean; children: ReactNode; disabled?: boolean }) {
+export function AuthSubmit({ loading, loadingLabel = 'Signing in...', children, disabled }: { loading?: boolean; loadingLabel?: string; children: ReactNode; disabled?: boolean }) {
   return (
     <button type="submit" disabled={loading || disabled} className="fams-btn fams-btn-primary fams-auth-submit w-full">
-      {loading ? 'Signing in...' : children}
+      {loading ? loadingLabel : children}
     </button>
   );
 }

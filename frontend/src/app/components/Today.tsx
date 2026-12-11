@@ -9,6 +9,7 @@ import {
 } from '../../api/client';
 import { PageShell, DataPanel, ErrorState, EmptyState } from './layout/PageShell';
 import { StatusBadge } from './StatusBadge';
+import { SetupChecklist } from './SetupChecklist';
 import { DataTable, type DataTableColumn } from './ui/DataTable';
 import { downloadCsv } from './ui/csv';
 import { PrintButton } from './ui/PrintButton';
@@ -357,6 +358,7 @@ export function Today() {
         </>
       }
     >
+      {isAdmin && <SetupChecklist setup={dashboard?.setup} />}
       <div className="fams-context-bar">
         <span><strong>{dateLabel}</strong></span>
         {activeShift && (

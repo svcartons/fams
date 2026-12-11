@@ -865,9 +865,27 @@ function OperationalSection({
           ))}
         </div>
         <div className="border-t border-[var(--border)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[var(--border)]">
+            <div>
+              <p className="text-sm font-semibold text-[var(--text)]">Weekly off days</p>
+              <p className="text-xs text-[var(--muted)]">Work on these days gets the weekend multiplier.</p>
+            </div>
+            <select
+              className="fams-input w-auto"
+              aria-label="Weekly off days"
+              value={settings.weekly_off_days ?? "0,6"}
+              onChange={(e) => onSettingChange("weekly_off_days", e.target.value)}
+            >
+              <option value="0,6">Saturday and Sunday</option>
+              {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((day, i) => (
+                <option key={day} value={String(i)}>{day} only</option>
+              ))}
+              <option value="">No weekly off</option>
+            </select>
+          </div>
           <ToggleRow
             title="Apply Special Weekend Multipliers"
-            description="Apply configured overtime multipliers to shifts worked on Saturdays & Sundays."
+            description="Apply the weekend multiplier to shifts worked on the weekly off days."
             checked={settings.weekendOT !== "false"}
             onChange={(v) => onSettingChange("weekendOT", v ? "true" : "false")}
           />
