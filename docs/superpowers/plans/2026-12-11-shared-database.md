@@ -74,3 +74,16 @@ Lessons for step 2:
 - Each guarded query costs extra round trips (about 1.1 ms more locally). Measure on Render before going live.
 
 Still open: the Render database user's `rolsuper` and `rolbypassrls`.
+Answered later: the Render user has neither (`f|f`), so row security binds it and no separate user is needed.
+
+## Step 1 result (11 Dec 2026)
+Rehearsed on a throwaway copy with sample data (2 users, 25 workers, 150 punches, 26 photos and one of everything else), as a user that cannot bypass row security:
+- after the change every row is identical apart from the new company number, all set to company 1; logins exist for every user;
+- with no company set, all 11 tables read as empty; row security is forced on all 11;
+- a second company can reuse employee codes, setting names and device event ids;
+- it cannot link a punch, login, shift, kiosk, photo, correction or override to company 1's records, even by direct SQL;
+- the undo script refuses when a second company exists; with one company it restores the old structure exactly and every row is unchanged; the change then applies again cleanly.
+
+Prisma reports four links as differences on purpose: they are kept in SQL only because Prisma cannot express them (see the note at the top of `schema.prisma`).
+
+For step 4: factory reset must clear `User.workerId` before deleting workers.
