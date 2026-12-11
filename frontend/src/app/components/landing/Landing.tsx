@@ -67,7 +67,7 @@ export function Landing() {
 
     void import('./kioskScene')
       .then(async ({ KioskScene }) => {
-        await document.fonts.load('700 40px Archivo').catch(() => {});
+        await Promise.all([document.fonts.load('40px Tanker'), document.fonts.load('600 40px Geist')]).catch(() => {});
         if (gone) return;
         try {
           scene = new KioskScene(cv, still);

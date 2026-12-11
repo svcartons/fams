@@ -4,7 +4,8 @@ export type ScreenState = 'idle' | 'scan' | 'in' | 'pay' | 'offline';
 export const SCREEN_W = 768;
 export const SCREEN_H = 1024;
 
-const FONT = 'Archivo, system-ui, sans-serif';
+const FONT = 'Geist, system-ui, sans-serif';
+const DISPLAY = 'Tanker, Geist, sans-serif';
 const BLUE = '#3d6bff';
 const AMBER = '#f2b33d';
 const GREEN = '#1f9d62';
@@ -13,7 +14,8 @@ const ease = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 
 function text(c: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, weight: number, colour: string, align: CanvasTextAlign = 'center') {
-  c.font = `${weight} ${size}px ${FONT}`;
+  // weight 0 means the display face
+  c.font = weight === 0 ? `${size}px ${DISPLAY}` : `${weight} ${size}px ${FONT}`;
   c.fillStyle = colour;
   c.textAlign = align;
   c.fillText(s, x, y);
@@ -39,7 +41,7 @@ function face(c: CanvasRenderingContext2D, cx: number, cy: number, blink: number
 }
 
 function bar(c: CanvasRenderingContext2D, ink: string) {
-  text(c, 'FAMS', 56, 86, 30, 800, ink, 'left');
+  text(c, 'FAMS', 56, 88, 38, 0, ink, 'left');
   text(c, '8:58', SCREEN_W - 56, 86, 30, 600, ink, 'right');
 }
 
@@ -67,7 +69,7 @@ export function drawScreen(c: CanvasRenderingContext2D, state: ScreenState, t: n
       if (q > 0.5) c.lineTo(cx - 20 + 110 * (q - 0.5) * 2, 455 - 110 * (q - 0.5) * 2);
       c.stroke();
     }
-    text(c, 'Checked in', cx, 680, 64, 800, '#fff');
+    text(c, 'Checked in', cx, 690, 92, 0, '#fff');
     text(c, 'Ravi, 8:58 am', cx, 760, 40, 500, '#e6fff2');
     text(c, 'Morning shift', cx, 820, 34, 400, '#bdf0d6');
     return;
@@ -81,7 +83,7 @@ export function drawScreen(c: CanvasRenderingContext2D, state: ScreenState, t: n
   bar(c, '#9fb0d8');
 
   if (state === 'idle') {
-    text(c, '8:58', cx, 470, 190, 300, '#e8edff');
+    text(c, '8:58', cx, 480, 210, 0, '#e8edff');
     const pulse = still ? 0.6 : 0.45 + 0.35 * Math.sin(t * 2.2);
     c.globalAlpha = pulse;
     text(c, 'Look at the screen to check in', cx, 600, 36, 600, AMBER);
@@ -104,7 +106,7 @@ export function drawScreen(c: CanvasRenderingContext2D, state: ScreenState, t: n
     const blink = !still && phase > 0.82 ? Math.sin(((phase - 0.82) / 0.18) * Math.PI) : 0;
     face(c, cx, 420, blink, '#e8edff');
     const seen = still ? 2 : Math.min(2, Math.floor(local / 1.6));
-    text(c, 'Blink twice', cx, 790, 64, 800, '#fff');
+    text(c, 'Blink twice', cx, 800, 84, 0, '#fff');
     for (let i = 0; i < 2; i++) {
       c.fillStyle = i < seen ? AMBER : '#33406a';
       c.beginPath();
@@ -137,7 +139,7 @@ export function drawScreen(c: CanvasRenderingContext2D, state: ScreenState, t: n
     c.fill();
     const total = still ? 14800 : Math.round((14800 * ease((local - 0.5) / 1.1)) / 100) * 100;
     text(c, 'To pay', 80, 805, 46, 700, '#1a1405', 'left');
-    text(c, rupees.format(total), SCREEN_W - 80, 812, 76, 800, '#1a1405', 'right');
+    text(c, rupees.format(total), SCREEN_W - 80, 820, 92, 0, '#1a1405', 'right');
     return;
   }
 
@@ -159,7 +161,7 @@ export function drawScreen(c: CanvasRenderingContext2D, state: ScreenState, t: n
   c.moveTo(cx - 200, 260);
   c.lineTo(cx + 200, 560);
   c.stroke();
-  text(c, 'No internet', cx, 690, 64, 800, '#fff');
+  text(c, 'No internet', cx, 700, 88, 0, '#fff');
   const saved = still ? 3 : Math.min(3, 1 + Math.floor(local / 0.9));
   text(c, `${saved} ${saved === 1 ? 'punch' : 'punches'} saved`, cx, 770, 40, 600, AMBER);
   text(c, 'Sent when the connection is back', cx, 830, 32, 400, '#d8c49a');
