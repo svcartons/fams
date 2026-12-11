@@ -19,8 +19,8 @@ async function applyCorrection(existing: PendingCorrection, req: Request) {
   if (!place.ok) return { ok: false as const, error: place.error };
 
   // Start a transaction: Update status AND insert attendance event
-  const [, appliedEvent] = await prisma.$transaction([
-    prisma.manualCorrection.update({
+  const appliedEvent = await prisma.$transaction(async (tx) => {
+    await tx.manualCorrection.update({
       where: { id: existing.id },
       data: {
         status: 'approved',
@@ -28,8 +28,8 @@ async function applyCorrection(existing: PendingCorrection, req: Request) {
         decidedAt: new Date(),
         afterSnapshot: JSON.stringify({ correctedTime: eventTimestamp.toISOString(), eventType: existing.eventType }),
       },
-    }),
-    prisma.attendanceEvent.create({
+    });
+    return tx.attendanceEvent.create({
       data: {
         workerId: existing.workerId,
         eventType: existing.eventType,
@@ -44,8 +44,8 @@ async function applyCorrection(existing: PendingCorrection, req: Request) {
         shiftStart: place.shiftStart,
         shiftEnd: place.shiftEnd,
       }
-    })
-  ]);
+    });
+  });
 
   const correction = await prisma.manualCorrection.update({
     where: { id: existing.id },

@@ -98,10 +98,10 @@ export async function acceptPunch(eventId: string, actor: Actor): Promise<Decisi
 export async function rejectPunch(eventId: string, reason: string, actor: Actor): Promise<Decision> {
   const event = await findPending(eventId);
   if (typeof event === 'string') return event;
-  await prisma.$transaction([
-    prisma.punchSnapshot.updateMany({ where: { eventId }, data: { kind: 'rejected', eventId: null } }),
-    prisma.attendanceEvent.delete({ where: { id: eventId } }),
-  ]);
+  await prisma.$transaction(async (tx) => {
+    await tx.punchSnapshot.updateMany({ where: { eventId }, data: { kind: 'rejected', eventId: null } });
+    await tx.attendanceEvent.delete({ where: { id: eventId } });
+  });
   await writeAuditLog({
     actor: actor.name,
     action: 'REVIEW_REJECT',

@@ -415,14 +415,16 @@ router.post('/factory-reset', authenticateToken, async (req: Request, res: Respo
     }
 
     // Use a transaction to safely delete all operational records
-    await prisma.$transaction([
-      prisma.punchSnapshot.deleteMany(),
-      prisma.attendanceEvent.deleteMany(),
-      prisma.dailyOverride.deleteMany(),
-      prisma.manualCorrection.deleteMany(),
-      prisma.worker.deleteMany(),
-      prisma.payrollExport.deleteMany(), // also clear payroll exports on factory reset
-    ]);
+    await prisma.$transaction(async (tx) => {
+      await tx.punchSnapshot.deleteMany();
+      await tx.attendanceEvent.deleteMany();
+      await tx.dailyOverride.deleteMany();
+      await tx.manualCorrection.deleteMany();
+      // Logins stay; a login linked to a worker would otherwise block deleting the worker
+      await tx.user.updateMany({ where: { workerId: { not: null } }, data: { workerId: null } });
+      await tx.worker.deleteMany();
+      await tx.payrollExport.deleteMany(); // also clear payroll exports on factory reset
+    });
 
     // Log the reset action
     await prisma.auditLog.create({

@@ -87,3 +87,10 @@ Rehearsed on a throwaway copy with sample data (2 users, 25 workers, 150 punches
 Prisma reports four links as differences on purpose: they are kept in SQL only because Prisma cannot express them (see the note at the top of `schema.prisma`).
 
 For step 4: factory reset must clear `User.workerId` before deleting workers.
+
+## Step 2 result (11 Dec 2026)
+`src/db.ts` now uses one pool. Model queries set the company and run in one transaction; `$transaction(fn)` and raw SQL set it first inside their transaction; list-style transactions are refused, so the four that used them (review reject, correction approve, factory reset, shift delete) now pass a function. Factory reset also unlinks logins from workers before deleting them.
+
+`scripts/test-company-database.mjs` (needs `TEST_DATABASE_URL`) passed on the rehearsal database: no context means company 1 with several companies off and is refused with it on; company 2 sees and changes only its own rows, by model, nested read or raw SQL; face photos stay encrypted; transactions keep the company, take locks and roll back; a query awaited outside its company fails without running; 400 mixed requests on one pool never crossed. The existing unit tests pass.
+
+The build still reports 42 type errors, all step 3: lookups by employee code, setting name and device event id.
