@@ -1,0 +1,1 @@
+ALTER TABLE "Advance" ADD COLUMN "takeFrom" TEXT NOT NULL DEFAULT 'salary';

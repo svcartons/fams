@@ -4,7 +4,7 @@ import { buildPayrollSettings, computeDailyPayFromSplit, dayRules } from './payr
 import { computeDayWork, dayShiftTimes, splitRegularAndOvertime } from './attendanceCalc';
 import { shiftHours } from './shiftTimes';
 import { calendarDate } from '../modules/punches';
-import { planRecovery } from './advances';
+import { planRecovery, type PayPots } from './advances';
 
 export type SalaryDayBreakdown = {
   date: string;
@@ -329,6 +329,12 @@ export async function buildSalaryPeriodReport(opts: {
   };
 }
 
+/** Overtime's share of the pay after tax is its share of the gross. */
+function payPots(r: SalaryWorkerRecord): PayPots {
+  const ot = r.salary > 0 ? Math.round((r.net * r.overtimePay * 100) / r.salary) / 100 : 0;
+  return { salary: Math.round((r.net - ot) * 100) / 100, ot };
+}
+
 /**
  * A finalized month shows what it recorded. An open month shows what finalizing it
  * now would take, which never counts the same money as another month.
@@ -357,9 +363,10 @@ async function applyAdvances(records: SalaryWorkerRecord[], period: string, peri
           date: a.date,
           amount: a.amount,
           monthlyDeduction: a.monthlyDeduction,
+          takeFrom: a.takeFrom,
           repaid: paise(a.repayments.filter((r) => r.period !== period)) / 100,
         })),
-        record.net,
+        payPots(record),
         periodEnd,
       );
       record.advanceDeducted = plan.deducted;
@@ -389,9 +396,10 @@ export async function recordAdvanceRepayments(period: string, periodEnd: string,
           date: a.date,
           amount: a.amount,
           monthlyDeduction: a.monthlyDeduction,
+          takeFrom: a.takeFrom,
           repaid: a.repayments.filter((r) => r.period !== period).reduce((s, r) => s + r.amount, 0),
         })),
-      record.net,
+      payPots(record),
       periodEnd,
     ).lines.map((l) => ({ ...l, period }));
   });

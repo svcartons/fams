@@ -67,7 +67,7 @@ try {
 
   // Bad input and supervisors are refused
   for (const bad of [{ amount: 0 }, { amount: -5 }, { amount: 'x' }, { amount: 100, date: '02-10-2026' },
-    { amount: 100, date: '2026-02-30' }, { amount: 100, monthlyDeduction: -1 }]) {
+    { amount: 100, date: '2026-02-30' }, { amount: 100, monthlyDeduction: -1 }, { amount: 100, takeFrom: 'bonus' }]) {
     assert.equal((await give(bad)).status, 400, JSON.stringify(bad));
   }
   assert.equal((await give({ amount: 100, employeeCode: 'NOPE' })).status, 404);
@@ -116,6 +116,17 @@ try {
   assert.equal(nov.finalPay, 0);
   assert.equal(nov.advanceDeducted, net);
   assert.equal(nov.advanceOwed, 105000 - net);
+
+  // An advance on overtime leaves normal salary alone
+  await db.dailyOverride.create({ data: { workerId: w.id, date: '2027-01-05', hours: 10, regularHours: 8, overtimeHours: 2 } });
+  await db.worker.update({ where: { id: w.id }, data: { overtimeRate: 150 } });
+  await db.advance.deleteMany();
+  const ot = await give({ amount: 1000, date: '2027-01-01', takeFrom: 'ot' });
+  assert.equal(ot.body.takeFrom, 'ot');
+  const jan = await row('2027-01');
+  assert.deepEqual([jan.overtimePay, jan.advanceDeducted, jan.finalPay, jan.advanceOwed], [300, 300, jan.net - 300, 700]);
+  await db.advance.deleteMany();
+  await give({ amount: 105000, date: '2026-11-01' });
 
   // Totals add up
   const report = (await call('/report/salary?month=2026-11', admin)).body;

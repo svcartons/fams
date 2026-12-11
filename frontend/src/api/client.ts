@@ -462,6 +462,7 @@ export interface Advance {
   date: string;
   amount: number;
   monthlyDeduction: number | null;
+  takeFrom: 'salary' | 'ot';
   note: string | null;
   repaid: number;
   owed: number;
@@ -472,6 +473,7 @@ export const addAdvance = (data: {
   employeeCode: string;
   amount: number;
   monthlyDeduction: number | null;
+  takeFrom: 'salary' | 'ot';
   date: string;
   note: string;
 }) => fetchJson<Advance>('/advances', { method: 'POST', body: JSON.stringify(data) });

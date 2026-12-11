@@ -28,6 +28,7 @@ const view = (a: any) => {
     date: a.date,
     amount: a.amount,
     monthlyDeduction: a.monthlyDeduction,
+    takeFrom: a.takeFrom,
     note: a.note,
     repaid,
     owed: Math.round((a.amount - repaid) * 100) / 100,
@@ -54,7 +55,7 @@ router.get('/', async (req: Request, res: Response) => {
 router.post('/', async (req: Request, res: Response) => {
   try {
     if (!isAdmin(req)) return res.status(403).json({ error: 'Only administrators can add advances' });
-    const { employeeCode, amount, monthlyDeduction, date, note } = req.body || {};
+    const { employeeCode, amount, monthlyDeduction, takeFrom = 'salary', date, note } = req.body || {};
 
     const total = asMoney(amount);
     if (!total) return res.status(400).json({ error: 'Enter an amount above zero' });
@@ -62,6 +63,9 @@ router.post('/', async (req: Request, res: Response) => {
     const instalment = noInstalment ? null : asMoney(monthlyDeduction);
     if (!noInstalment && !instalment) {
       return res.status(400).json({ error: 'Amount per month must be above zero, or left blank' });
+    }
+    if (takeFrom !== 'salary' && takeFrom !== 'ot') {
+      return res.status(400).json({ error: 'Choose normal salary or overtime pay' });
     }
     const day = date ? String(date) : await getTodayWorkDate();
     if (!isDate(day)) return res.status(400).json({ error: 'Enter a valid date' });
@@ -75,6 +79,7 @@ router.post('/', async (req: Request, res: Response) => {
         date: day,
         amount: total,
         monthlyDeduction: instalment,
+        takeFrom,
         note: note ? String(note).trim().slice(0, 200) : null,
         createdBy: actor(req),
       },
@@ -85,7 +90,7 @@ router.post('/', async (req: Request, res: Response) => {
         actor: actor(req),
         action: 'Advance Added',
         target: `${worker.name} (${worker.employeeCode})`,
-        details: `${total} on ${day}, ${instalment ? `${instalment} a month` : 'all from the next salary'}`,
+        details: `${total} on ${day}, ${instalment ? `${instalment} a month` : 'all at once'}, from ${takeFrom === 'ot' ? 'overtime pay' : 'normal salary'}`,
         ipAddress: getIp(req),
       },
     });

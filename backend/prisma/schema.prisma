@@ -223,6 +223,7 @@ model Advance {
   date             String
   amount           Float
   monthlyDeduction Float?
+  takeFrom         String             @default("salary")
   note             String?
   createdBy        String?
   createdAt        DateTime           @default(now())

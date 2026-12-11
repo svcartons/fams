@@ -25,6 +25,8 @@ export function AdvancesPanel({
   const [employeeCode, setEmployeeCode] = useState('');
   const [amount, setAmount] = useState('');
   const [monthly, setMonthly] = useState('');
+  const [mode, setMode] = useState<'monthly' | 'once'>('monthly');
+  const [takeFrom, setTakeFrom] = useState<'salary' | 'ot'>('salary');
   const [date, setDate] = useState(today);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,8 @@ export function AdvancesPanel({
       await addAdvance({
         employeeCode,
         amount: Number(amount),
-        monthlyDeduction: monthly === '' ? null : Number(monthly),
+        monthlyDeduction: mode === 'once' ? null : Number(monthly),
+        takeFrom,
         date,
         note,
       });
@@ -95,8 +98,24 @@ export function AdvancesPanel({
             <input required type="number" min="1" step="0.01" className="fams-input w-28" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </label>
           <label className={field}>
-            Take back per month ({sym})
-            <input type="number" min="1" step="0.01" placeholder="All at once" className="fams-input w-32" value={monthly} onChange={(e) => setMonthly(e.target.value)} />
+            Take back
+            <select className="fams-input w-40" value={mode} onChange={(e) => setMode(e.target.value as 'monthly' | 'once')}>
+              <option value="monthly">Per month</option>
+              <option value="once">All at once</option>
+            </select>
+          </label>
+          {mode === 'monthly' && (
+            <label className={field}>
+              Amount per month ({sym})
+              <input required type="number" min="1" step="0.01" className="fams-input w-32" value={monthly} onChange={(e) => setMonthly(e.target.value)} />
+            </label>
+          )}
+          <label className={field}>
+            From
+            <select className="fams-input w-40" value={takeFrom} onChange={(e) => setTakeFrom(e.target.value as 'salary' | 'ot')}>
+              <option value="salary">Normal salary</option>
+              <option value="ot">OT pay</option>
+            </select>
           </label>
           <label className={field}>
             Date given
@@ -122,6 +141,7 @@ export function AdvancesPanel({
                 <th>Date given</th>
                 <th>Advance</th>
                 <th>Per month</th>
+                <th>From</th>
                 <th>Taken back</th>
                 <th>Still owed</th>
                 {isAdmin && <th className="fams-no-print" />}
@@ -137,6 +157,7 @@ export function AdvancesPanel({
                   <td>{shortDate(a.date)}</td>
                   <td className="fams-mono">{money(a.amount)}</td>
                   <td className="fams-mono">{a.monthlyDeduction ? money(a.monthlyDeduction) : 'All at once'}</td>
+                  <td>{a.takeFrom === 'ot' ? 'OT pay' : 'Normal salary'}</td>
                   <td className="fams-mono">{money(a.repaid)}</td>
                   <td className="font-medium fams-mono">{money(a.owed)}</td>
                   {isAdmin && (
