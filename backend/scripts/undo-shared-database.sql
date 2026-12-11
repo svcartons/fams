@@ -103,6 +103,9 @@ DROP INDEX "Worker_company_id_workerId_key";
 DROP INDEX "Worker_company_id_id_key";
 
 -- DropIndex
+DROP INDEX "User_company_id_email_key";
+
+-- DropIndex
 DROP INDEX "AttendanceEvent_company_id_timestamp_idx";
 
 -- DropIndex
@@ -167,6 +170,9 @@ DROP TABLE "logins";
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Worker_workerId_key" ON "Worker"("workerId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
 
 -- CreateIndex
 CREATE INDEX "Worker_isActive_idx" ON "Worker"("isActive");

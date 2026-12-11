@@ -58,7 +58,7 @@ try {
   const terminal = await one.mobileTerminal.create({ data: { name: 'Gate', pairingCode: '111111', status: 'active' } });
   const e1 = await one.worker.create({ data: { employeeCode: 'E1', name: 'First', department: 'x', shiftId: shift.id } });
   const e2 = await one.worker.create({ data: { employeeCode: 'E2', name: 'Second', department: 'x' } });
-  await one.user.create({ data: { username: 'boss', name: 'Boss', role: 'admin', workerId: e1.id } });
+  await one.user.create({ data: { username: 'boss', name: 'Boss', role: 'admin', workerId: e1.id, email: 'boss@first.example' } });
   const punch = await one.attendanceEvent.create({ data: { workerId: e1.id, eventType: 'CHECK_IN', clientEventId: 'c1', terminalId: terminal.id } });
   await one.punchSnapshot.create({ data: { workerId: e1.id, eventId: punch.id, kind: 'punch', takenAt: new Date(), image: 'enc:v1:x' } });
   const loose = await one.attendanceEvent.create({ data: { workerId: e1.id, eventType: 'CHECK_OUT' } });
@@ -82,9 +82,12 @@ try {
   await three.shift.create({ data: { name: 'Day', startTime: '08:00', endTime: '16:00', capacity: 5 } });
   await three.systemSetting.create({ data: { key: 'sec_jwt_expiry', value: '1h' } });
   await three.attendanceEvent.create({ data: { workerId: w3.id, eventType: 'CHECK_IN', clientEventId: 'c1' } });
+  // Emails are unique within a company only: another company cannot test or claim them
+  await three.user.create({ data: { username: 'boss3', name: 'Boss', role: 'admin', email: 'boss@first.example' } });
+  await assert.rejects(three.user.create({ data: { username: 'boss3b', name: 'Boss', role: 'admin', email: 'boss@first.example' } }));
   assert.equal((await three.systemSetting.findFirst()).value, '1h');
   assert.equal((await one.systemSetting.findFirst()).value, '8h');
-  pass('two companies use the same employee code, shift name, setting and device event id');
+  pass('two companies use the same employee code, shift name, setting, device event id and email');
 
   // Not even direct SQL links company 3's rows to company 1's
   const refused = async (label, sql) => {

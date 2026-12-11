@@ -754,7 +754,9 @@ router.post('/users', authenticateToken, async (req: Request, res: Response) => 
     });
   } catch (err: any) {
     if (err.code === 'P2002') {
-      return res.status(409).json({ error: 'Username already exists' });
+      // Only this company's emails are checked, so saying so reveals nothing of another's
+      const emailTaken = String(err.meta?.target ?? '').includes('email');
+      return res.status(409).json({ error: emailTaken ? 'Another user here already has that email' : 'Username already exists' });
     }
     res.status(500).json({ error: 'Failed to create user' });
   }

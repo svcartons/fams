@@ -124,3 +124,12 @@ Checks on throwaway databases, the server's user unable to bypass row security: 
 - The guard was checked against two deliberate mistakes, a new table without `company_id` and a table with row security not forced: it failed on both.
 - `scripts/lib/testDatabase.mjs` makes throwaway databases owned by a user that cannot bypass row security, like the hosted one. The isolation, sign-up, owner report and photo tests use it. The end-to-end tests' own connections name company 1 (`options=-c app.company_id=1`) while the server sets the company itself, so the database needs no default.
 - Passing: `npm test`, `test:shared`, `test:isolation`, `test:signup`, `test:reports`, `test:photos`, the four end-to-end tests, and the frontend tests and build.
+
+## Step 7 result (11 Dec 2026)
+An independent security review of the branch, with another company's admin, supervisor or kiosk as the attacker, and anyone using public sign-up or sign-in.
+
+Found and fixed: `User.email` was still unique across all companies. A company admin could add a user with someone's email and learn from the refusal whether that person used FAMS at another company. They could also claim another company's Google admin email before that admin's first Google sign-in, which would then fail. Email is now unique within a company only (`@@unique([companyId, email])`), in the schema, the migration and the undo script. The "already exists" message now says whether the username or the email clashed. `test:shared` checks that two companies can use the same email.
+
+Checked and found sound: the company-scoped client (no path runs a query without the company, and code outside a company fails safe); the few uses of the database with no company set (company list, logins, error reports, and company creation, which sets the new company before writing its rows); the migration and undo; the startup refusal for a user that can bypass row security; company choice at sign-in, kiosk unlock and Google sign-in; kiosk tokens and sessions; sign-up; background jobs and live updates; factory reset and rejecting a punch. Other columns unique across companies (`googleId`, `workerId`, photo `eventId`, kiosk pairing codes) hold server-made ids or are only written by company 1, so they reveal nothing.
+
+Rehearsed again on the sample data: the changed migration keeps every row, Prisma reports only the four SQL-only links as differences, and the undo returns the old structure exactly with every row unchanged. All backend suites, the end-to-end tests, and the frontend tests and build pass.

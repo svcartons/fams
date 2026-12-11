@@ -57,6 +57,9 @@ DROP INDEX "Worker_isActive_idx";
 -- DropIndex
 DROP INDEX "Worker_workerId_key";
 
+-- DropIndex
+DROP INDEX "User_email_key";
+
 -- AlterTable
 ALTER TABLE "AttendanceEvent" ADD COLUMN     "company_id" INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer;
 
@@ -122,6 +125,9 @@ CREATE UNIQUE INDEX "Worker_company_id_workerId_key" ON "Worker"("company_id", "
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Worker_company_id_id_key" ON "Worker"("company_id", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "User_company_id_email_key" ON "User"("company_id", "email");
 
 -- AddForeignKey
 ALTER TABLE "User" ADD CONSTRAINT "User_company_id_fkey" FOREIGN KEY ("company_id") REFERENCES "companies"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

@@ -18,7 +18,7 @@ model User {
   companyId          Int       @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
   company            Company   @relation(fields: [companyId], references: [id])
   username           String    @unique
-  email              String?   @unique
+  email              String?
   passwordHash       String?
   googleId           String?   @unique
   authProvider       String    @default("local") // local | google
@@ -36,6 +36,9 @@ model User {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @default(now()) @updatedAt
   worker             Worker?   @relation(fields: [workerId], references: [id])
+
+  // One company cannot learn or block another's email addresses
+  @@unique([companyId, email])
 }
 
 model Worker {
