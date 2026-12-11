@@ -61,3 +61,16 @@
 3. Merge at a quiet time. Kiosks queue punches offline during the deploy.
 4. Check sign-in, a punch, a worker photo, Today and a report.
 5. If anything is wrong: restore the backup and redeploy the previous version.
+
+## Step 0 result (11 Dec 2026)
+Passed locally on PostgreSQL 15 with Prisma 5.22, the app user owning the table and unable to bypass row security (`backend/scripts/proof-row-security.mjs`):
+- each company reads and writes only its own rows; with no company set, the table is empty;
+- company 2 cannot read, change, delete, insert into or move rows to company 1, even with raw SQL;
+- multi-step transactions keep the company; a failed one leaves nothing;
+- 600 mixed requests on a pool of 3 connections never crossed.
+
+Lessons for step 2:
+- Prisma runs a query only when it is awaited. The company helper must await inside the company's context. A query awaited outside it sees nothing and cannot write, so the mistake fails safe but must be caught by tests.
+- Each guarded query costs extra round trips (about 1.1 ms more locally). Measure on Render before going live.
+
+Still open: the Render database user's `rolsuper` and `rolbypassrls`.
