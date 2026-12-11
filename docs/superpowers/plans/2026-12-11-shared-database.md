@@ -1,0 +1,63 @@
+# One shared database: build plan
+
+**Spec:** `docs/superpowers/specs/2026-12-11-shared-database-design.md`
+**Branch:** `feat/shared-database`. Nothing merges until step 8 passes and the owner says so.
+
+## Rules for every step
+- Company comes only from the signed session, kiosk token or username at sign-in.
+- Every company table has `company_id`, set by the database, with row security forced.
+- No query reaches a company table without going through the company helper in `db.ts`.
+- Roles, permissions and screens do not change.
+- Each step ends with all tests passing and a commit.
+
+## Step 0. Proof (decides whether we go on)
+- Owner runs in Render's PSQL and reports `t`/`f`:
+  `SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user;`
+  Both must be `f`. If either is `t`, a second, restricted database user is needed for the app.
+- Throwaway script: one table with row security, Prisma client extension that wraps each query in a transaction starting with `set_config('app.company_id', id, true)`.
+- Prove: no company set returns no rows; company 2 cannot read, update or delete company 1's rows; 200 mixed requests at once on a pool of 3 never cross; a nested `$transaction` keeps the setting.
+- **Stop and report if any of these fail.**
+
+## Step 1. Schema and migration
+- `prisma/schema.prisma`: `Company` model; `companyId` on all 11 company models; per-company unique keys (`@@unique([companyId, employeeCode])`, `[companyId, key]`, `[companyId, clientEventId]`, `[companyId, workerId, date]`); links that include `companyId`; indexes led by `companyId`.
+- One migration: create `companies` and `logins`, add `company_id` with default `current_setting('app.company_id')::int`, fill existing rows with 1, swap keys and links, enable and force row security with one policy per table.
+- `scripts/undo-shared-database.sql`: back to the old layout, refused if more than one company exists.
+- Test: migrate a copy of the current schema with sample data; row counts and one salary report match before and after; undo restores them.
+
+## Step 2. Company-scoped database access
+- `src/db.ts`: one pool; the exported client runs every query inside a transaction that sets the company first; throws with no company when several are on.
+- Helper for explicit transactions and raw SQL (`punches/service.ts` advisory lock, `corrections.ts`, `review/service.ts`, `settings.ts`, `shifts.ts`).
+- Keep `withFacePhotos` working on the new client.
+- Test: the step 0 checks, against the real schema.
+
+## Step 3. Lookups by per-company keys
+- Replace `findUnique({ employeeCode })`, `findUnique({ key })` and similar with the compound keys (about 24 settings calls and the worker routes).
+- Owner reports (`owner/store.ts`) and registry queries move to the same database, outside row security.
+
+## Step 4. Companies, sign-in and sign-up
+- `core/registry.ts` reads `companies` and `logins` from the main database.
+- `core/createCompany.ts`: insert company, admin, shifts, settings in one transaction. No new database.
+- `cli/company.ts`, `routes/signup.ts`, `core/resolveCompany.ts`, `socket.ts`, scheduled jobs (`forEachCompany`), settings cache, factory reset, payroll exports: same behaviour, new storage.
+- `MULTI_COMPANY=true` replaces `REGISTRY_DATABASE_URL`; startup refuses it if the database user can bypass row security.
+
+## Step 5. Remove the per-database code
+- Delete `core/provision.ts`, per-company pools in `core/tenant.ts`, `migrate.ts` loop over companies, the backup script's per-database loop. Dockerfile runs `prisma migrate deploy` again.
+- Update README, `.env.example`, `docker-compose.yml`.
+
+## Step 6. Tests
+- Existing: `npm test`, `test:isolation`, `test:signup`, `test:reports`, `test:photos`, frontend tests and build.
+- New `test:shared`:
+  - every table in the database with `company_id` has row security forced, and every Prisma model except the owner's tables has `companyId` (fails when a new table forgets);
+  - two companies with the same employee code, setting keys and shift names;
+  - a worker of company 2 cannot be linked to an event of company 1, even by direct SQL;
+  - with no company set, every company table reads as empty.
+
+## Step 7. Review
+- Independent security review of the branch, attacker being another company's admin. Fix what it finds, with tests.
+
+## Step 8. Rehearse, then go live
+1. Copy the live database to a local container. Migrate it; compare counts and this month's salary report; run undo; compare again.
+2. Owner approves. Back up live; note the time.
+3. Merge at a quiet time. Kiosks queue punches offline during the deploy.
+4. Check sign-in, a punch, a worker photo, Today and a report.
+5. If anything is wrong: restore the backup and redeploy the previous version.
