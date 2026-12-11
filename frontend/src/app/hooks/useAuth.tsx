@@ -42,7 +42,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     // Kiosk is device-token auth; skip admin session probe (expected 403 without login).
-    if (window.location.pathname.startsWith('/kiosk')) {
+    // The owner dashboard signs in by itself too
+    if (/^\/(kiosk|owner)\b/.test(window.location.pathname)) {
       setAuthReady(true);
       return;
     }

@@ -52,6 +52,9 @@ export function Welcome() {
         <p className="fams-welcome-hint">
           Admins can also use Google Sign-In on the next screen.
         </p>
+        <p className="fams-welcome-hint">
+          <Link to="/privacy">Privacy policy</Link>
+        </p>
       </div>
       <div className="fams-welcome-status">
         <ShieldCheck aria-hidden="true" />

@@ -54,7 +54,7 @@ async function fetchJson<T>(endpoint: string, options?: FetchJsonOptions): Promi
       localStorage.removeItem('fams_user');
       setStoredSessionToken(null);
       window.dispatchEvent(new Event('fams:session-invalidated'));
-      const publicPaths = ['/', '/login', '/setup', '/forgot-password', '/kiosk'];
+      const publicPaths = ['/', '/login', '/setup', '/forgot-password', '/kiosk', '/privacy'];
       if (!publicPaths.includes(window.location.pathname)) {
         window.location.href = '/login';
       }

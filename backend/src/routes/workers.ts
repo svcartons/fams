@@ -5,6 +5,7 @@ import { authenticateToken } from '../middleware/authMiddleware';
 import { sendWebhookNotification } from '../utils/notifications';
 import { currentStatus, deleteWorkerPhotos, getTodayWorkDate, statusEventsWhere } from '../modules/punches';
 import { encryptBiometric } from '../utils/biometricCrypto';
+import { encryptPhoto } from '../utils/facePhotos';
 import { assertWorkDateEditable, buildSalaryPeriodReport } from '../utils/salaryPeriod';
 import {
   normalizeIncomingFacePayload,
@@ -340,7 +341,7 @@ router.patch('/:id/face', authenticateToken, async (req: Request, res: Response)
       where: { employeeCode: String(req.params.id) },
       data: {
         faceDescriptor: serializeFaceDescriptors(descriptors),
-        avatarPhoto: avatarPhoto || null
+        avatarPhoto: avatarPhoto ? encryptPhoto(avatarPhoto) : null
       },
     });
 

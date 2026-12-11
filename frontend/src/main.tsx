@@ -3,14 +3,19 @@ import { BrowserRouter } from "react-router";
 import { registerSW } from "virtual:pwa-register";
 import { AuthProvider } from "./app/hooks/useAuth";
 import App from "./app/App.tsx";
+import { ErrorBoundary } from "./app/components/ErrorBoundary";
+import { installErrorReporting } from "./app/utils/report";
 import "./styles/index.css";
 
 registerSW({ immediate: true });
+installErrorReporting();
 
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
     <AuthProvider>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </AuthProvider>
   </BrowserRouter>
 );

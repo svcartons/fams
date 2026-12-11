@@ -20,6 +20,8 @@ function mediapipeEngine() {
 }
 
 export default defineConfig({
+  // Which release a fault report came from
+  define: { __APP_VERSION__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || 'dev').slice(0, 7)) },
   plugins: [
     mediapipeEngine(),
     react(),
@@ -31,6 +33,11 @@ export default defineConfig({
         globIgnores: ['**/models/**', '**/mediapipe/**', '**/vendor-faceapi*.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
+          {
+            // The owner's reports are never kept on the device
+            urlPattern: /^\/api\/(owner|reports)(?:\/|$)/,
+            handler: 'NetworkOnly',
+          },
           {
             // Session and login responses must never be replayed from a service-worker cache.
             urlPattern: /^\/api\/auth(?:\/|$)/,

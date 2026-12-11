@@ -19,6 +19,8 @@ const Register = React.lazy(() => import('./components/Register').then(m => ({ d
 const Setup = React.lazy(() => import('./components/Setup').then(m => ({ default: m.Setup })));
 const Welcome = React.lazy(() => import('./components/Welcome').then(m => ({ default: m.Welcome })));
 const PunchReview = React.lazy(loadPunchReview);
+const Privacy = React.lazy(() => import('./components/Privacy').then(m => ({ default: m.Privacy })));
+const OwnerDashboard = React.lazy(() => import('../modules/owner/OwnerDashboard').then(m => ({ default: m.OwnerDashboard })));
 
 function AuthRedirect({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -86,6 +88,8 @@ export default function App() {
           <Route path="/login" element={<AuthRedirect><Login /></AuthRedirect>} />
           <Route path="/forgot-password" element={<AuthRedirect><ForgotPassword /></AuthRedirect>} />
           <Route path="/setup" element={<AuthRedirect><Setup /></AuthRedirect>} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/owner" element={<OwnerDashboard />} />
           <Route path="/register" element={<AuthRedirect><Register /></AuthRedirect>} />
           <Route path="/kiosk" element={<div className="size-full bg-white"><KioskMode /></div>} />
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { getGoogleClientId, kioskGooglePair, kioskUnlock } from '../api';
 import { setKioskCompanyName, setStoredKioskToken } from '../token';
+import { getDeviceName, setDeviceName } from '../../../app/utils/report';
 import { AuthField, AuthInput, AuthSubmit } from '../../../app/components/layout/AuthLayout';
 import { PwaInstallButton } from '../../../app/components/PwaInstallButton';
 
@@ -46,6 +47,7 @@ export function PairingScreen({
   const [otp, setOtp] = useState('');
   const [needsOtp, setNeedsOtp] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
+  const [name, setName] = useState(getDeviceName);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -166,8 +168,13 @@ export function PairingScreen({
               <AuthInput inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} required />
             </AuthField>
           )}
+          <AuthField label="Device name (optional)">
+            <AuthInput value={name} onChange={(e) => { setName(e.target.value); setDeviceName(e.target.value); }} placeholder="Gate 1 tablet" maxLength={40} />
+          </AuthField>
           <AuthSubmit loading={unlocking}>Set up this device</AuthSubmit>
         </form>
+
+        <a href="/privacy" className="fams-auth-link block text-center text-[12px] my-2">Privacy policy</a>
 
         <div
           ref={googleBtnRef}

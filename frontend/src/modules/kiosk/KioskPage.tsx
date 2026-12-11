@@ -17,6 +17,7 @@ import {
 } from './rules';
 import { defaultRuntime, parseRuntimeSettings, type KioskRuntimeSettings } from './settings';
 import { buildMatcher, loadModels, type RosterEntry } from './faceEngine';
+import { reportError } from '../../app/utils/report';
 import { useCamera } from './useCamera';
 import { useSleep } from './useSleep';
 import { useScanLoop } from './useScanLoop';
@@ -122,6 +123,7 @@ export function KioskPage() {
       startScanLoop();
     },
     onError: (message) => {
+      reportError(new Error(message));
       setStatus('error');
       setMessage(message);
     },
@@ -235,6 +237,7 @@ export function KioskPage() {
       setCameraReady(true);
     } catch (err) {
       console.error(err);
+      reportError(err instanceof Error ? new Error(err.message) : err);
       setStatus('error');
       setMessage(err instanceof Error ? err.message : 'Could not start scanner. Check network and model files.');
     }

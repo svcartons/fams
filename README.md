@@ -209,6 +209,14 @@ Anyone can reach the sign-up page, so it is limited: `SIGNUP_DAILY_LIMIT` (defau
 - Google sign-in, `ADMIN_RESET_*` and `FAMS_SITE_NAME` apply to the first company only.
 - Restore one company by running `pg_restore` on its own dump and database.
 
+## Owner dashboard
+
+`/owner` is a private page for whoever runs the software: errors from screens, kiosks and the server, and what signed-in users send with **Report a problem**. Company accounts cannot open it.
+
+Set `OWNER_PASSWORD` (12 characters or more) on the server to turn it on. `OWNER_EMAIL` plus the `SMTP_*` settings also emails new serious faults, at most 10 an hour. Reports are kept in one table (`error_reports`), 2,000 at most.
+
+Reports have tokens, passwords, emails, photos and long numbers removed. A name typed into an error or a report can still appear, so treat the page as private.
+
 ## Data and backups
 
 - Docker keeps the database in the `fams-postgres-data` volume.

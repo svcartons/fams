@@ -38,6 +38,7 @@ export function AuthShell({ title, subtitle, children, footer, siteName }: AuthS
           <span className="fams-auth-help-separator" aria-hidden="true" />
           <CircleHelp aria-hidden="true" />
           <span>Contact your FAMS administrator for access.</span>
+          <a href="/privacy" className="fams-auth-link">Privacy policy</a>
         </div>
       </section>
     </main>
