@@ -1,10 +1,12 @@
 /**
- * The owner dashboard against a real server. Needs PostgreSQL:
+ * The owner dashboard against a real server. Needs PostgreSQL reached as a superuser
+ * (see scripts/lib/testDatabase.mjs):
  *   TEST_PG=postgresql://postgres:test@127.0.0.1:5440 npm run test:reports
  */
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { throwawayDatabase } from './lib/testDatabase.mjs';
 
 const require = createRequire(import.meta.url);
 const jwt = require('jsonwebtoken');
@@ -16,14 +18,13 @@ for (const leak of ['abc.def', 'hunter2', 'ff00', 'ravi@x.com', 'AAAA', '123456'
 }
 assert.equal(normalisePath('/api/workers/EMP042/face?x=1'), '/api/workers/:id/face');
 
-const pg = process.env.TEST_PG || 'postgresql://postgres:test@127.0.0.1:5440';
+const database = await throwawayDatabase('reports');
 const secret = 'test-secret-test-secret-test-secret-1234';
 const port = 3911;
 const env = {
   ...process.env, PORT: String(port), JWT_SECRET: secret, OWNER_PASSWORD: 'owner-password-123',
-  DATABASE_URL: `${pg}/reports_${Date.now()}`, MULTI_COMPANY: '', NODE_ENV: 'development', LOG_LEVEL: 'error',
+  DATABASE_URL: database.url, MULTI_COMPANY: '', NODE_ENV: 'development', LOG_LEVEL: 'error',
 };
-execFileSync('npx', ['prisma', 'migrate', 'deploy'], { env, stdio: 'ignore' });
 const server = spawn('node', ['dist/index.js'], { env, stdio: 'ignore' });
 
 const call = async (method, path, { token, body } = {}) => {
@@ -88,4 +89,6 @@ try {
   console.log('owner report checks passed');
 } finally {
   server.kill();
+  await new Promise((r) => setTimeout(r, 500));
+  await database.drop();
 }

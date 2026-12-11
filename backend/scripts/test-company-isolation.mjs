@@ -11,17 +11,15 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { throwawayDatabase } from './lib/testDatabase.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { io } = createRequire(path.join(root, '..', 'frontend', 'package.json'))('socket.io-client');
 const jwt = require('jsonwebtoken');
 
-const PG = process.env.TEST_PG || 'postgresql://postgres:test@127.0.0.1:5440';
-const { PrismaClient } = require('@prisma/client');
 const PORT = 3999;
 const BASE = `http://127.0.0.1:${PORT}`;
-const stamp = Date.now();
 const env = {
   ...process.env,
   PORT: String(PORT),
@@ -33,19 +31,9 @@ const env = {
 delete env.MULTI_COMPANY;
 const multi = { ...env, MULTI_COMPANY: 'true' };
 
-// The server's own user, like the hosted one: owns the tables, cannot bypass row security
-const admin = new PrismaClient({ datasources: { db: { url: `${PG}/postgres` } } });
-await admin.$executeRawUnsafe(`DO $$ BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'fams_isolation') THEN
-    CREATE ROLE fams_isolation LOGIN PASSWORD 'isolation' NOSUPERUSER NOBYPASSRLS;
-  END IF; END $$`);
-await admin.$executeRawUnsafe(`CREATE DATABASE first_${stamp} OWNER fams_isolation`);
-await admin.$disconnect();
-const pg = new URL(PG);
-pg.username = 'fams_isolation';
-pg.password = 'isolation';
-pg.pathname = `/first_${stamp}`;
-env.DATABASE_URL = multi.DATABASE_URL = pg.toString();
+// Owned by a user that, like the hosted one, cannot bypass row security
+const database = await throwawayDatabase('isolation');
+env.DATABASE_URL = multi.DATABASE_URL = database.url;
 
 const node = (args, e) => execFileSync(process.execPath, args, { cwd: root, env: e, encoding: 'utf8', stdio: 'pipe' });
 const company = (args, password) => node(['dist/cli/company.js', ...args], { ...multi, COMPANY_PASSWORD: password || '' });
@@ -90,7 +78,6 @@ const codes = (list) => list.map((w) => w.employeeCode).sort();
 
 try {
   // The company that was using FAMS before: one database, no registry
-  node([require.resolve('prisma/build/index.js'), 'migrate', 'deploy'], env);
   await start(env);
   await ok('POST', '/api/auth/setup', { body: { username: 'boss', password: 'boss-password-1', name: 'Boss' } });
   const oldSession = (await signIn('boss', 'boss-password-1')).body.token;
@@ -107,7 +94,7 @@ try {
   await stop();
 
   // Several companies refuse to start for a database user that could see them all
-  const bypass = spawn(process.execPath, ['dist/index.js'], { cwd: root, env: { ...multi, DATABASE_URL: `${PG}/first_${stamp}` }, stdio: 'ignore' });
+  const bypass = spawn(process.execPath, ['dist/index.js'], { cwd: root, env: { ...multi, DATABASE_URL: database.superuserUrl }, stdio: 'ignore' });
   assert.equal(await new Promise((r) => bypass.once('exit', r)), 1);
 
   assert.match(company(['name', 'First Co']), /Company 1 is now called "First Co"/);
@@ -271,4 +258,6 @@ try {
   console.log('company isolation checks passed');
 } finally {
   server?.kill('SIGKILL');
+  await new Promise((r) => setTimeout(r, 500));
+  await database.drop();
 }

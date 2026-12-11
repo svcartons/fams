@@ -8,14 +8,12 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { throwawayDatabase } from './lib/testDatabase.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const PG = process.env.TEST_PG || 'postgresql://postgres:test@127.0.0.1:5440';
-const { PrismaClient } = require('@prisma/client');
 const PORT = 3998;
 const BASE = `http://127.0.0.1:${PORT}`;
-const stamp = Date.now();
 const env = {
   ...process.env,
   PORT: String(PORT),
@@ -27,18 +25,9 @@ const env = {
 };
 delete env.MULTI_COMPANY;
 
-const admin = new PrismaClient({ datasources: { db: { url: `${PG}/postgres` } } });
-await admin.$executeRawUnsafe(`DO $$ BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'fams_isolation') THEN
-    CREATE ROLE fams_isolation LOGIN PASSWORD 'isolation' NOSUPERUSER NOBYPASSRLS;
-  END IF; END $$`);
-await admin.$executeRawUnsafe(`CREATE DATABASE su_first_${stamp} OWNER fams_isolation`);
-await admin.$disconnect();
-const pg = new URL(PG);
-pg.username = 'fams_isolation';
-pg.password = 'isolation';
-pg.pathname = `/su_first_${stamp}`;
-env.DATABASE_URL = pg.toString();
+// Owned by a user that, like the hosted one, cannot bypass row security
+const database = await throwawayDatabase('signup');
+env.DATABASE_URL = database.url;
 const multi = { ...env, MULTI_COMPANY: 'true' };
 const node = (args, e) => execFileSync(process.execPath, args, { cwd: root, env: e, encoding: 'utf8', stdio: 'pipe' });
 
@@ -74,7 +63,6 @@ const form = (username, extra = {}) => ({
 const signUp = (body) => call('POST', '/api/signup', { body });
 
 try {
-  node([require.resolve('prisma/build/index.js'), 'migrate', 'deploy'], env);
 
   // One company: there is no sign-up
   await start(env);
@@ -134,4 +122,6 @@ try {
   console.log('sign-up end to end checks passed');
 } finally {
   server?.kill('SIGKILL');
+  await new Promise((r) => setTimeout(r, 500));
+  await database.drop();
 }

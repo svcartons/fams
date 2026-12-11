@@ -112,3 +112,15 @@ Done together: once the company list lived in the main database, the per-databas
 - Removed: `core/provision.ts`, per-company connection pools, `databaseUrl`, `MAX_COMPANY_POOLS`. `migrate.ts` migrates the one database. The seed fills company 1.
 
 Checks on throwaway databases, the server's user unable to bypass row security: the two-company test (sign-in, workers, kiosks, forged sessions and tokens, live updates, settings, one username list, a disabled company, switching back to one company, and the refusal to start for a user that could bypass row security), the sign-up test, owner reports, face photos, the company database test, the end-to-end punch tests and the unit tests all pass.
+
+## Step 6 result (11 Dec 2026)
+- New `npm run test:shared` (`scripts/test-shared-database.mjs`), on its own throwaway database:
+  - every Prisma model except Company and Login has `companyId`; every table in the database is either a known company table or an owner table (`companies`, `logins`, `error_reports`, `_prisma_migrations`), and each company table has `company_id`, forced row security and the `company_only` policy;
+  - the four links Prisma cannot declare exist;
+  - with no company set, every company table reads as empty and refuses writes;
+  - two companies use the same employee code, shift name, setting and device event id;
+  - by direct SQL, a company cannot link a punch, login, shift, kiosk, photo, correction or override to another's records, write a row as another company, move a row to it or delete its rows;
+  - then runs the app client test (`test-company-database.mjs`) on the same database.
+- The guard was checked against two deliberate mistakes, a new table without `company_id` and a table with row security not forced: it failed on both.
+- `scripts/lib/testDatabase.mjs` makes throwaway databases owned by a user that cannot bypass row security, like the hosted one. The isolation, sign-up, owner report and photo tests use it. The end-to-end tests' own connections name company 1 (`options=-c app.company_id=1`) while the server sets the company itself, so the database needs no default.
+- Passing: `npm test`, `test:shared`, `test:isolation`, `test:signup`, `test:reports`, `test:photos`, the four end-to-end tests, and the frontend tests and build.

@@ -1,27 +1,28 @@
 /**
- * Enrolment photos are encrypted in the database and plain through the API. Needs PostgreSQL:
+ * Enrolment photos are encrypted in the database and plain through the API. Needs PostgreSQL
+ * reached as a superuser (see scripts/lib/testDatabase.mjs):
  *   TEST_PG=postgresql://postgres:test@127.0.0.1:5440 npm run test:photos
  */
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { asCompany, throwawayDatabase } from './lib/testDatabase.mjs';
 
 const require = createRequire(import.meta.url);
 const jwt = require('jsonwebtoken');
 const { PrismaClient } = require('@prisma/client');
 
-const pg = process.env.TEST_PG || 'postgresql://postgres:test@127.0.0.1:5440';
 const port = 3912;
+const database = await throwawayDatabase('photos');
 const env = {
   ...process.env, PORT: String(port), JWT_SECRET: 'test-secret-test-secret-test-secret-1234', MULTI_COMPANY: '',
-  DATABASE_URL: `${pg}/photos_${Date.now()}`, NODE_ENV: 'development', LOG_LEVEL: 'error',
+  DATABASE_URL: database.url, NODE_ENV: 'development', LOG_LEVEL: 'error',
 };
-execFileSync('npx', ['prisma', 'migrate', 'deploy'], { env, stdio: 'ignore' });
 
 // A photo saved by the old code, before the server starts
-const raw = new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } });
+const raw = new PrismaClient({ datasources: { db: { url: asCompany(database.url) } } });
 const oldPhoto = 'data:image/jpeg;base64,T0xE';
-const old = await raw.worker.create({ data: { companyId: 1, employeeCode: 'OLD1', name: 'Old', department: 'x', avatarPhoto: oldPhoto } });
+const old = await raw.worker.create({ data: { employeeCode: 'OLD1', name: 'Old', department: 'x', avatarPhoto: oldPhoto } });
 
 const server = spawn('node', ['dist/index.js'], { env, stdio: 'ignore' });
 try {
@@ -61,7 +62,7 @@ try {
   process.env.JWT_SECRET = env.JWT_SECRET;
   const app = withFacePhotos(raw);
   const worker = await stored('NEW1');
-  await raw.attendanceEvent.create({ data: { companyId: 1, workerId: worker.id, eventType: 'CHECK_IN', workDate: '2026-12-10' } });
+  await raw.attendanceEvent.create({ data: { workerId: worker.id, eventType: 'CHECK_IN', workDate: '2026-12-10' } });
   const nested = await app.attendanceEvent.findFirst({ include: { worker: true } });
   assert.equal(nested.worker.avatarPhoto, photo);
   const selected = await app.attendanceEvent.findFirst({ select: { worker: { select: { avatarPhoto: true } } } });
@@ -71,4 +72,6 @@ try {
 } finally {
   server.kill();
   await raw.$disconnect();
+  await new Promise((r) => setTimeout(r, 500));
+  await database.drop();
 }
