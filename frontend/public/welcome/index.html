@@ -193,6 +193,18 @@
 /* the hero list: the top row leaves, the rest move up, it joins the end */
 .queue { overflow: hidden; }
 @media (max-width: 639px) { .queue { max-height: 112px; } }
+/* the tablet never moves: one screen fades out, then the next fades in */
+.rt-stage .rt-pane { opacity: 1; transform: none; visibility: visible; transition: none; }
+.rt-pane + .rt-pane .fw-kiosk { background: transparent; }
+.rt-pane + .rt-pane .fw-kiosk__dev { background: transparent; box-shadow: none; }
+.rt-pane .fw-kiosk__scr { opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility 0s .25s; }
+.rt-pane.is-on .fw-kiosk__scr { opacity: 1; visibility: visible; transition: opacity .35s ease .25s, visibility 0s .25s; }
+@media (scripting: none) {
+  .rt-pane + .rt-pane .fw-kiosk { background: #e9edf4; }
+  .rt-pane + .rt-pane .fw-kiosk__dev { background: #0f172a; }
+  .rt-pane .fw-kiosk__scr { opacity: 1; visibility: visible; }
+}
+@media (prefers-reduced-motion: reduce) { .rt-pane .fw-kiosk__scr, .rt-pane.is-on .fw-kiosk__scr { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .rt-pane, .rt-a, .ask__words > span, .rt-q, .feat { transition: none; } }
 </style>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
