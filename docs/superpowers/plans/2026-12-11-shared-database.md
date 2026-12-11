@@ -84,7 +84,7 @@ If the migration fails here, fix it and rehearse again. Do not go on. (All links
 4. Revert the merge on `main` before turning automatic deploys back on.
 5. Restore the backup only if the undo fails: it loses everything recorded since the backup.
 
-If the migration itself fails during the deploy, the old server keeps running on the old structure, but Prisma records a failed migration that blocks the next start. Switch the kiosk off and clear it with `prisma migrate resolve --rolled-back 20261211000000_shared_database` before anything restarts.
+If the migration itself fails during the deploy, the old server keeps running on the old structure, but Prisma records a failed migration that blocks the next start. Switch the kiosk off and clear it with `prisma migrate resolve --rolled-back 20261212000000_shared_database` before anything restarts.
 
 ## Step 0 result (11 Dec 2026)
 Passed locally on PostgreSQL 15 with Prisma 5.22, the app user owning the table and unable to bypass row security (`backend/scripts/proof-row-security.mjs`):
@@ -157,3 +157,6 @@ Found and fixed: `User.email` was still unique across all companies. A company a
 Checked and found sound: the company-scoped client (no path runs a query without the company, and code outside a company fails safe); the few uses of the database with no company set (company list, logins, error reports, and company creation, which sets the new company before writing its rows); the migration and undo; the startup refusal for a user that can bypass row security; company choice at sign-in, kiosk unlock and Google sign-in; kiosk tokens and sessions; sign-up; background jobs and live updates; factory reset and rejecting a punch. Other columns unique across companies (`googleId`, `workerId`, photo `eventId`, kiosk pairing codes) hold server-made ids or are only written by company 1, so they reveal nothing.
 
 Rehearsed again on the sample data: the changed migration keeps every row, Prisma reports only the four SQL-only links as differences, and the undo returns the old structure exactly with every row unchanged. All backend suites, the end-to-end tests, and the frontend tests and build pass.
+
+## Salary advances added (11 Dec 2026)
+`feat/advances` (svcartons/fams#20) was merged into this branch. `Advance` and `AdvanceRepayment` got `company_id`, same-company links and forced row security, added to the shared database migration and the undo script. The migration was renamed to `20261212000000_shared_database` so it runs after the advance tables exist. Two lookups that assumed one company, and one list-style transaction, were changed. `test:shared` and `test:isolation` now check that companies cannot see, add to or remove each other's advances. All suites pass on PostgreSQL 17. The undo was run on an empty database and the update applied again; with data it has not been rehearsed since this change, which step 8b does on the live copy.

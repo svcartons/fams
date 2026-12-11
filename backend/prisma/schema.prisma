@@ -60,6 +60,7 @@ model Worker {
   updatedAt        DateTime           @updatedAt
   attendanceEvents AttendanceEvent[]
   dailyOverrides   DailyOverride[]
+  advances         Advance[]
   corrections      ManualCorrection[]
   user             User?
   shiftId          String?
@@ -279,6 +280,8 @@ model Company {
   systemSettings    SystemSetting[]
   payrollExports    PayrollExport[]
   mobileTerminals   MobileTerminal[]
+  advances          Advance[]
+  advanceRepayments AdvanceRepayment[]
 
   @@map("companies")
 }
@@ -290,4 +293,36 @@ model Login {
   company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("logins")
+}
+
+model Advance {
+  id               String             @id @default(cuid())
+  workerId         String
+  date             String
+  amount           Float
+  monthlyDeduction Float?
+  takeFrom         String             @default("salary")
+  note             String?
+  createdBy        String?
+  createdAt        DateTime           @default(now())
+  worker           Worker             @relation(fields: [companyId, workerId], references: [companyId, id], onDelete: Cascade)
+  repayments       AdvanceRepayment[]
+  companyId        Int                @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company          Company            @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, id])
+  @@index([workerId])
+}
+
+/// What a finalized month took back from an advance.
+model AdvanceRepayment {
+  id        String  @id @default(cuid())
+  advanceId String
+  period    String
+  amount    Float
+  advance   Advance @relation(fields: [companyId, advanceId], references: [companyId, id], onDelete: Cascade)
+  companyId Int     @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company   Company @relation(fields: [companyId], references: [id])
+
+  @@unique([advanceId, period])
 }

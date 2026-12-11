@@ -1,4 +1,4 @@
--- Undoes 20261211000000_shared_database. Refuses when more than one company exists,
+-- Undoes 20261212000000_shared_database. Refuses when more than one company exists,
 -- because the old layout cannot hold them apart. Run as the database owner, then deploy the old code.
 BEGIN;
 
@@ -8,6 +8,23 @@ BEGIN
     RAISE EXCEPTION 'More than one company exists; restore a backup instead';
   END IF;
 END $$;
+
+-- Salary advances back to how they were
+DROP POLICY "company_only" ON "Advance";
+ALTER TABLE "Advance" NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE "Advance" DISABLE ROW LEVEL SECURITY;
+DROP POLICY "company_only" ON "AdvanceRepayment";
+ALTER TABLE "AdvanceRepayment" NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE "AdvanceRepayment" DISABLE ROW LEVEL SECURITY;
+ALTER TABLE "AdvanceRepayment" DROP CONSTRAINT "AdvanceRepayment_company_id_advanceId_fkey";
+ALTER TABLE "AdvanceRepayment" DROP CONSTRAINT "AdvanceRepayment_company_id_fkey";
+ALTER TABLE "Advance" DROP CONSTRAINT "Advance_company_id_workerId_fkey";
+ALTER TABLE "Advance" DROP CONSTRAINT "Advance_company_id_fkey";
+DROP INDEX "Advance_company_id_id_key";
+ALTER TABLE "AdvanceRepayment" DROP COLUMN "company_id";
+ALTER TABLE "Advance" DROP COLUMN "company_id";
+ALTER TABLE "Advance" ADD CONSTRAINT "Advance_workerId_fkey" FOREIGN KEY ("workerId") REFERENCES "Worker"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "AdvanceRepayment" ADD CONSTRAINT "AdvanceRepayment_advanceId_fkey" FOREIGN KEY ("advanceId") REFERENCES "Advance"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 DROP POLICY "company_only" ON "User";
 ALTER TABLE "User" NO FORCE ROW LEVEL SECURITY;
@@ -199,6 +216,6 @@ ALTER TABLE "DailyOverride" ADD CONSTRAINT "DailyOverride_workerId_fkey" FOREIGN
 ALTER TABLE "ManualCorrection" ADD CONSTRAINT "ManualCorrection_workerId_fkey" FOREIGN KEY ("workerId") REFERENCES "Worker"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 
-DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261211000000_shared_database';
+DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261212000000_shared_database';
 
 COMMIT;

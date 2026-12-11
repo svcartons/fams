@@ -231,6 +231,8 @@ router.get('/salary', async (req: Request, res: Response) => {
       totalPayout: report.totalPayout,
       totalTax: report.totalTax,
       totalNet: report.totalNet,
+      totalAdvance: report.totalAdvance,
+      totalFinal: report.totalFinal,
       incompleteDayCount: report.incompleteDayCount,
       finalized: !!finalized,
       finalizedAt: finalized?.finalizedAt ?? null,

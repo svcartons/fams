@@ -219,4 +219,38 @@ ALTER TABLE "MobileTerminal" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "MobileTerminal" FORCE ROW LEVEL SECURITY;
 CREATE POLICY "company_only" ON "MobileTerminal" USING ("company_id" = NULLIF(current_setting('app.company_id', true), '')::int) WITH CHECK ("company_id" = NULLIF(current_setting('app.company_id', true), '')::int);
 
+-- Salary advances: the same company column, same-company links and row security
+-- DropForeignKey
+ALTER TABLE "Advance" DROP CONSTRAINT "Advance_workerId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "AdvanceRepayment" DROP CONSTRAINT "AdvanceRepayment_advanceId_fkey";
+
+-- AlterTable
+ALTER TABLE "Advance" ADD COLUMN     "company_id" INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer;
+
+-- AlterTable
+ALTER TABLE "AdvanceRepayment" ADD COLUMN     "company_id" INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer;
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Advance_company_id_id_key" ON "Advance"("company_id", "id");
+
+-- AddForeignKey
+ALTER TABLE "Advance" ADD CONSTRAINT "Advance_company_id_workerId_fkey" FOREIGN KEY ("company_id", "workerId") REFERENCES "Worker"("company_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Advance" ADD CONSTRAINT "Advance_company_id_fkey" FOREIGN KEY ("company_id") REFERENCES "companies"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AdvanceRepayment" ADD CONSTRAINT "AdvanceRepayment_company_id_advanceId_fkey" FOREIGN KEY ("company_id", "advanceId") REFERENCES "Advance"("company_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AdvanceRepayment" ADD CONSTRAINT "AdvanceRepayment_company_id_fkey" FOREIGN KEY ("company_id") REFERENCES "companies"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Advance" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Advance" FORCE ROW LEVEL SECURITY;
+CREATE POLICY "company_only" ON "Advance" USING ("company_id" = NULLIF(current_setting('app.company_id', true), '')::int) WITH CHECK ("company_id" = NULLIF(current_setting('app.company_id', true), '')::int);
+ALTER TABLE "AdvanceRepayment" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "AdvanceRepayment" FORCE ROW LEVEL SECURITY;
+CREATE POLICY "company_only" ON "AdvanceRepayment" USING ("company_id" = NULLIF(current_setting('app.company_id', true), '')::int) WITH CHECK ("company_id" = NULLIF(current_setting('app.company_id', true), '')::int);
+
 RESET app.company_id;

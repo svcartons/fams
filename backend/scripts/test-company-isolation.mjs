@@ -133,6 +133,14 @@ try {
   }
   assert.equal((await ok('GET', '/api/workers/F2', { token: boss })).name, 'Only First');
 
+  // Salary advances: each company sees, adds to and removes only its own
+  const advance = await ok('POST', '/api/advances', { token: boss, body: { employeeCode: 'F2', amount: 500 } });
+  assert.deepEqual(await ok('GET', '/api/advances', { token: acme }), []);
+  assert.equal((await call('POST', '/api/advances', { token: acme, body: { employeeCode: 'F2', amount: 5 } })).status, 404);
+  assert.equal((await call('DELETE', `/api/advances/${advance.id}`, { token: acme })).status, 404);
+  await ok('POST', '/api/advances', { token: acme, body: { employeeCode: 'F1', amount: 70 } });
+  assert.deepEqual((await ok('GET', '/api/advances', { token: boss })).map((a) => [a.employeeCode, a.amount]), [['F2', 500]]);
+
   // A header or query naming a company is ignored
   const spoof = await ok('GET', '/api/workers?company=1', { token: acme, headers: { 'x-company': '1' } });
   assert.deepEqual(codes(spoof.workers ?? spoof), ['A1', 'F1']);

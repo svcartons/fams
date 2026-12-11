@@ -67,6 +67,8 @@ try {
   await one.manualCorrection.create({ data: { workerId: e1.id, requestedBy: 'boss', reason: 'forgot' } });
   await one.auditLog.create({ data: { actor: 'boss', action: 'x', target: 'y', details: 'z' } });
   await one.payrollExport.create({ data: { period: '2026-11', format: 'csv', workerCount: 2 } });
+  const advance = await one.advance.create({ data: { workerId: e1.id, date: '2026-12-01', amount: 500 } });
+  await one.advanceRepayment.create({ data: { advanceId: advance.id, period: '2026-11', amount: 100 } });
 
   // With no company set, every company table is empty and cannot be written
   for (const table of companyTables) {
@@ -101,6 +103,8 @@ try {
   await refused('a photo attached to company 1 punch', `INSERT INTO "PunchSnapshot" (id, "workerId", kind, "takenAt", image, "eventId") VALUES ('x4', '${w3.id}', 'punch', now(), 'x', '${loose.id}')`);
   await refused('a correction for company 1 worker', `INSERT INTO "ManualCorrection" (id, "workerId", "requestedBy", reason, "updatedAt") VALUES ('x5', '${e1.id}', 'x', 'y', now())`);
   await refused('an override for company 1 worker', `INSERT INTO "DailyOverride" (id, "workerId", date, hours, "updatedAt") VALUES ('x6', '${e1.id}', '2026-12-02', 8, now())`);
+  await refused('an advance for company 1 worker', `INSERT INTO "Advance" (id, "workerId", date, amount) VALUES ('x8', '${e1.id}', '2026-12-01', 5)`);
+  await refused('a repayment of company 1 advance', `INSERT INTO "AdvanceRepayment" (id, "advanceId", period, amount) VALUES ('x9', '${advance.id}', '2026-12', 5)`);
   await assert.rejects(three.$executeRawUnsafe(`INSERT INTO "Worker" (id, company_id, "workerId", name, department, "updatedAt") VALUES ('x7', 1, 'E9', 'x', 'x', now())`));
   assert.equal(await three.$executeRawUnsafe(`UPDATE "Worker" SET company_id = 1 WHERE id = '${w3.id}'`).catch(() => 'refused'), 'refused');
   assert.equal(await three.$executeRawUnsafe(`DELETE FROM "Worker" WHERE id = '${e2.id}'`), 0);
