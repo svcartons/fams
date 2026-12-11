@@ -14,9 +14,8 @@ export function AuthShell({ title, subtitle, children, footer, siteName }: AuthS
     <main className="fams-auth-shell">
       <section className="fams-auth-frame" aria-label="FAMS account access">
         <header className="fams-auth-identity">
-          <div className="fams-auth-mark" aria-hidden="true">F</div>
           <div>
-            <p className="fams-auth-product">FAMS</p>
+            <img src="/images/fams-logo.png" alt="FAMS" className="fams-logo-lockup" />
             <p className="fams-auth-site">{siteName || 'Factory Attendance Management'}</p>
           </div>
           <span className="fams-auth-connection"><span aria-hidden="true" />Secure access</span>

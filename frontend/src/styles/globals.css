@@ -2847,3 +2847,7 @@ button.fams-kiosk-badge {
   font-weight: 400;
   opacity: 0.75;
 }
+
+/* Brand logo (docs/brand): horizontal lockup on light surfaces */
+.fams-logo-lockup { display: block; height: 22px; width: auto; max-width: 100%; }
+.fams-auth-identity .fams-logo-lockup { height: 26px; margin-bottom: 2px; }
