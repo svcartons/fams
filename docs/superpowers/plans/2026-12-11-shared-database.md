@@ -94,3 +94,10 @@ For step 4: factory reset must clear `User.workerId` before deleting workers.
 `scripts/test-company-database.mjs` (needs `TEST_DATABASE_URL`) passed on the rehearsal database: no context means company 1 with several companies off and is refused with it on; company 2 sees and changes only its own rows, by model, nested read or raw SQL; face photos stay encrypted; transactions keep the company, take locks and roll back; a query awaited outside its company fails without running; 400 mixed requests on one pool never crossed. The existing unit tests pass.
 
 The build still reports 42 type errors, all step 3: lookups by employee code, setting name and device event id.
+
+## Step 3 result (11 Dec 2026)
+Every lookup by employee code, setting name or device event id now names the company, through `settingKey`, `workerCode` and `deviceEvent` in `src/db.ts` (50 lines in 12 files). The build has no type errors.
+
+Checks: the company test also shows each company finding its own E1, its own value for the same setting and its own punch for the same device event id. Unit tests pass. On a copy of the sample data, with the test scripts' own connection defaulting to company 1, the end-to-end punch, offline sync, punch review, missed check-out and India time tests pass, and so does the face photo test. The test scripts' own lookups were updated to match.
+
+Moved to step 4: owner reports (`owner/store.ts`) and company list queries moving into the main database, since they change together with sign-in and sign-up.

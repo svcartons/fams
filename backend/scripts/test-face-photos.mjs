@@ -21,7 +21,7 @@ execFileSync('npx', ['prisma', 'migrate', 'deploy'], { env, stdio: 'ignore' });
 // A photo saved by the old code, before the server starts
 const raw = new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } });
 const oldPhoto = 'data:image/jpeg;base64,T0xE';
-const old = await raw.worker.create({ data: { employeeCode: 'OLD1', name: 'Old', department: 'x', avatarPhoto: oldPhoto } });
+const old = await raw.worker.create({ data: { companyId: 1, employeeCode: 'OLD1', name: 'Old', department: 'x', avatarPhoto: oldPhoto } });
 
 const server = spawn('node', ['dist/index.js'], { env, stdio: 'ignore' });
 try {
@@ -38,7 +38,7 @@ try {
     assert.ok(res.ok, `${method} ${path} ${res.status}`);
     return res.json();
   };
-  const stored = async (code) => (await raw.worker.findUnique({ where: { employeeCode: code } }));
+  const stored = async (code) => (await raw.worker.findFirst({ where: { employeeCode: code } }));
 
   const migrated = await stored('OLD1');
   assert.match(migrated.avatarPhoto, /^enc:v1:/, 'old photo is encrypted at start');
@@ -61,7 +61,7 @@ try {
   process.env.JWT_SECRET = env.JWT_SECRET;
   const app = withFacePhotos(raw);
   const worker = await stored('NEW1');
-  await raw.attendanceEvent.create({ data: { workerId: worker.id, eventType: 'CHECK_IN', workDate: '2026-12-10' } });
+  await raw.attendanceEvent.create({ data: { companyId: 1, workerId: worker.id, eventType: 'CHECK_IN', workDate: '2026-12-10' } });
   const nested = await app.attendanceEvent.findFirst({ include: { worker: true } });
   assert.equal(nested.worker.avatarPhoto, photo);
   const selected = await app.attendanceEvent.findFirst({ select: { worker: { select: { avatarPhoto: true } } } });

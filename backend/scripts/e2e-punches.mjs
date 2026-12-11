@@ -143,14 +143,14 @@ try {
   assert.equal(await flagForgottenCheckouts(), 0);
 
   // A shift still open from before midnight shows as checked in
-  await db.attendanceEvent.create({ data: { workerId: (await db.worker.findUnique({ where: { employeeCode: 'P3' } })).id, eventType: 'lunch-break', timestamp: new Date(), workDate: '2000-01-01' } });
+  await db.attendanceEvent.create({ data: { workerId: (await db.worker.findFirst({ where: { employeeCode: 'P3' } })).id, eventType: 'lunch-break', timestamp: new Date(), workDate: '2000-01-01' } });
   const board = (await call('/attendance/live', { token: admin })).body;
   assert.equal(board.find((w) => w.id === 'P3').status, 'lunch-break');
   assert.equal((await call('/dashboard', { token: admin })).status, 200);
   assert.equal((await call('/workers/P3/summary', { token: admin })).status, 200);
 
   // Approving the missing check-out clears the flag; a correction that breaks the order is refused
-  const p9 = await db.worker.findUnique({ where: { employeeCode: 'P9' } });
+  const p9 = await db.worker.findFirst({ where: { employeeCode: 'P9' } });
   const hoursAgo = (n) => new Date(Date.now() - n * 3600000);
   const pastDate = new Date(Date.now() - 3 * 86400000 + IST).toISOString().slice(0, 10);
   const pastAt = (hm) => new Date(`${pastDate}T${hm}:00+05:30`);
@@ -183,7 +183,7 @@ try {
   await db.shift.delete({ where: { id: shift.id } });
 
   // A back-dated night is added under the shift the worker was on then
-  const p10 = await db.worker.findUnique({ where: { employeeCode: 'P10' } });
+  const p10 = await db.worker.findFirst({ where: { employeeCode: 'P10' } });
   const nightAt = (daysAgo, hm) => new Date(`${new Date(Date.now() - daysAgo * 86400000 + IST).toISOString().slice(0, 10)}T${hm}:00+05:30`);
   for (const [eventType, timestamp] of [['checked-in', nightAt(6, '20:00')], ['checked-out', nightAt(5, '04:00')]]) {
     await db.attendanceEvent.create({ data: { workerId: p10.id, eventType, timestamp, workDate: nightAt(6, '12:00').toISOString().slice(0, 10), shiftStart: '20:00', shiftEnd: '04:00' } });

@@ -17,7 +17,7 @@ process.env.BIOMETRIC_ENCRYPTION_KEY ||= 'test-key-for-company-database-check';
 delete process.env.REGISTRY_DATABASE_URL;
 
 const require = createRequire(import.meta.url);
-const { default: prisma, companyId } = require('../dist/db.js');
+const { default: prisma, companyId, settingKey, workerCode, deviceEvent } = require('../dist/db.js');
 const { runAsCompany } = require('../dist/core/tenant.js');
 const { encryptPhoto } = require('../dist/utils/facePhotos.js');
 const { PrismaClient } = require('@prisma/client');
@@ -34,6 +34,7 @@ async function cleanup() {
   await as(two, async () => {
     await prisma.$transaction(async (tx) => {
       await tx.attendanceEvent.deleteMany();
+      await tx.systemSetting.deleteMany();
       await tx.worker.deleteMany();
       await tx.shift.deleteMany();
     });
@@ -117,6 +118,22 @@ try {
   const early = runAsCompany(two, () => prisma.worker.count());
   await assert.rejects(early, /No company/);
   pass('a query awaited outside its company fails without running');
+
+  const oneE1 = await as(one, () => prisma.worker.findUnique({ where: workerCode('E1') }));
+  assert.ok(oneE1 && oneE1.id !== created.id);
+  assert.equal((await as(two, () => prisma.worker.findUnique({ where: workerCode('E1') }))).id, created.id);
+  await as(two, () => prisma.worker.update({ where: workerCode('E1'), data: { name: 'Renamed' } }));
+  assert.equal((await as(one, () => prisma.worker.findUnique({ where: workerCode('E1') }))).name, oneE1.name);
+  const oneKey = await as(one, () => prisma.systemSetting.findFirst());
+  await as(two, () => prisma.systemSetting.upsert({ where: settingKey(oneKey.key), update: { value: 'two' }, create: { key: oneKey.key, value: 'two' } }));
+  assert.equal((await as(two, () => prisma.systemSetting.findUnique({ where: settingKey(oneKey.key) }))).value, 'two');
+  assert.equal((await as(one, () => prisma.systemSetting.findUnique({ where: settingKey(oneKey.key) }))).value, oneKey.value);
+  await as(two, () => prisma.attendanceEvent.create({ data: { workerId: created.id, eventType: 'check_in', method: 'face', timestamp: new Date(), clientEventId: 'device-1' } }));
+  await as(one, () => prisma.attendanceEvent.create({ data: { workerId: oneE1.id, eventType: 'check_in', method: 'face', timestamp: new Date(), clientEventId: 'device-1' } }));
+  assert.equal((await as(two, () => prisma.attendanceEvent.findUnique({ where: deviceEvent('device-1') }))).workerId, created.id);
+  assert.equal((await as(one, () => prisma.attendanceEvent.findUnique({ where: deviceEvent('device-1') }))).workerId, oneE1.id);
+  await as(one, () => prisma.attendanceEvent.delete({ where: deviceEvent('device-1') }));
+  pass('employee code, setting and device event lookups find each company its own');
 
   const jobs = [];
   for (let i = 0; i < 400; i++) {

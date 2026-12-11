@@ -21,6 +21,11 @@ export function companyId(): number {
   return 1;
 }
 
+// Employee codes, setting names and device event ids are unique within a company only.
+export const settingKey = (key: string) => ({ companyId_key: { companyId: companyId(), key } });
+export const workerCode = (employeeCode: string) => ({ companyId_employeeCode: { companyId: companyId(), employeeCode } });
+export const deviceEvent = (clientEventId: string) => ({ companyId_clientEventId: { companyId: companyId(), clientEventId } });
+
 function poolUrl(): string {
   const base = process.env.DATABASE_URL || '';
   // Keep the pool small for the low-memory PostgreSQL config. docker-compose already sets this.

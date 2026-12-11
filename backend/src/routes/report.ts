@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../db';
+import prisma, { settingKey, workerCode } from '../db';
 import { getIp } from '../utils/helpers';
 import { getTodayWorkDate, openShift } from '../modules/punches';
 import { getSettingsMap } from '../utils/settingsCache';
@@ -193,7 +193,7 @@ router.get('/salary', async (req: Request, res: Response) => {
     const userRole = (req as any).user?.role;
     if (userRole !== 'admin') {
       const settingRow = await prisma.systemSetting.findUnique({
-        where: { key: 'perm_supervisor_salary_view' },
+        where: settingKey('perm_supervisor_salary_view'),
       });
       if (settingRow?.value === 'false') {
         return res.status(403).json({ error: 'Not authorized to view salary data' });
@@ -264,7 +264,7 @@ router.post('/salary/override', async (req: Request, res: Response) => {
 
     await assertWorkDateEditable(String(date));
 
-    const worker = await prisma.worker.findUnique({ where: { employeeCode } });
+    const worker = await prisma.worker.findUnique({ where: workerCode(employeeCode) });
     if (!worker) return res.status(404).json({ error: 'Worker not found' });
 
     const reg = hasSplit ? parseFloat(regularHours) : undefined;
@@ -325,7 +325,7 @@ router.delete('/salary/override', async (req: Request, res: Response) => {
 
     await assertWorkDateEditable(String(date));
 
-    const worker = await prisma.worker.findUnique({ where: { employeeCode } });
+    const worker = await prisma.worker.findUnique({ where: workerCode(employeeCode) });
     if (!worker) return res.status(404).json({ error: 'Worker not found' });
 
     await prisma.dailyOverride.deleteMany({

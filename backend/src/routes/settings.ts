@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../db';
+import prisma, { settingKey } from '../db';
 import { authenticateToken, getRequestToken, tokensMatch } from '../middleware/authMiddleware';
 import { sendWebhookNotification } from '../utils/notifications';
 import { clearSettingsCache, getSettingsMap } from '../utils/settingsCache';
@@ -76,7 +76,7 @@ router.put('/', authenticateToken, async (req: Request, res: Response) => {
     
     for (const [key, value] of Object.entries(body)) {
       await prisma.systemSetting.upsert({
-        where: { key },
+        where: settingKey(key),
         update: { value: String(value) },
         create: { key, value: String(value) },
       });
@@ -185,7 +185,7 @@ router.get('/payroll-exports', authenticateToken, async (req: Request, res: Resp
   try {
     const userRole = (req as any).user?.role;
     if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_export_payroll' } });
+      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_export_payroll') });
       if (setting?.value !== 'true') {
         return res.status(403).json({ error: 'Payroll export restricted to administrators.' });
       }
@@ -205,7 +205,7 @@ router.post('/payroll-exports', authenticateToken, async (req: Request, res: Res
   try {
     const userRole = (req as any).user?.role;
     if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_export_payroll' } });
+      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_export_payroll') });
       if (setting?.value !== 'true') {
         return res.status(403).json({ error: 'Payroll export restricted to administrators.' });
       }
@@ -315,7 +315,7 @@ router.get('/payroll-exports/:id/download', authenticateToken, async (req: Reque
   try {
     const userRole = (req as any).user?.role;
     if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_export_payroll' } });
+      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_export_payroll') });
       if (setting?.value !== 'true') {
         return res.status(403).json({ error: 'Payroll export restricted to administrators.' });
       }
@@ -358,7 +358,7 @@ router.post('/regenerate-kiosk-token', authenticateToken, async (req: Request, r
     }
     const token = newKioskToken();
     await prisma.systemSetting.upsert({
-      where: { key: 'sec_kiosk_token' },
+      where: settingKey('sec_kiosk_token'),
       update: { value: token },
       create: { key: 'sec_kiosk_token', value: token },
     });

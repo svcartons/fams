@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import prisma from '../db';
+import prisma, { settingKey } from '../db';
 
 const router = Router();
 
@@ -9,7 +9,7 @@ const authorizeShiftManagement = async (req: Request, res: Response, next: NextF
     return next();
   }
   try {
-    const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_manage_shifts' } });
+    const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_manage_shifts') });
     if (setting?.value === 'true') {
       return next();
     }

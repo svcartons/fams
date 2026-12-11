@@ -30,7 +30,7 @@ const settings = {
   notif_quiet_hours: 'false',
 };
 for (const [key, value] of Object.entries(settings)) {
-  await db.systemSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+  await db.systemSetting.upsert({ where: { companyId_key: { companyId: 1, key } }, update: { value }, create: { key, value } });
 }
 await db.punchSnapshot.deleteMany();
 await db.attendanceEvent.deleteMany();
@@ -157,7 +157,7 @@ try {
 
   // Removing a worker, or a factory reset, removes their punch photos
   const admin = staff('admin');
-  const r2 = await db.worker.findUnique({ where: { employeeCode: 'R2' } });
+  const r2 = await db.worker.findFirst({ where: { employeeCode: 'R2' } });
   assert.ok((await db.punchSnapshot.count({ where: { workerId: r2.id } })) > 0);
   assert.equal((await call('/workers/R2', { token: admin, method: 'DELETE' })).status, 200);
   assert.equal(await db.punchSnapshot.count({ where: { workerId: r2.id } }), 0);

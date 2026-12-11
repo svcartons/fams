@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../db';
+import prisma, { settingKey } from '../db';
 import { companyKey, currentCompany, hasDatabase, isMultiCompany } from '../core/tenant';
 import { releaseUsername, reserveUsername } from '../core/registry';
 import bcrypt from 'bcryptjs';
@@ -40,7 +40,7 @@ type AuthUserPayload = {
 
 async function isOrgMfaEnabled(): Promise<boolean> {
   try {
-    const setting = await prisma.systemSetting.findUnique({ where: { key: 'sec_mfa_enabled' } });
+    const setting = await prisma.systemSetting.findUnique({ where: settingKey('sec_mfa_enabled') });
     return setting?.value === 'true';
   } catch {
     return false;
@@ -70,7 +70,7 @@ function enforceEnrolledMfa(
 }
 
 async function issueAuthResponse(res: Response, user: AuthUserPayload) {
-  const jwtExpirySetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_jwt_expiry' } });
+  const jwtExpirySetting = await prisma.systemSetting.findUnique({ where: settingKey('sec_jwt_expiry') });
   // An admin types this: anything unusable means the default, and 30 days is the most
   const configured = Math.floor(Number(jwtExpirySetting?.value));
   const jwtExpiryMins = configured > 0 ? Math.min(configured, 30 * 24 * 60) : 480;
@@ -156,7 +156,7 @@ const isValidUrl = (url?: string) => {
 
 const validatePasswordLength = async (password: string): Promise<{ isValid: boolean, minLen: number }> => {
   try {
-    const setting = await prisma.systemSetting.findUnique({ where: { key: 'sec_password_min_len' } });
+    const setting = await prisma.systemSetting.findUnique({ where: settingKey('sec_password_min_len') });
     const minLen = setting ? Number(setting.value) : 12;
     return { isValid: password.length >= minLen, minLen };
   } catch (e) {
