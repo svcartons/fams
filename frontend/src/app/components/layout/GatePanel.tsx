@@ -49,17 +49,21 @@ export function GatePanel({ name, status }: { name: string; status: GateStatus }
   return (
     <aside className="fams-gate" aria-hidden="true">
       <div className="fams-gate-copy">
-        <h2>Every check-in at the gate, counted for pay.</h2>
-        <p>Face check-in on one tablet. Hours, overtime and advances add up to the month&rsquo;s salary.</p>
+        <h2>Every check-in at the gate, counted for pay. <span>Hours, overtime and advances add up to each worker&rsquo;s salary.</span></h2>
       </div>
 
+      <div className="fams-gate-stage">
+      <div className="fams-gate-pay">
+        <span className="fams-gate-pay-head"><span>December pay</span><span className="fams-gate-chip is-wait">Ready</span></span>
+        <b>₹14,800</b>
+        <span className="fams-gate-pay-lines"><span>26 days · 12 h OT</span><span>Advance −₹2,000</span></span>
+      </div>
       <div className="fams-gate-app" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
         <div className="fams-gate-bar">
           <span className="fams-gate-dots"><i /><i /><i /></span>
           <b>Today</b>
-          <span className="fams-gate-muted">{ist({ weekday: 'long', day: 'numeric', month: 'long' }, now)}</span>
+          <span className="fams-gate-muted">{ist({ day: 'numeric', month: 'long' }, now)}</span>
           <span className="fams-gate-sp" />
-          <span className="fams-gate-muted">{time} IST</span>
         </div>
         <div className="fams-gate-sum"><b>42</b> on site <i>·</i> <b>3</b> late <i>·</i> <b>1</b> to check</div>
 
@@ -85,6 +89,7 @@ export function GatePanel({ name, status }: { name: string; status: GateStatus }
             ))}
           </div>
         </div>
+      </div>
       </div>
     </aside>
   );
