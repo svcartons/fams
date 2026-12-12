@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { PageShell, DataPanel, EmptyState } from './layout/PageShell';
 import { PrintButton } from './ui/PrintButton';
+import { AdvancesPanel } from './AdvancesPanel';
 import { Link } from 'react-router';
 import { incompleteDays } from '../../modules/review';
 
@@ -296,6 +297,8 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
     </div>
   );
 
+  const totalAdvance = records.reduce((s, r) => s + (r.advanceDeducted ?? 0), 0);
+  const totalFinal = records.reduce((s, r) => s + (r.finalPay ?? r.net ?? r.salary), 0);
   const totalRegHours = records.reduce((s, r) => s + (r.totalRegularHours ?? 0), 0);
 
   const missing = incompleteDays(records, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
@@ -317,7 +320,7 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
           <Link to="/review" className="underline font-medium">Open Review</Link>
         </div>
       )}
-      <div className="fams-stat-bar mb-4">
+      <div className="fams-stat-bar mb-4 sm:!grid-cols-4">
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg">{loading ? '—' : records.length}</p>
           <p className="fams-stat-label">Workers</p>
@@ -350,6 +353,18 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
           </p>
           <p className="fams-stat-label">Net</p>
         </div>
+        <div className="fams-stat-cell">
+          <p className="fams-stat-value text-lg fams-mono">
+            {loading ? '—' : `${sym}${totalAdvance.toLocaleString('en-IN')}`}
+          </p>
+          <p className="fams-stat-label">Advances taken off</p>
+        </div>
+        <div className="fams-stat-cell">
+          <p className="fams-stat-value text-lg fams-mono">
+            {loading ? '—' : `${sym}${totalFinal.toLocaleString('en-IN')}`}
+          </p>
+          <p className="fams-stat-label">Final to pay</p>
+        </div>
       </div>
 
       <DataPanel id="payroll-table" data-tour="payroll-table">
@@ -364,24 +379,26 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
                 <th>OT (profile ₹/hr)</th>
                 <th>Gross</th>
                 <th>Net</th>
+                <th>Advance</th>
+                <th>Final to pay</th>
               </tr>
             </thead>
             <tbody>
               {error ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-[var(--danger)]">
+                  <td colSpan={9} className="px-6 py-12 text-center text-[var(--danger)]">
                     {error}
                   </td>
                 </tr>
               ) : loading && records.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-[var(--muted)]">
+                  <td colSpan={9} className="px-6 py-12 text-center text-[var(--muted)]">
                     Calculating payroll…
                   </td>
                 </tr>
               ) : records.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-[var(--muted)]">
+                  <td colSpan={9} className="px-6 py-12 text-center text-[var(--muted)]">
                     No records for this month
                   </td>
                 </tr>
@@ -527,11 +544,30 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
                         {sym}
                         {(record.net ?? record.salary).toLocaleString('en-IN')}
                       </td>
+                      <td className="fams-mono">
+                        <div className="flex flex-col">
+                          <span>
+                            {record.advanceDeducted
+                              ? `−${sym}${record.advanceDeducted.toLocaleString('en-IN')}`
+                              : '—'}
+                          </span>
+                          {!!record.advanceOwed && (
+                            <span className="text-[11px] text-[var(--muted)]">
+                              {sym}
+                              {record.advanceOwed.toLocaleString('en-IN')} still owed
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="font-semibold fams-mono">
+                        {sym}
+                        {(record.finalPay ?? record.net ?? record.salary).toLocaleString('en-IN')}
+                      </td>
                     </tr>
 
                     {expandedId === record.employeeCode && (
                       <tr>
-                        <td colSpan={7} className="bg-[var(--gray-50)]">
+                        <td colSpan={9} className="bg-[var(--gray-50)]">
                           <div className="p-4 border border-[var(--border)] bg-[var(--surface)]">
                             <h3 className="text-xs font-semibold text-[var(--muted)] uppercase mb-3">
                               Daily breakdown — shift hrs | OT hrs | pay
@@ -677,6 +713,14 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
           </table>
         </div>
       </DataPanel>
+
+      <AdvancesPanel
+        workers={records}
+        sym={sym}
+        isAdmin={user?.role === 'admin'}
+        refreshKey={finalizedExportId ?? ''}
+        onChange={() => fetchData(selectedMonth)}
+      />
     </>
   );
 
