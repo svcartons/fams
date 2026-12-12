@@ -146,7 +146,7 @@ export function Navigation() {
       <aside className="hidden md:flex fams-sidebar flex-shrink-0">
         <div className="h-14 flex items-center px-4 border-b border-[var(--border)]" data-tour="sidebar-brand">
           <div className="min-w-0">
-            <p className="text-[15px] font-semibold text-[var(--text)] tracking-tight leading-tight">FAMS</p>
+            <img src="/images/fams-logo.png" alt="FAMS" className="fams-logo-lockup" />
             {user?.companyName && <p className="text-[11px] text-[var(--muted)] truncate" title={user.companyName}>{user.companyName}</p>}
           </div>
         </div>

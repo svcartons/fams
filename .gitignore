@@ -66,3 +66,6 @@ Thumbs.db
 backend/scratch/
 frontend/scratch/
 *.log
+
+# design-skill check output
+.taste-skill/

@@ -17,7 +17,7 @@ const KioskMode = React.lazy(() => import('../modules/kiosk').then(m => ({ defau
 const ForgotPassword = React.lazy(() => import('./components/ForgotPassword').then(m => ({ default: m.ForgotPassword })));
 const Register = React.lazy(() => import('./components/Register').then(m => ({ default: m.Register })));
 const Setup = React.lazy(() => import('./components/Setup').then(m => ({ default: m.Setup })));
-const Welcome = React.lazy(() => import('./components/Welcome').then(m => ({ default: m.Welcome })));
+const Landing = React.lazy(() => import('./components/landing/Landing').then(m => ({ default: m.Landing })));
 const PunchReview = React.lazy(loadPunchReview);
 const Privacy = React.lazy(() => import('./components/Privacy').then(m => ({ default: m.Privacy })));
 const OwnerDashboard = React.lazy(() => import('../modules/owner/OwnerDashboard').then(m => ({ default: m.OwnerDashboard })));
@@ -84,7 +84,7 @@ export default function App() {
       <Toaster position="top-right" richColors toastOptions={{ style: { fontSize: '13px', borderRadius: '6px' } }} />
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          <Route path="/" element={<Welcome />} />
+          <Route path="/" element={<Landing />} />
           <Route path="/login" element={<AuthRedirect><Login /></AuthRedirect>} />
           <Route path="/forgot-password" element={<AuthRedirect><ForgotPassword /></AuthRedirect>} />
           <Route path="/setup" element={<AuthRedirect><Setup /></AuthRedirect>} />

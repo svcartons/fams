@@ -7,19 +7,21 @@ type AuthShellProps = {
   children: ReactNode;
   footer?: ReactNode;
   siteName?: string | null;
+  /** A second half beside the form on wide screens. */
+  aside?: ReactNode;
 };
 
-export function AuthShell({ title, subtitle, children, footer, siteName }: AuthShellProps) {
+export function AuthShell({ title, subtitle, children, footer, siteName, aside }: AuthShellProps) {
   return (
-    <main className="fams-auth-shell">
+    <main className={`fams-auth-shell${aside ? ' fams-auth-shell--gate' : ''}`}>
       <section className="fams-auth-frame" aria-label="FAMS account access">
         <header className="fams-auth-identity">
-          <div className="fams-auth-mark" aria-hidden="true">F</div>
           <div>
-            <p className="fams-auth-product">FAMS</p>
+            <img src="/images/fams-logo.png" alt="FAMS" width={720} height={183} className="fams-logo-lockup" />
             <p className="fams-auth-site">{siteName || 'Factory Attendance Management'}</p>
           </div>
-          <span className="fams-auth-connection"><span aria-hidden="true" />Secure access</span>
+          {aside ? <a href="/welcome/" className="fams-auth-back">About FAMS</a>
+            : <span className="fams-auth-connection"><span aria-hidden="true" />Secure access</span>}
         </header>
 
         <div className="fams-auth-card">
@@ -41,16 +43,20 @@ export function AuthShell({ title, subtitle, children, footer, siteName }: AuthS
           <a href="/privacy" className="fams-auth-link">Privacy policy</a>
         </div>
       </section>
+      {aside}
     </main>
   );
 }
 
 export const AuthLayout = AuthShell;
 
-export function AuthField({ label, children }: { label: string; children: ReactNode }) {
+export function AuthField({ label, children, htmlFor, action }: { label: string; children: ReactNode; htmlFor?: string; action?: ReactNode }) {
   return (
     <div className="fams-field fams-auth-field">
-      <label className="fams-field-label">{label}</label>
+      <div className="fams-auth-label-row">
+        <label className="fams-field-label" htmlFor={htmlFor}>{label}</label>
+        {action}
+      </div>
       {children}
     </div>
   );
@@ -87,7 +93,7 @@ export function AuthNotice({
   return <div className={`fams-auth-notice fams-auth-notice-${tone}`} role={tone === 'danger' ? 'alert' : 'status'}>{children}</div>;
 }
 
-export function AuthSubmit({ loading, loadingLabel = 'Signing in...', children, disabled }: { loading?: boolean; loadingLabel?: string; children: ReactNode; disabled?: boolean }) {
+export function AuthSubmit({ loading, loadingLabel = 'Signing in…', children, disabled }: { loading?: boolean; loadingLabel?: string; children: ReactNode; disabled?: boolean }) {
   return (
     <button type="submit" disabled={loading || disabled} className="fams-btn fams-btn-primary fams-auth-submit w-full">
       {loading ? loadingLabel : children}

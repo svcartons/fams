@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="soft" data-ground="sand" data-buttons="pill" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FAMS: attendance and payroll for factories</title>
+<meta name="description" content="Workers check in by face at a tablet on the factory gate. FAMS counts their hours, overtime and advances and gives you the amount to pay at month end.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="FAMS: attendance and payroll for factories">
+<meta property="og:description" content="Face check-in at the gate, hours and overtime counted, advances taken back, pay worked out at month end.">
+<meta property="og:image" content="/welcome/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/images/fams-web-icon.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preload" href="/welcome/fonts/geist-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/welcome/fonts/geist-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/welcome/assets/system.css">
+<link rel="stylesheet" href="/welcome/assets/ui/cards.css">
+<link rel="stylesheet" href="/welcome/assets/motion/motion.css">
+<link rel="stylesheet" href="/welcome/assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="/welcome/assets/layout/layout.css">
+<link rel="stylesheet" href="/welcome/assets/icons/icon.css">
+<link rel="stylesheet" href="/welcome/assets/ui/base.css">
+<style>
+/* Geist, the font files from the client's own laptop (Resolva zip), served from this site */
+@font-face { font-family: "Geist"; src: url("/welcome/fonts/geist-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/welcome/fonts/geist-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500 700; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/welcome/fonts/geist-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/welcome/fonts/geist-mono-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+/* the palette: the FAMS app's own blue on white (start.mjs brand) */
+:root {
+  --p-bg: #ffffff; --p-surface: #f3f5f9; --p-ink: #0f172a; --p-muted: #465267;
+  --p-accent: #1d4ed8; --p-accent-ink: #ffffff; --p-action: #1d4ed8; --p-action-ink: #ffffff;
+  --p-inv-bg: #0f172a; --p-inv-surface: #1c2437; --p-inv-ink: #ffffff; --p-inv-muted: #9a9ea8;
+  --p-inv-accent: #ffffff; --p-inv-accent-ink: #0f172a; --p-inv-action: #ffffff; --p-inv-action-ink: #0f172a;
+  --font-display: "Geist", system-ui, sans-serif;
+  --font-text: "Geist", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.045em;
+}
+
+/* ---- page CSS inside the visuals only: the FAMS screens drawn as live HTML ---- */
+.fw { --fw-bg: #ffffff; --fw-ink: #0f172a; --fw-muted: #64748b; --fw-line: #e5e9f0; --fw-soft: #f5f7fb;
+  --fw-blue: #1d4ed8; --fw-green: #15803d; --fw-amber: #b45309; --fw-red: #b91c1c;
+  background: var(--fw-bg); color: var(--fw-ink); font: 400 14px/1.4 var(--font-text); font-variant-numeric: tabular-nums; }
+.fw-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--fw-line); font-size: 13px; color: var(--fw-muted); }
+.fw-bar b { color: var(--fw-ink); font-weight: 500; }
+.fw-bar .sp { flex: 1; }
+.fw-dots { display: inline-flex; gap: 6px; } .fw-dots i { width: 10px; height: 10px; border-radius: 50%; background: #dfe3ea; }
+.fw-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 99px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.fw-chip--in { background: #e7f6ec; color: var(--fw-green); }
+.fw-chip--late { background: #fdf1e2; color: var(--fw-amber); }
+.fw-chip--out { background: #eef1f6; color: var(--fw-muted); }
+.fw-chip--check { background: #fde8e8; color: var(--fw-red); }
+.fw-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--fw-line); }
+.fw-row.is-on { background: #eef3ff; }
+.fw-av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 500; color: #0f172a; }
+.fw-who { min-width: 0; } .fw-who b { display: block; font-weight: 500; }
+.fw-who span { display: block; font-size: 12px; color: var(--fw-muted); }
+.fw-time { font-family: var(--font-mono); font-size: 13px; color: var(--fw-muted); }
+.fw-sum { padding: 12px 16px; border-bottom: 1px solid var(--fw-line); color: var(--fw-muted); } .fw-sum b { color: var(--fw-ink); font-weight: 500; }
+.fw-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--fw-line); }
+.fw-stat { padding: 12px 16px; border-right: 1px solid var(--fw-line); } .fw-stat:last-child { border-right: 0; }
+.fw-stat small { display: block; font-size: 12px; color: var(--fw-muted); } .fw-stat b { font-size: 22px; font-weight: 500; letter-spacing: -0.02em; }
+
+/* hero window: the owner's Today screen */
+.hero__window .fw-today { border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px rgb(15 23 42 / .08), 0 30px 70px -30px rgb(15 23 42 / .35); }
+@media (max-width: 639px) { .fw-today .fw-time { display: none; } .fw-today .fw-row { grid-template-columns: 32px minmax(0, 1fr) auto; } }
+
+/* app-frame (sections-library.md, app-frame) */
+.app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); overflow: hidden; }
+.app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+.app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+@media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+@media (max-width: 1023px) {
+  .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app > .app__pane--list { max-height: 252px; }
+  .app > .app__pane--list::after { display: none; }
+  .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+}
+@media (max-width: 639px) {
+  .app.ui { grid-template-rows: minmax(0, 1fr); }
+  .app > .app__pane--list { display: none; }
+  .app > .app__pane + .app__pane { border-top: 0; }
+}
+.fw-pay { padding: 20px 24px; }
+.fw-pay__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.fw-pay__head b { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; } .fw-pay__head span { color: var(--fw-muted); font-size: 13px; }
+.fw-lines { display: grid; }
+.fw-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 9px 0; border-bottom: 1px dashed var(--fw-line); }
+.fw-line span { color: var(--fw-muted); } .fw-line b { font-weight: 500; }
+.fw-line--minus b { color: var(--fw-red); }
+.fw-total { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; padding: 16px 18px; border-radius: 10px; background: #eef3ff; }
+.fw-total span { font-weight: 500; } .fw-total b { font-size: 28px; font-weight: 500; letter-spacing: -0.02em; color: var(--fw-blue); }
+.fw-acts { display: flex; gap: 8px; margin-top: 16px; }
+.fw-btn { display: inline-flex; align-items: center; height: var(--btn-h-sm); padding: 0 var(--s-4); border-radius: var(--r-btn); font-size: var(--t-small); font-weight: 500; border: 1px solid transparent; background: color-mix(in oklab, var(--fw-ink) 8%, #fff); }
+.fw-btn--main { background: var(--fw-blue); color: #fff; }
+.fw-adv { margin-top: 12px; }
+@media (max-width: 639px) { .fw-adv { display: none; } .fw-today .fw-bar > span:last-child { display: none; } }
+/* short screens: drop the extra lines so the amount to pay is never cut */
+@media (min-width: 640px) and (max-height: 859px) { .fw-adv { display: none; } }
+@media (max-width: 639px) { .app .fw-acts { display: none; } }
+.fw-adv h4 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--fw-muted); }
+.fw-adv .fw-line { border-bottom-style: solid; }
+
+/* the gate tablet, drawn, for the pinned chapters */
+.fw-kiosk { position: relative; width: 100%; height: 100%; min-height: 220px; display: grid; place-items: center; background: #e9edf4; }
+.fw-kiosk__dev { width: min(62%, 300px); aspect-ratio: 3 / 4; border-radius: 22px; background: #0f172a; padding: 12px; box-shadow: 0 30px 60px -30px rgb(15 23 42 / .5); }
+.fw-kiosk__scr { width: 100%; height: 100%; border-radius: 12px; display: grid; place-items: center; align-content: center; gap: 12px; text-align: center; color: #fff; background: #111c38; padding: 16px; }
+.fw-kiosk__scr svg { width: 46%; height: auto; }
+.fw-kiosk__scr b { font-size: clamp(16px, 2vw, 24px); font-weight: 500; letter-spacing: -0.01em; }
+.fw-kiosk__scr span { font-size: clamp(12px, 1.2vw, 14px); color: #b8c3df; }
+.fw-kiosk__scr--done { background: var(--fw-green, #15803d); } .fw-kiosk__scr--done span { color: #dcfce7; }
+.fw-kiosk__dots { display: flex; gap: 8px; justify-content: center; } .fw-kiosk__dots i { width: 10px; height: 10px; border-radius: 50%; background: #f2b33d; } .fw-kiosk__dots i + i { background: #33406a; }
+@media (max-width: 639px) { .fw-kiosk__dev { width: min(46%, 180px); } }
+
+/* rotating parts (rotate.js) */
+.gate-grid { align-items: center; }
+.rt-steps { display: grid; gap: var(--s-3); margin-top: var(--s-6); }
+.rt-step { position: relative; display: grid; gap: 6px; text-align: left; font: inherit; color: var(--muted); background: none; border: 0; border-radius: 12px; padding: 16px 20px 18px; cursor: pointer; transition: background-color .3s, color .3s; }
+.rt-step b { font-weight: 500; font-size: var(--t-lead); }
+.rt-step span { display: block; font-size: 15px; }
+.rt-step:hover { background: var(--p-surface); }
+.rt-step.is-on { background: var(--p-surface); color: var(--ink); }
+.rt-pause { margin-top: var(--s-4); cursor: pointer; }
+.rt-pause[hidden] { display: none; }
+.rt-stage { display: grid; height: min(560px, 64svh); border-radius: 16px; overflow: hidden; background: #e9edf4; }
+.rt-pane { grid-area: 1 / 1; min-height: 0; opacity: 0; transform: translateY(28px) scale(.97); transition: opacity .7s ease, transform .8s cubic-bezier(.16,1,.3,1), visibility .7s; }
+.rt-pane.is-on { opacity: 1; transform: none; }
+.fw-kiosk__dev { max-height: 90%; }
+
+/* features: four cards built the same way */
+#features h2 { font-size: clamp(28px, 2.9vw, 40px); line-height: 1.15; }
+#features .section-head { max-width: none; margin-bottom: var(--s-6); }
+#features .muted { display: block; }
+.feats { row-gap: var(--gutter); }
+.feat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; padding: 28px; border-radius: 16px; background: var(--p-inv-surface); border: 1px solid rgb(255 255 255 / .08); transition: transform .25s, border-color .25s; }
+.feat:hover { transform: translateY(-2px); border-color: rgb(255 255 255 / .28); }
+.feat h3 { margin: 0 0 10px; font-size: 20px; line-height: 1.3; }
+.feat p { margin: 0; font-size: 15px; color: #c3c9d6; }
+.mini { border-radius: 12px; overflow: hidden; background: #fff; color: #0f172a; font-size: 13px; font-variant-numeric: tabular-nums; }
+.mini__bar, .mini__row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 14px; height: 48px; border-bottom: 1px solid #e5e9f0; white-space: nowrap; }
+.mini__bar { background: #f5f7fb; } .mini__bar b { font-weight: 500; } .mini__bar span { color: #52607a; }
+.mini__row:last-child { border-bottom: 0; } .mini__row span { color: #52607a; overflow: hidden; text-overflow: ellipsis; } .mini__row b { font-weight: 500; }
+@media (max-width: 1279px) { .feat { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px; } .mini__bar, .mini__row { height: 40px; } }
+@media (max-width: 639px) { #features .mini { display: none; } .feat { padding: 18px 20px; } }
+
+/* questions: rotating headline, list and answer */
+.ask__words { display: inline-grid; color: var(--p-accent); vertical-align: bottom; }
+.ask__words > span { grid-area: 1 / 1; white-space: nowrap; opacity: 0; transform: translateY(.5em); transition: opacity .35s, transform .5s cubic-bezier(.16,1,.3,1); }
+.ask__words > span.is-on { opacity: 1; transform: none; }
+.ask-grid { margin-top: var(--s-7); align-items: stretch; }
+.ask-list { display: grid; gap: 8px; align-content: start; justify-items: stretch; }
+.rt-q { position: relative; text-align: left; min-height: 56px; padding: 14px 20px 16px; font: inherit; font-weight: 500; color: var(--muted); background: none; border: 1px solid #e2e7f0; border-radius: 12px; cursor: pointer; transition: background-color .3s, color .3s, transform .3s; }
+.rt-q:hover { background: var(--p-surface); }
+.rt-q.is-on { background: var(--p-surface); color: var(--ink); border-color: var(--p-accent); }
+.ask-list .rt-pause { justify-self: start; }
+/* hidden answers and screens leave no trace for the eye or a screen reader */
+.rt-pane:not(.is-on), .rt-a:not(.is-on), .ask__words > span:not(.is-on) { visibility: hidden; }
+/* without the script every answer and screen simply shows, one under another */
+@media (scripting: none) {
+  .rt-stage, .ask-answer { height: auto; gap: 24px; }
+  .rt-pane, .rt-a { grid-area: auto; opacity: 1; transform: none; visibility: visible !important; }
+  .rt-pane { height: 360px; } .rt-pause { display: none; }
+}
+.ask-answer { display: grid; border-radius: 20px; background: var(--p-inv-bg); color: #fff; padding: 48px; }
+.rt-a { grid-area: 1 / 1; align-self: center; opacity: 0; transform: translateY(20px); transition: opacity .4s, transform .6s cubic-bezier(.16,1,.3,1); }
+.rt-a.is-on { opacity: 1; transform: none; }
+.rt-a h3 { margin: 0 0 20px; font-size: 20px; font-weight: 500; color: #aab4c8; }
+.rt-a p { margin: 0; font-size: clamp(22px, 2.6vw, 36px); line-height: 1.3; letter-spacing: -0.02em; color: #fff; }
+@media (max-width: 1023px) {
+  .rt-stage { height: 380px; margin-top: var(--s-5); }
+  .rt-q { min-height: 48px; padding: 10px 14px 12px; font-size: 14px; }
+  .ask-answer { padding: 28px 24px; margin-top: var(--s-4); order: -1; }
+}
+@media (max-width: 639px) { .rt-step { padding: 12px 16px 14px; } .rt-step span { font-size: 14px; } .rt-stage { height: 300px; } .ask__words { display: grid; } }
+@media (max-width: 639px) { .rt-step:not(.is-on) span { display: none; } .rt-steps { gap: 4px; margin-top: var(--s-4); } .rt-step.is-on { min-height: 118px; } }
+/* salary screen: the open month changes with the name at the top of the list */
+.app__pane--open .fw-pay, .app__pane--open .fw-bar { transition: opacity .3s ease, transform .4s cubic-bezier(.16,1,.3,1); }
+.app__pane--open.is-swap .fw-pay, .app__pane--open.is-swap .fw-bar { opacity: 0; transform: translateY(10px); }
+.app__pane--list .fw-row { transition: background-color .5s; }
+@media (prefers-reduced-motion: reduce) { .app__pane--open .fw-pay, .app__pane--open .fw-bar { transition: none; } }
+/* the 3 steps hold on screen while the page scrolls (rotate.js adds is-pinned) */
+#gate.is-pinned { height: 300svh; min-height: 0; padding-block: 0; overflow: visible; }
+#gate.is-pinned > .wrap { position: sticky; top: var(--pin-top, 72px); height: calc(100svh - var(--pin-top, 72px)); display: flex; flex-direction: column; justify-content: center; }
+#gate.is-pinned .gate-grid { width: 100%; }
+@media (max-width: 1023px) { #gate.is-pinned .gate-grid { row-gap: 0; } #gate.is-pinned .rt-stage { height: min(340px, 40svh); margin-top: var(--s-3); } }
+/* the hero list: the top row leaves, the rest move up, it joins the end */
+.queue { overflow: hidden; }
+@media (max-width: 639px) { .queue { max-height: 112px; } }
+/* the tablet never moves: one screen fades out, then the next fades in */
+.rt-stage .rt-pane { opacity: 1; transform: none; visibility: visible; transition: none; }
+.rt-pane + .rt-pane .fw-kiosk { background: transparent; }
+.rt-pane + .rt-pane .fw-kiosk__dev { background: transparent; box-shadow: none; }
+.rt-pane .fw-kiosk__scr { opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility 0s .25s; }
+.rt-pane.is-on .fw-kiosk__scr { opacity: 1; visibility: visible; transition: opacity .35s ease .25s, visibility 0s .25s; }
+@media (scripting: none) {
+  .rt-pane + .rt-pane .fw-kiosk { background: #e9edf4; }
+  .rt-pane + .rt-pane .fw-kiosk__dev { background: #0f172a; }
+  .rt-pane .fw-kiosk__scr { opacity: 1; visibility: visible; }
+}
+@media (prefers-reduced-motion: reduce) { .rt-pane .fw-kiosk__scr, .rt-pane.is-on .fw-kiosk__scr { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rt-pane, .rt-a, .ask__words > span, .rt-q, .feat { transition: none; } }
+.nav__logo .brand { display: block; height: 28px; width: auto; }
+</style>
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+</head>
+<body>
+<!-- type: software
+     deal: hero centred, nav nav-cards dealt again to nav-centre (no photographs for its cards), close close-type,
+     footer footer-statement, rhythm dark-band, buttons pill, mark arc, ground sand, palette: the app's own blue (start.mjs brand), type geist
+     rotating parts: #gate and #faq (rotate.js), asked for by the owner
+     effect: none (the owner asked for no 3D; the hero window sits on the lit ground) -->
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top"><img class="brand" src="/images/fams-logo.png" width="720" height="183" alt="FAMS"></a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="#gate">Gate check-in</a></div>
+      <div class="nav__item"><a class="nav__link" href="#pay">Pay</a></div>
+      <div class="nav__item"><a class="nav__link" href="#features">Features</a></div>
+      <div class="nav__item"><a class="nav__link" href="#faq">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="/login">Sign in</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text">
+      <div class="hero__c">
+        <a class="pill" href="#gate"><span>One tablet at the gate</span><span class="muted">See a check-in</span></a>
+        <h1 id="hero-h">Attendance and payroll for factories</h1>
+        <p class="hero__lead">Workers check in by face at a tablet on the gate. FAMS counts hours, overtime and advances, and gives you the amount to pay at month end.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="/login">Sign in</a><a class="btn btn--secondary" href="#pay">See the pay screen</a></div>
+      </div>
+      <div class="hero__window" role="img" aria-label="The FAMS Today screen: workers checked in at the gate this morning, with one new check-in arriving">
+        <div class="ly-piece fw fw-today" aria-hidden="true">
+          <div class="fw-bar"><span class="fw-dots"><i></i><i></i><i></i></span><span><b>Today</b> · Thursday 11 December</span><span class="sp"></span><span>Morning shift · 8:00 am</span></div>
+          <div class="fw-sum"><b>42</b> on site · <b>3</b> late · <b>3</b> not in yet · <b>1</b> to check</div>
+          <div class="queue" data-queue><div class="queue__track">
+            <div class="fw-row"><span class="fw-av" style="background:#c7d7fe">RK</span><span class="fw-who"><b>Ravi Kumar</b><span>W01 · Packing line 2</span></span><span class="fw-time">8:58 am</span><span class="fw-chip fw-chip--late">Late 58 min</span></div>
+            <div class="fw-row"><span class="fw-av" style="background:#bbf7d0">LS</span><span class="fw-who"><b>Lakshmi S</b><span>W07 · Printing</span></span><span class="fw-time">7:51 am</span><span class="fw-chip fw-chip--in">In</span></div>
+            <div class="fw-row"><span class="fw-av" style="background:#fde68a">MA</span><span class="fw-who"><b>Murugan A</b><span>W12 · Corrugation</span></span><span class="fw-time">7:46 am</span><span class="fw-chip fw-chip--in">In</span></div>
+            <div class="fw-row"><span class="fw-av" style="background:#fecaca">MP</span><span class="fw-who"><b>Meena P</b><span>W15 · Packing line 1</span></span><span class="fw-time">7:58 am</span><span class="fw-chip fw-chip--check">Check photo</span></div>
+            <div class="fw-row"><span class="fw-av" style="background:#e9d5c3">SV</span><span class="fw-who"><b>Selvam V</b><span>W21 · Dispatch</span></span><span class="fw-time">7:40 am</span><span class="fw-chip fw-chip--in">In</span></div>
+          </div></div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="pay" aria-labelledby="pay-h">
+    <div class="wrap fill-col">
+      <div class="grid">
+        <h2 id="pay-h" class="span-5">Each worker's pay, worked out for the month</h2>
+        <p class="span-6 start-7 muted t-lead">Days and overtime come from the gate. Advances are taken back by instalment, from salary or overtime pay. Check the amount, then export the month for your accountant.</p>
+      </div>
+      <div class="ui app fill" role="img" aria-label="The FAMS salary screen: a list of workers with their pay for December, and one worker's month at a time, opened with days, overtime, the advance taken back and the amount to pay">
+        <div class="app__pane app__pane--list fw" aria-hidden="true">
+          <div class="fw-bar"><b>Salary</b><span>December 2026</span><span class="sp"></span><span>45 workers</span></div>
+          <div class="queue" data-queue="3600"><div class="queue__track">
+          <div data-w="W01|Packing line 2|26|600|12|6000|2000|2000|salary" class="fw-row is-on"><span class="fw-av" style="background:#c7d7fe">RK</span><span class="fw-who"><b>Ravi Kumar</b><span>26 days · 12 h OT · advance</span></span><span class="fw-time">₹14,800</span><span></span></div>
+          <div data-w="W07|Printing|25|600|4" class="fw-row"><span class="fw-av" style="background:#bbf7d0">LS</span><span class="fw-who"><b>Lakshmi S</b><span>25 days · 4 h OT</span></span><span class="fw-time">₹15,400</span><span></span></div>
+          <div data-w="W12|Corrugation|26|600|18" class="fw-row"><span class="fw-av" style="background:#fde68a">MA</span><span class="fw-who"><b>Murugan A</b><span>26 days · 18 h OT</span></span><span class="fw-time">₹17,400</span><span></span></div>
+          <div data-w="W15|Packing line 1|24|600|15|4500|1500|1500|OT pay" class="fw-row"><span class="fw-av" style="background:#fecaca">MP</span><span class="fw-who"><b>Meena P</b><span>24 days · 15 h OT · advance</span></span><span class="fw-time">₹14,400</span><span></span></div>
+          <div data-w="W21|Dispatch|26|600|9" class="fw-row"><span class="fw-av" style="background:#e9d5c3">SV</span><span class="fw-who"><b>Selvam V</b><span>26 days · 9 h OT</span></span><span class="fw-time">₹16,500</span><span></span></div>
+          <div data-w="W24|Pasting|22|500|0" class="fw-row"><span class="fw-av" style="background:#ddd6c8">KR</span><span class="fw-who"><b>Kavitha R</b><span>22 days</span></span><span class="fw-time">₹11,000</span><span></span></div>
+          <div data-w="W28|Die cutting|26|600|6" class="fw-row"><span class="fw-av" style="background:#c7e9f2">AN</span><span class="fw-who"><b>Anand N</b><span>26 days · 6 h OT</span></span><span class="fw-time">₹16,200</span><span></span></div>
+          <div data-w="W31|Stitching|25|600|2" class="fw-row"><span class="fw-av" style="background:#d9f99d">GM</span><span class="fw-who"><b>Ganesh M</b><span>25 days · 2 h OT</span></span><span class="fw-time">₹15,200</span><span></span></div>
+          <div data-w="W36|Packing line 2|26|500|0" class="fw-row"><span class="fw-av" style="background:#fbcfe8">DJ</span><span class="fw-who"><b>Devi J</b><span>26 days</span></span><span class="fw-time">₹13,000</span><span></span></div>
+          <div data-w="W40|Dispatch|23|600|3" class="fw-row"><span class="fw-av" style="background:#e2e8f0">BK</span><span class="fw-who"><b>Bala K</b><span>23 days · 3 h OT</span></span><span class="fw-time">₹14,100</span><span></span></div>
+          </div></div>
+        </div>
+        <div class="app__pane app__pane--open fw" aria-hidden="true">
+          <div class="fw-bar"><b>Ravi Kumar</b><span>W01 · Packing line 2</span><span class="sp"></span><span class="fw-chip fw-chip--out">Not finalised</span></div>
+          <div class="fw-pay">
+            <div class="fw-pay__head"><b>December pay</b><span>1 to 31 December</span></div>
+            <div class="fw-lines">
+              <div class="fw-line"><span>26 days at ₹600</span><b>₹15,600</b></div>
+              <div class="fw-line"><span>12 overtime hours at ₹100</span><b>₹1,200</b></div>
+              <div class="fw-line fw-line--minus"><span>Advance taken back, from salary</span><b>−₹2,000</b></div>
+            </div>
+            <div class="fw-adv">
+              <h4>Advance</h4>
+              <div class="fw-line"><span>Taken 4 November</span><b>₹6,000</b></div>
+              <div class="fw-line"><span>₹2,000 a month, from salary</span><b>₹2,000 left</b></div>
+            </div>
+            <div class="fw-total"><span>To pay</span><b>₹14,800</b></div>
+            <div class="fw-acts"><span class="fw-btn">Finalise December</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="gate" aria-labelledby="gate-h">
+    <div class="wrap">
+      <div class="grid gate-grid" data-scroll-steps>
+        <div class="span-5">
+          <h2 id="gate-h">The gate tablet, in 3 steps</h2>
+          <div class="rt-steps">
+        <button type="button" class="rt-step" data-to><b>1. The worker looks at the tablet</b><span>A double tap wakes the screen. No cards or fingerprints, and nothing to touch after that.</span></button>
+        <button type="button" class="rt-step" data-to><b>2. Two blinks and a head turn</b><span>A printed photo or a phone held up to the camera does not pass the check.</span></button>
+        <button type="button" class="rt-step" data-to><b>3. The punch is saved with its shift</b><span>It shows on your Today screen at once, in India time. Doubtful ones keep their photo for review.</span></button>
+          </div>
+        </div>
+        <div class="rt-stage span-6 start-7">
+        <div class="rt-pane" data-show role="img" aria-label="The gate tablet asking the worker to look at the screen"><div class="fw-kiosk" aria-hidden="true"><div class="fw-kiosk__dev"><div class="fw-kiosk__scr">
+                <b style="font-size:clamp(28px,4vw,48px)">8:58</b><span>Look at the screen to check in</span>
+              </div></div></div></div>
+        <div class="rt-pane" data-show role="img" aria-label="The gate tablet asking the worker to blink twice"><div class="fw-kiosk" aria-hidden="true"><div class="fw-kiosk__dev"><div class="fw-kiosk__scr">
+                <svg viewBox="0 0 100 110" fill="none" stroke="#f2b33d" stroke-width="3"><ellipse cx="50" cy="55" rx="34" ry="44" stroke-dasharray="10 7"/><circle cx="37" cy="48" r="3.5" fill="#fff" stroke="none"/><circle cx="63" cy="48" r="3.5" fill="#fff" stroke="none"/><path d="M38 74q12 9 24 0" stroke="#fff"/></svg>
+                <b>Blink twice</b><span class="fw-kiosk__dots"><i></i><i></i></span>
+              </div></div></div></div>
+        <div class="rt-pane" data-show role="img" aria-label="The gate tablet showing Ravi checked in at 8:58 am for the morning shift"><div class="fw-kiosk" aria-hidden="true"><div class="fw-kiosk__dev"><div class="fw-kiosk__scr fw-kiosk__scr--done">
+                <svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><circle cx="50" cy="50" r="40"/><path d="M32 51l12 12 24-26"/></svg>
+                <b>Checked in, Ravi</b><span>8:58 am · Morning shift</span>
+              </div></div></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-inverse" id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="features-h">Built for how a factory runs. <span class="muted">Night shifts, doubtful punches, advances and patchy internet.</span></h2>
+      </div>
+      <div class="grid feats">
+        <article class="feat span-6">
+          <div class="feat__text"><h3>Counts night shifts on the right day</h3><p>A shift that ends after midnight stays one working day, with overtime past its end.</p></div>
+          <div class="mini" aria-hidden="true"><div class="mini__bar"><b>Night shift</b><span>10 December</span></div><div class="mini__row"><span>8:00 pm to 5:00 am</span><b>8 h</b></div><div class="mini__row"><span>Overtime</span><b>1 h</b></div></div>
+        </article>
+        <article class="feat span-6">
+          <div class="feat__text"><h3>Shows the photo of a doubtful punch</h3><p>Your supervisor sees the photo taken at that moment, then accepts or rejects it.</p></div>
+          <div class="mini" aria-hidden="true"><div class="mini__bar"><b>Check photo</b><span>7:58 am</span></div><div class="mini__row"><span>Meena P, low light</span><b>71%</b></div><div class="mini__row"><span>Supervisor</span><b>Accept</b></div></div>
+        </article>
+        <article class="feat span-6">
+          <div class="feat__text"><h3>Takes advances back by instalment</h3><p>Per month or all at once, from salary or overtime pay. The rest carries over.</p></div>
+          <div class="mini" aria-hidden="true"><div class="mini__bar"><b>Advances</b><span>3 open</span></div><div class="mini__row"><span>Ravi, ₹2,000 a month</span><b>₹2,000 left</b></div><div class="mini__row"><span>Meena, from OT pay</span><b>₹1,500 left</b></div></div>
+        </article>
+        <article class="feat span-6">
+          <div class="feat__text"><h3>Keeps the gate working offline</h3><p>The tablet stores every punch and sends them when the connection is back.</p></div>
+          <div class="mini" aria-hidden="true"><div class="mini__bar"><b>Gate tablet</b><span>Offline</span></div><div class="mini__row"><span>Anand, 7:55 am</span><b>Waiting</b></div><div class="mini__row"><span>Devi, 7:57 am</span><b>Waiting</b></div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-h">
+    <div class="wrap" data-rotate="3000">
+      <h2 id="faq-h" class="ask" aria-label="Questions about FAMS">Questions about <span class="ask__words" aria-hidden="true"><span data-word>the tablet</span><span data-word>the internet</span><span data-word>photo tricks</span><span data-word>overtime</span><span data-word>your accountant</span></span></h2>
+      <div class="grid ask-grid">
+        <div class="ask-list span-5">
+          <button type="button" class="rt-q" data-to>Which tablet does FAMS need at the gate?</button>
+          <button type="button" class="rt-q" data-to>Does FAMS work when the internet is down?</button>
+          <button type="button" class="rt-q" data-to>Can a worker check in with someone’s photo?</button>
+          <button type="button" class="rt-q" data-to>How does FAMS pay overtime?</button>
+          <button type="button" class="rt-q" data-to>Can my accountant get the monthly pay?</button>
+          <button type="button" class="btn btn--secondary rt-pause" data-pause>Pause</button>
+        </div>
+        <div class="ask-answer span-6 start-7">
+          <div class="rt-a" data-show><h3>Which tablet does FAMS need at the gate?</h3><p>Any tablet or phone with a front camera and a web browser, on a stand at the gate, with Wi-Fi or mobile data.</p></div>
+          <div class="rt-a" data-show><h3>Does FAMS work when the internet is down?</h3><p>Yes. The tablet saves each punch and sends it when the connection is back.</p></div>
+          <div class="rt-a" data-show><h3>Can a worker check in with someone’s photo?</h3><p>No. The tablet asks for blinks and a head turn, which a printed photo or a phone screen cannot do.</p></div>
+          <div class="rt-a" data-show><h3>How does FAMS pay overtime?</h3><p>Hours past the end of a shift count as overtime, at each worker’s own hourly rate.</p></div>
+          <div class="rt-a" data-show><h3>Can my accountant get the monthly pay?</h3><p>Yes. Export any month as a CSV file. Finalising the month locks its figures.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">Put FAMS at your factory gate</h2>
+        <p>Sign in, add your workers and their shifts, and take the first check-in the same day.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href="/login">Sign in<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-6 stack-4">
+          <a class="nav__logo" href="#top"><img class="brand" src="/images/fams-logo.png" width="720" height="183" alt="FAMS"></a>
+          <p class="footer__lede">Face check-in, attendance and payroll for factories.</p>
+        </div>
+        <div class="span-3 start-7 footer__col"><h3>Product</h3><ul><li><a href="#gate">Gate check-in</a></li><li><a href="#pay">Pay</a></li><li><a href="#features">Features</a></li></ul></div>
+        <div class="span-3 footer__col"><h3>Help</h3><ul><li><a href="#faq">Questions</a></li><li><a href="/privacy">Privacy policy</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 <span translate="no">Sri Vigneshwara Packaging</span></span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="/welcome/assets/system.js"></script>
+<script type="module" src="/welcome/rotate.js"></script>
+<script type="module" src="/welcome/assets/motion/motion.js"></script>
+<script type="module" src="/welcome/assets/layout/layout.js"></script>
+</body>
+</html>
