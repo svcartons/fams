@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { User } from 'lucide-react';
 
 export type GateStatus = 'waiting' | 'checking' | 'in';
 
@@ -7,15 +6,16 @@ const ist = (options: Intl.DateTimeFormatOptions, now: Date) =>
   new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', ...options }).format(now);
 
 /** Made-up workers: this screen is shown before sign-in, so it must never carry real ones. */
-const EXAMPLE = [
-  { id: 'LS', name: 'Lakshmi S', unit: 'Printing', time: '7:51 am', tint: '#bbf7d0' },
-  { id: 'MA', name: 'Murugan A', unit: 'Corrugation', time: '7:46 am', tint: '#fde68a' },
-  { id: 'MP', name: 'Meena P', unit: 'Packing line 1', time: '7:58 am', tint: '#fecaca' },
-  { id: 'SV', name: 'Selvam V', unit: 'Dispatch', time: '7:40 am', tint: '#e9d5c3' },
-  { id: 'AN', name: 'Anand N', unit: 'Die cutting', time: '7:55 am', tint: '#c7e9f2' },
-];
+const WORKERS = [
+  { id: 'LS', name: 'Lakshmi S', unit: 'W07 · Printing', time: '7:51 am', tint: '#bbf7d0', chip: 'in' },
+  { id: 'MA', name: 'Murugan A', unit: 'W12 · Corrugation', time: '7:46 am', tint: '#fde68a', chip: 'in' },
+  { id: 'MP', name: 'Meena P', unit: 'W15 · Packing line 1', time: '7:58 am', tint: '#fecaca', chip: 'check' },
+  { id: 'SV', name: 'Selvam V', unit: 'W21 · Dispatch', time: '7:40 am', tint: '#e9d5c3', chip: 'in' },
+  { id: 'AN', name: 'Anand N', unit: 'W28 · Die cutting', time: '7:55 am', tint: '#c7e9f2', chip: 'in' },
+  { id: 'RK', name: 'Ravi Kumar', unit: 'W01 · Packing line 2', time: '8:58 am', tint: '#c7d7fe', chip: 'late' },
+] as const;
 
-const STATUS: Record<GateStatus, string> = { waiting: 'At the gate', checking: 'Checking', in: 'In' };
+const CHIP = { in: 'In', check: 'Check photo', late: 'Late 58 min' } as const;
 
 function initials(name: string) {
   const parts = name.split(/[\s._@-]+/).filter(Boolean);
@@ -23,62 +23,66 @@ function initials(name: string) {
 }
 
 /**
- * The right half of the sign-in screen: the factory gate. Example workers file past in a loop,
- * and whoever is signing in is first in line, checked in like everyone else.
+ * The right half of the sign-in screen: the FAMS Today screen in an app window. The gate list
+ * moves in a loop; once a username is typed, that person is the newest arrival at the top.
  */
 export function GatePanel({ name, status }: { name: string; status: GateStatus }) {
   const [now, setNow] = useState(() => new Date());
-  const [queue, setQueue] = useState(EXAMPLE);
+  const [queue, setQueue] = useState<readonly (typeof WORKERS)[number][]>(WORKERS);
   const [moving, setMoving] = useState(false);
   const [held, setHeld] = useState(false);
+  const typed = name.trim();
 
   useEffect(() => {
-    const clock = window.setInterval(() => setNow(new Date()), 1000);
+    const clock = window.setInterval(() => setNow(new Date()), 15000);
     return () => window.clearInterval(clock);
   }, []);
 
   useEffect(() => {
     if (held || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const loop = window.setInterval(() => setMoving(true), 2400);
+    const loop = window.setInterval(() => setMoving(true), 2600);
     return () => window.clearInterval(loop);
   }, [held]);
 
-  const next = () => {
-    setMoving(false);
-    setQueue(([first, ...rest]) => [...rest, first]);
-  };
-
-  const time = ist({ hour: 'numeric', minute: '2-digit', hour12: true }, now);
-  const typed = name.trim();
+  const time = ist({ hour: 'numeric', minute: '2-digit', hour12: true }, now).toLowerCase();
 
   return (
-    <aside className="fams-gate" aria-hidden="true" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
-      <img className="fams-gate-mark" src="/images/fams-mark.png" alt="" />
-      <div className="fams-gate-inner">
-        <p className="fams-gate-clock">{time}</p>
-        <p className="fams-gate-date">{ist({ weekday: 'long', day: 'numeric', month: 'long' }, now)}, India time</p>
+    <aside className="fams-gate" aria-hidden="true">
+      <div className="fams-gate-copy">
+        <h2>Every check-in at the gate, counted for pay.</h2>
+        <p>Face check-in on one tablet. Hours, overtime and advances add up to the month&rsquo;s salary.</p>
+      </div>
 
-        <div className={`fams-gate-you is-${status}`}>
-          <span className="fams-gate-face">{typed ? initials(typed) : <User size={20} />}</span>
-          <span className="fams-gate-who">
-            <b>{typed || 'You'}</b>
-            <span>{status === 'in' ? `Checked in at ${time}` : status === 'checking' ? 'Looking you up' : 'Sign in to check in'}</span>
-          </span>
-          <span className="fams-gate-chip">{STATUS[status]}</span>
+      <div className="fams-gate-app" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
+        <div className="fams-gate-bar">
+          <span className="fams-gate-dots"><i /><i /><i /></span>
+          <b>Today</b>
+          <span className="fams-gate-muted">{ist({ weekday: 'long', day: 'numeric', month: 'long' }, now)}</span>
+          <span className="fams-gate-sp" />
+          <span className="fams-gate-muted">{time} IST</span>
         </div>
+        <div className="fams-gate-sum"><b>42</b> on site <i>·</i> <b>3</b> late <i>·</i> <b>1</b> to check</div>
 
-        <div className="fams-gate-list">
-          <p>Example gate feed</p>
-          <div className="fams-gate-window">
-            <div className={`fams-gate-track${moving ? ' is-moving' : ''}`} onTransitionEnd={(e) => e.target === e.currentTarget && next()}>
-              {queue.map((worker) => (
-                <div className="fams-gate-row" key={worker.id}>
-                  <span className="fams-gate-av" style={{ background: worker.tint }}>{worker.id}</span>
-                  <span className="fams-gate-who"><b>{worker.name}</b><span>{worker.unit}</span></span>
-                  <span className="fams-gate-time">{worker.time}</span>
-                </div>
-              ))}
-            </div>
+        {typed && (
+          <div className={`fams-gate-row fams-gate-you is-${status}`}>
+            <span className="fams-gate-av">{initials(typed)}</span>
+            <span className="fams-gate-who"><b>{typed}</b><span>{status === 'in' ? 'Checked in' : 'At the gate'}</span></span>
+            <span className="fams-gate-time">{status === 'in' ? time : ''}</span>
+            <span className={`fams-gate-chip is-${status === 'in' ? 'in' : 'wait'}`}>{status === 'in' ? 'In' : status === 'checking' ? 'Checking…' : 'Arriving'}</span>
+          </div>
+        )}
+
+        <div className="fams-gate-window">
+          <div className={`fams-gate-track${moving ? ' is-moving' : ''}`}
+            onTransitionEnd={(e) => { if (e.target === e.currentTarget) { setMoving(false); setQueue(([first, ...rest]) => [...rest, first]); } }}>
+            {queue.map((w) => (
+              <div className="fams-gate-row" key={w.id}>
+                <span className="fams-gate-av" style={{ background: w.tint }}>{w.id}</span>
+                <span className="fams-gate-who"><b>{w.name}</b><span>{w.unit}</span></span>
+                <span className="fams-gate-time">{w.time}</span>
+                <span className={`fams-gate-chip is-${w.chip}`}>{CHIP[w.chip]}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>
