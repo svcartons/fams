@@ -17,10 +17,11 @@ export function AuthShell({ title, subtitle, children, footer, siteName, aside }
       <section className="fams-auth-frame" aria-label="FAMS account access">
         <header className="fams-auth-identity">
           <div>
-            <img src="/images/fams-logo.png" alt="FAMS" className="fams-logo-lockup" />
+            <img src="/images/fams-logo.png" alt="FAMS" width={720} height={183} className="fams-logo-lockup" />
             <p className="fams-auth-site">{siteName || 'Factory Attendance Management'}</p>
           </div>
-          <span className="fams-auth-connection"><span aria-hidden="true" />Secure access</span>
+          {aside ? <a href="/welcome/" className="fams-auth-back">About FAMS</a>
+            : <span className="fams-auth-connection"><span aria-hidden="true" />Secure access</span>}
         </header>
 
         <div className="fams-auth-card">
@@ -49,10 +50,13 @@ export function AuthShell({ title, subtitle, children, footer, siteName, aside }
 
 export const AuthLayout = AuthShell;
 
-export function AuthField({ label, children }: { label: string; children: ReactNode }) {
+export function AuthField({ label, children, htmlFor, action }: { label: string; children: ReactNode; htmlFor?: string; action?: ReactNode }) {
   return (
     <div className="fams-field fams-auth-field">
-      <label className="fams-field-label">{label}</label>
+      <div className="fams-auth-label-row">
+        <label className="fams-field-label" htmlFor={htmlFor}>{label}</label>
+        {action}
+      </div>
       {children}
     </div>
   );
@@ -89,7 +93,7 @@ export function AuthNotice({
   return <div className={`fams-auth-notice fams-auth-notice-${tone}`} role={tone === 'danger' ? 'alert' : 'status'}>{children}</div>;
 }
 
-export function AuthSubmit({ loading, loadingLabel = 'Signing in...', children, disabled }: { loading?: boolean; loadingLabel?: string; children: ReactNode; disabled?: boolean }) {
+export function AuthSubmit({ loading, loadingLabel = 'Signing in…', children, disabled }: { loading?: boolean; loadingLabel?: string; children: ReactNode; disabled?: boolean }) {
   return (
     <button type="submit" disabled={loading || disabled} className="fams-btn fams-btn-primary fams-auth-submit w-full">
       {loading ? loadingLabel : children}

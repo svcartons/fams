@@ -2948,3 +2948,36 @@ button.fams-kiosk-badge {
 .fams-gate-copy h2 span { color: #5b6476; }
 .fams-gate-pay { display: none; }
 .fams-gate-app { box-shadow: 0 0 0 1px rgb(15 23 42 / .08), 0 30px 70px -30px rgb(15 23 42 / .35); }
+
+/* sign-in, quiet form side in the manner of developer-tool sign-ins; the panel runs flush to the edge */
+.fams-auth-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.fams-auth-back { font-size: 13px; font-weight: 500; color: var(--muted); text-decoration: none; transition: color .15s; }
+.fams-auth-back:hover { color: var(--text); }
+.fams-auth-back:focus-visible, .fams-auth-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+@media (min-width: 1024px) {
+  .fams-auth-shell.fams-auth-shell--gate { grid-template-columns: minmax(460px, 0.9fr) minmax(0, 1.1fr); }
+  .fams-auth-shell--gate .fams-auth-identity { display: flex; align-items: center; justify-content: space-between; }
+  .fams-auth-shell--gate .fams-auth-site { display: none; }
+  .fams-auth-shell--gate .fams-logo-lockup { height: 26px; width: auto; }
+  .fams-auth-shell--gate .fams-auth-frame { width: min(100% - 96px, 360px); }
+  .fams-auth-shell--gate .fams-auth-card-head { padding-top: 0; }
+  .fams-auth-shell--gate .fams-auth-card-head h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+  .fams-auth-shell--gate .fams-auth-card-head p { margin-top: 6px; font-size: 14px; color: var(--muted); }
+  .fams-auth-shell--gate .fams-auth-card-body { padding-top: 20px; }
+  .fams-auth-shell--gate .fams-auth-card-body .fams-field-label { font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+  .fams-auth-shell--gate .fams-auth-label-row .fams-auth-link { font-size: 13px; }
+  .fams-auth-shell--gate .fams-auth-card-body .fams-auth-input { height: 40px; border-radius: 8px; border-color: #d4d9e1; padding-left: 12px; box-shadow: 0 1px 2px rgb(15 23 42 / .04); transition: border-color .15s, box-shadow .15s; }
+  .fams-auth-shell--gate .fams-auth-card-body .fams-auth-input:hover { border-color: #b9c0cc; }
+  .fams-auth-shell--gate .fams-auth-card-body .fams-auth-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(29 78 216 / .14); }
+  .fams-auth-shell--gate .fams-auth-card-body .fams-auth-input.has-icon { padding-left: 40px; }
+  .fams-auth-shell--gate .fams-auth-submit { height: 40px; margin-top: 8px; border-radius: 8px; font-weight: 500; transition: background-color .15s, transform .1s; }
+  .fams-auth-shell--gate .fams-auth-submit:active:not(:disabled) { transform: scale(.99); }
+  .fams-auth-shell--gate .fams-auth-footer { margin-top: 20px; font-size: 14px; color: var(--muted); }
+  .fams-auth-shell--gate .fams-auth-footer .fams-auth-link { font-size: 14px; }
+  .fams-auth-shell--gate .fams-auth-help { font-size: 12px; gap: 4px; }
+  .fams-auth-shell--gate .fams-auth-help svg, .fams-auth-shell--gate .fams-auth-help-separator { display: none; }
+  .fams-auth-shell--gate .fams-auth-help span:nth-of-type(3) { display: none; }
+  .fams-auth-shell--gate .fams-auth-help .fams-auth-link { font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+  .fams-auth-shell.fams-auth-shell--gate > .fams-gate { margin: 0; border-radius: 0; border-left: 1px solid #ddd3c3; }
+  .fams-auth-shell--gate .fams-gate-app { border-radius: 12px 0 0 0; }
+}
