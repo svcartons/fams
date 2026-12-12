@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FAMS: attendance and payroll for factories</title>
-<meta name="description" content="Workers check in by face at a tablet on the factory gate. FAMS counts their hours, overtime and advances and gives you the amount to pay at month end.">
+<meta name="description" content="Workers check in by face at a tablet at the factory entrance. FAMS counts their hours, overtime and advances and gives you the amount to pay at month end.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="FAMS: attendance and payroll for factories">
-<meta property="og:description" content="Face check-in at the gate, hours and overtime counted, advances taken back, pay worked out at month end.">
+<meta property="og:description" content="Face check-in at the entrance, hours and overtime counted, advances taken back, pay worked out at month end.">
 <meta property="og:image" content="/welcome/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="/favicon.png">
@@ -109,7 +109,7 @@
 .fw-adv h4 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--fw-muted); }
 .fw-adv .fw-line { border-bottom-style: solid; }
 
-/* the gate tablet, drawn, for the pinned chapters */
+/* the entrance tablet, drawn, for the pinned chapters */
 .fw-kiosk { position: relative; width: 100%; height: 100%; min-height: 220px; display: grid; place-items: center; background: #e9edf4; }
 .fw-kiosk__dev { width: min(62%, 300px); aspect-ratio: 3 / 4; border-radius: 22px; background: #0f172a; padding: 12px; box-shadow: 0 30px 60px -30px rgb(15 23 42 / .5); }
 .fw-kiosk__scr { width: 100%; height: 100%; border-radius: 12px; display: grid; place-items: center; align-content: center; gap: 12px; text-align: center; color: #fff; background: #111c38; padding: 16px; }
@@ -235,7 +235,7 @@
     <a class="skip-link" href="#top">Skip to content</a>
     <a class="nav__logo" href="#top"><img class="brand" src="/images/fams-logo.png" width="720" height="183" alt="FAMS"></a>
     <nav class="nav__links" aria-label="Main">
-      <div class="nav__item"><a class="nav__link" href="#gate">Gate check-in</a></div>
+      <div class="nav__item"><a class="nav__link" href="#gate">Entrance check-in</a></div>
       <div class="nav__item"><a class="nav__link" href="#pay">Pay</a></div>
       <div class="nav__item"><a class="nav__link" href="#features">Features</a></div>
       <div class="nav__item"><a class="nav__link" href="#faq">Questions</a></div>
@@ -251,12 +251,12 @@
   <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
     <div class="wrap"><div class="hero-text">
       <div class="hero__c">
-        <a class="pill" href="#gate"><span>One tablet at the gate</span><span class="muted">See a check-in</span></a>
+        <a class="pill" href="#gate"><span>One tablet at the entrance</span><span class="muted">See a check-in</span></a>
         <h1 id="hero-h">Attendance and payroll for factories</h1>
-        <p class="hero__lead">Workers check in by face at a tablet on the gate. FAMS counts hours, overtime and advances, and gives you the amount to pay at month end.</p>
+        <p class="hero__lead">Workers check in by face at a tablet at the entrance. FAMS counts hours, overtime and advances, and gives you the amount to pay at month end.</p>
         <div class="btn-row"><a class="btn btn--primary" href="/login">Sign in</a><a class="btn btn--secondary" href="#pay">See the pay screen</a></div>
       </div>
-      <div class="hero__window" role="img" aria-label="The FAMS Today screen: workers checked in at the gate this morning, with one new check-in arriving">
+      <div class="hero__window" role="img" aria-label="The FAMS Today screen: workers checked in at the entrance this morning, with one new check-in arriving">
         <div class="ly-piece fw fw-today" aria-hidden="true">
           <div class="fw-bar"><span class="fw-dots"><i></i><i></i><i></i></span><span><b>Today</b> · Thursday 11 December</span><span class="sp"></span><span>Morning shift · 8:00 am</span></div>
           <div class="fw-sum"><b>42</b> on site · <b>3</b> late · <b>3</b> not in yet · <b>1</b> to check</div>
@@ -276,7 +276,7 @@
     <div class="wrap fill-col">
       <div class="grid">
         <h2 id="pay-h" class="span-5">Each worker's pay, worked out for the month</h2>
-        <p class="span-6 start-7 muted t-lead">Days and overtime come from the gate. Advances are taken back by instalment, from salary or overtime pay. Check the amount, then export the month for your accountant.</p>
+        <p class="span-6 start-7 muted t-lead">Days and overtime come from the entrance. Advances are taken back by instalment, from salary or overtime pay. Check the amount, then export the month for your accountant.</p>
       </div>
       <div class="ui app fill" role="img" aria-label="The FAMS salary screen: a list of workers with their pay for December, and one worker's month at a time, opened with days, overtime, the advance taken back and the amount to pay">
         <div class="app__pane app__pane--list fw" aria-hidden="true">
@@ -320,7 +320,7 @@
     <div class="wrap">
       <div class="grid gate-grid" data-scroll-steps>
         <div class="span-5">
-          <h2 id="gate-h">The gate tablet, in 3 steps</h2>
+          <h2 id="gate-h">The entrance tablet, in 3 steps</h2>
           <div class="rt-steps">
         <button type="button" class="rt-step" data-to><b>1. The worker looks at the tablet</b><span>A double tap wakes the screen. No cards or fingerprints, and nothing to touch after that.</span></button>
         <button type="button" class="rt-step" data-to><b>2. Two blinks and a head turn</b><span>A printed photo or a phone held up to the camera does not pass the check.</span></button>
@@ -328,14 +328,14 @@
           </div>
         </div>
         <div class="rt-stage span-6 start-7">
-        <div class="rt-pane" data-show role="img" aria-label="The gate tablet asking the worker to look at the screen"><div class="fw-kiosk" aria-hidden="true"><div class="fw-kiosk__dev"><div class="fw-kiosk__scr">
+        <div class="rt-pane" data-show role="img" aria-label="The entrance tablet asking the worker to look at the screen"><div class="fw-kiosk" aria-hidden="true"><div class="fw-kiosk__dev"><div class="fw-kiosk__scr">
                 <b style="font-size:clamp(28px,4vw,48px)">8:58</b><span>Look at the screen to check in</span>
               </div></div></div></div>
-        <div class="rt-pane" data-show role="img" aria-label="The gate tablet asking the worker to blink twice"><div class="fw-kiosk" aria-hidden="true"><div class="fw-kiosk__dev"><div class="fw-kiosk__scr">
+        <div class="rt-pane" data-show role="img" aria-label="The entrance tablet asking the worker to blink twice"><div class="fw-kiosk" aria-hidden="true"><div class="fw-kiosk__dev"><div class="fw-kiosk__scr">
                 <svg viewBox="0 0 100 110" fill="none" stroke="#f2b33d" stroke-width="3"><ellipse cx="50" cy="55" rx="34" ry="44" stroke-dasharray="10 7"/><circle cx="37" cy="48" r="3.5" fill="#fff" stroke="none"/><circle cx="63" cy="48" r="3.5" fill="#fff" stroke="none"/><path d="M38 74q12 9 24 0" stroke="#fff"/></svg>
                 <b>Blink twice</b><span class="fw-kiosk__dots"><i></i><i></i></span>
               </div></div></div></div>
-        <div class="rt-pane" data-show role="img" aria-label="The gate tablet showing Ravi checked in at 8:58 am for the morning shift"><div class="fw-kiosk" aria-hidden="true"><div class="fw-kiosk__dev"><div class="fw-kiosk__scr fw-kiosk__scr--done">
+        <div class="rt-pane" data-show role="img" aria-label="The entrance tablet showing Ravi checked in at 8:58 am for the morning shift"><div class="fw-kiosk" aria-hidden="true"><div class="fw-kiosk__dev"><div class="fw-kiosk__scr fw-kiosk__scr--done">
                 <svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><circle cx="50" cy="50" r="40"/><path d="M32 51l12 12 24-26"/></svg>
                 <b>Checked in, Ravi</b><span>8:58 am · Morning shift</span>
               </div></div></div></div>
@@ -377,9 +377,9 @@
           </div>
         </article>
         <article class="feat span-7">
-          <div class="feat__text"><h3>Keeps the gate working offline</h3><p>The tablet stores every punch and sends them when the connection is back.</p></div>
+          <div class="feat__text"><h3>Keeps the entrance working offline</h3><p>The tablet stores every punch and sends them when the connection is back.</p></div>
           <div class="mini" aria-hidden="true">
-            <div class="mini__bar"><b>Gate tablet</b><span class="tag tag--off">Offline</span></div>
+            <div class="mini__bar"><b>Entrance tablet</b><span class="tag tag--off">Offline</span></div>
             <div class="mini__row"><span class="mini__who"><i>A</i><span>Anand<small>7:55 am</small></span></span><span class="tag">Waiting to send</span></div>
             <div class="mini__row"><span class="mini__who"><i>D</i><span>Devi<small>7:57 am</small></span></span><span class="tag">Waiting to send</span></div>
           </div>
@@ -393,7 +393,7 @@
       <h2 id="faq-h" class="ask" aria-label="Questions about FAMS">Questions about <span class="ask__words" aria-hidden="true"><span data-word>the tablet</span><span data-word>the internet</span><span data-word>photo tricks</span><span data-word>overtime</span><span data-word>your accountant</span></span></h2>
       <div class="grid ask-grid">
         <div class="ask-list span-5">
-          <button type="button" class="rt-q" data-to>Which tablet does FAMS need at the gate?</button>
+          <button type="button" class="rt-q" data-to>Which tablet does FAMS need at the entrance?</button>
           <button type="button" class="rt-q" data-to>Does FAMS work when the internet is down?</button>
           <button type="button" class="rt-q" data-to>Can a worker check in with someone’s photo?</button>
           <button type="button" class="rt-q" data-to>How does FAMS pay overtime?</button>
@@ -401,7 +401,7 @@
           <button type="button" class="btn btn--secondary rt-pause" data-pause>Pause</button>
         </div>
         <div class="ask-answer span-6 start-7">
-          <div class="rt-a" data-show><h3>Which tablet does FAMS need at the gate?</h3><p>Any tablet or phone with a front camera and a web browser, on a stand at the gate, with Wi-Fi or mobile data.</p></div>
+          <div class="rt-a" data-show><h3>Which tablet does FAMS need at the entrance?</h3><p>Any tablet or phone with a front camera and a web browser, on a stand at the entrance, with Wi-Fi or mobile data.</p></div>
           <div class="rt-a" data-show><h3>Does FAMS work when the internet is down?</h3><p>Yes. The tablet saves each punch and sends it when the connection is back.</p></div>
           <div class="rt-a" data-show><h3>Can a worker check in with someone’s photo?</h3><p>No. The tablet asks for blinks and a head turn, which a printed photo or a phone screen cannot do.</p></div>
           <div class="rt-a" data-show><h3>How does FAMS pay overtime?</h3><p>Hours past the end of a shift count as overtime, at each worker’s own hourly rate.</p></div>
@@ -427,7 +427,7 @@
           <a class="nav__logo" href="#top"><img class="brand" src="/images/fams-logo.png" width="720" height="183" alt="FAMS"></a>
           <p class="footer__lede">Face check-in, attendance and payroll for factories.</p>
         </div>
-        <div class="span-3 start-7 footer__col"><h3>Product</h3><ul><li><a href="#gate">Gate check-in</a></li><li><a href="#pay">Pay</a></li><li><a href="#features">Features</a></li></ul></div>
+        <div class="span-3 start-7 footer__col"><h3>Product</h3><ul><li><a href="#gate">Entrance check-in</a></li><li><a href="#pay">Pay</a></li><li><a href="#features">Features</a></li></ul></div>
         <div class="span-3 footer__col"><h3>Help</h3><ul><li><a href="#faq">Questions</a></li><li><a href="/privacy">Privacy policy</a></li></ul></div>
       </div>
       <div class="footer__legal">
