@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import prisma from '../db';
+import prisma, { settingKey } from '../db';
 
 const router = Router();
 
@@ -9,7 +9,7 @@ const authorizeShiftManagement = async (req: Request, res: Response, next: NextF
     return next();
   }
   try {
-    const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_manage_shifts' } });
+    const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_manage_shifts') });
     if (setting?.value === 'true') {
       return next();
     }
@@ -77,10 +77,10 @@ router.delete('/:id', authorizeShiftManagement, async (req: Request, res: Respon
     });
     if (!existing) return res.status(404).json({ error: 'Shift not found' });
 
-    await prisma.$transaction([
-      prisma.worker.updateMany({ where: { shiftId: id }, data: { shiftId: null } }),
-      prisma.shift.delete({ where: { id } })
-    ]);
+    await prisma.$transaction(async (tx) => {
+      await tx.worker.updateMany({ where: { shiftId: id }, data: { shiftId: null } });
+      await tx.shift.delete({ where: { id } });
+    });
     res.json({
       message: 'Shift deleted',
       workersUnassigned: (existing as any)._count.workers,

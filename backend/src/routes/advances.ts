@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../db';
+import prisma, { settingKey } from '../db';
 import { getIp } from '../utils/helpers';
 import { getTodayWorkDate } from '../modules/punches';
 
@@ -38,7 +38,7 @@ const view = (a: any) => {
 router.get('/', async (req: Request, res: Response) => {
   try {
     if (!isAdmin(req)) {
-      const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_salary_view' } });
+      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_salary_view') });
       if (setting?.value === 'false') return res.status(403).json({ error: 'Not authorized to view salary data' });
     }
     const rows = await prisma.advance.findMany({

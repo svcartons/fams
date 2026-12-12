@@ -6,11 +6,13 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { asCompany } from './lib/testDatabase.mjs';
 
 const require = createRequire(import.meta.url);
 const { PrismaClient } = require('@prisma/client');
 const jwt = require('jsonwebtoken');
-const db = new PrismaClient();
+// The test's own setup and checks act as company 1; the server sets the company itself
+const db = new PrismaClient({ datasources: { db: { url: asCompany(process.env.DATABASE_URL) } } });
 const PORT = 3013;
 const U = `http://127.0.0.1:${PORT}/api`;
 
@@ -22,7 +24,7 @@ await db.punchSnapshot.deleteMany();
 await db.attendanceEvent.deleteMany();
 await db.worker.deleteMany();
 await db.systemSetting.deleteMany({ where: { key: 'perm_supervisor_salary_view' } });
-await db.systemSetting.upsert({ where: { key: 'payroll_tax_rate' }, update: { value: '0' }, create: { key: 'payroll_tax_rate', value: '0' } });
+await db.systemSetting.upsert({ where: { companyId_key: { companyId: 1, key: 'payroll_tax_rate' } }, update: { value: '0' }, create: { key: 'payroll_tax_rate', value: '0' } });
 
 const user = async (username, role) => {
   const u = await db.user.upsert({ where: { username }, update: { role }, create: { username, name: username, role } });
@@ -137,7 +139,7 @@ try {
   assert.equal((await call('/advances', supervisor)).status, 200);
   await db.systemSetting.create({ data: { key: 'perm_supervisor_salary_view', value: 'false' } });
   assert.equal((await call('/advances', supervisor)).status, 403);
-  await db.systemSetting.delete({ where: { key: 'perm_supervisor_salary_view' } });
+  await db.systemSetting.delete({ where: { companyId_key: { companyId: 1, key: 'perm_supervisor_salary_view' } } });
 
   assert.ok(await db.auditLog.findFirst({ where: { actor: 'adv-admin', action: 'Advance Added' } }));
   console.log('salary advance end to end checks passed');

@@ -403,10 +403,10 @@ export async function recordAdvanceRepayments(period: string, periodEnd: string,
       periodEnd,
     ).lines.map((l) => ({ ...l, period }));
   });
-  await prisma.$transaction([
-    prisma.advanceRepayment.deleteMany({ where: { period } }),
-    prisma.advanceRepayment.createMany({ data: rows }),
-  ]);
+  await prisma.$transaction(async (tx) => {
+    await tx.advanceRepayment.deleteMany({ where: { period } });
+    await tx.advanceRepayment.createMany({ data: rows });
+  });
 }
 
 /** Find an active finalized payroll export covering a workDate. */

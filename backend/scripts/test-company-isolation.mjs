@@ -1,7 +1,7 @@
 /**
  * Two companies on one server: neither can read, write or hear anything of the other's.
- * Needs a throwaway Postgres whose user may create databases, and the frontend's
- * node_modules for the socket client:
+ * Needs a throwaway Postgres reached as a superuser, which makes a database and a user that
+ * cannot bypass row security for the server, and the frontend's node_modules for the socket client:
  *   docker run -d --rm --name fams-test-db -e POSTGRES_PASSWORD=test -p 127.0.0.1:5440:5432 postgres:15-alpine
  *   TEST_PG=postgresql://postgres:test@127.0.0.1:5440 npm run test:isolation
  */
@@ -11,16 +11,15 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { throwawayDatabase } from './lib/testDatabase.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { io } = createRequire(path.join(root, '..', 'frontend', 'package.json'))('socket.io-client');
 const jwt = require('jsonwebtoken');
 
-const PG = process.env.TEST_PG || 'postgresql://postgres:test@127.0.0.1:5440';
 const PORT = 3999;
 const BASE = `http://127.0.0.1:${PORT}`;
-const stamp = Date.now();
 const env = {
   ...process.env,
   PORT: String(PORT),
@@ -28,10 +27,13 @@ const env = {
   LOG_LEVEL: 'error',
   JWT_SECRET: 'isolation-test-secret-isolation-test-secret',
   BIOMETRIC_ENCRYPTION_KEY: 'isolation-test-biometric-key',
-  DATABASE_URL: `${PG}/first_${stamp}`,
 };
-delete env.REGISTRY_DATABASE_URL;
-const multi = { ...env, REGISTRY_DATABASE_URL: `${PG}/registry_${stamp}` };
+delete env.MULTI_COMPANY;
+const multi = { ...env, MULTI_COMPANY: 'true' };
+
+// Owned by a user that, like the hosted one, cannot bypass row security
+const database = await throwawayDatabase('isolation');
+env.DATABASE_URL = multi.DATABASE_URL = database.url;
 
 const node = (args, e) => execFileSync(process.execPath, args, { cwd: root, env: e, encoding: 'utf8', stdio: 'pipe' });
 const company = (args, password) => node(['dist/cli/company.js', ...args], { ...multi, COMPANY_PASSWORD: password || '' });
@@ -76,7 +78,6 @@ const codes = (list) => list.map((w) => w.employeeCode).sort();
 
 try {
   // The company that was using FAMS before: one database, no registry
-  node([require.resolve('prisma/build/index.js'), 'migrate', 'deploy'], env);
   await start(env);
   await ok('POST', '/api/auth/setup', { body: { username: 'boss', password: 'boss-password-1', name: 'Boss' } });
   const oldSession = (await signIn('boss', 'boss-password-1')).body.token;
@@ -87,15 +88,16 @@ try {
   assert.equal((await call('GET', '/api/auth/session', { headers: { cookie: 'fams_session=%' } })).status, 401);
   await ok('GET', '/api/health');
 
-  // A first attempt at setting up that fails must not change the first company's number
+  // Usernames differing only in capitals cannot be told apart at sign-in, even with one company
   const clash = { username: 'Boss', password: 'staff-password-1', name: 'Clash', role: 'supervisor' };
-  await ok('POST', '/api/auth/users', { token: oldSession, body: clash });
-  assert.throws(() => company(['init', 'First Co']), /differ only in capitals/);
-  const clashing = (await ok('GET', '/api/auth/users', { token: oldSession })).find((u) => u.username === 'Boss');
-  await ok('DELETE', `/api/auth/users/${clashing.id}`, { token: oldSession });
+  assert.equal((await call('POST', '/api/auth/users', { token: oldSession, body: clash })).status, 409);
   await stop();
 
-  assert.match(company(['init', 'First Co']), /is company 1,/);
+  // Several companies refuse to start for a database user that could see them all
+  const bypass = spawn(process.execPath, ['dist/index.js'], { cwd: root, env: { ...multi, DATABASE_URL: database.superuserUrl }, stdio: 'ignore' });
+  assert.equal(await new Promise((r) => bypass.once('exit', r)), 1);
+
+  assert.match(company(['name', 'First Co']), /Company 1 is now called "First Co"/);
   assert.match(company(['add', 'Acme', 'acme'], 'acme-password-1'), /company 2/);
   assert.throws(() => company(['add', 'Copycat', 'BOSS'], 'copy-password-1'), /already taken/);
   assert.doesNotMatch(company(['list']), /Copycat/);
@@ -130,6 +132,14 @@ try {
     assert.ok(r.status >= 400, `${method} another company's worker -> ${r.status}`);
   }
   assert.equal((await ok('GET', '/api/workers/F2', { token: boss })).name, 'Only First');
+
+  // Salary advances: each company sees, adds to and removes only its own
+  const advance = await ok('POST', '/api/advances', { token: boss, body: { employeeCode: 'F2', amount: 500 } });
+  assert.deepEqual(await ok('GET', '/api/advances', { token: acme }), []);
+  assert.equal((await call('POST', '/api/advances', { token: acme, body: { employeeCode: 'F2', amount: 5 } })).status, 404);
+  assert.equal((await call('DELETE', `/api/advances/${advance.id}`, { token: acme })).status, 404);
+  await ok('POST', '/api/advances', { token: acme, body: { employeeCode: 'F1', amount: 70 } });
+  assert.deepEqual((await ok('GET', '/api/advances', { token: boss })).map((a) => [a.employeeCode, a.amount]), [['F2', 500]]);
 
   // A header or query naming a company is ignored
   const spoof = await ok('GET', '/api/workers?company=1', { token: acme, headers: { 'x-company': '1' } });
@@ -256,4 +266,6 @@ try {
   console.log('company isolation checks passed');
 } finally {
   server?.kill('SIGKILL');
+  await new Promise((r) => setTimeout(r, 500));
+  await database.drop();
 }

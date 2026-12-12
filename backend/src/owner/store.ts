@@ -1,11 +1,8 @@
-/**
- * Error reports for the software's owner. One table, outside every company's data:
- * in the registry database with several companies, in the main one otherwise.
- */
+/** Error reports for the software's owner. One table in the main database, outside every company's data. */
 import { createHash, randomUUID } from 'crypto';
 import nodemailer from 'nodemailer';
 import { Prisma, PrismaClient } from '@prisma/client';
-import { isMultiCompany } from '../core/tenant';
+import { ownerDatabase } from '../db';
 import { logger } from '../utils/logger';
 import { scrub } from './scrub';
 
@@ -27,15 +24,10 @@ export type NewReport = {
 const MAX_ROWS = 2000;
 const MAX_EMAILS_PER_HOUR = 10;
 
-let client: PrismaClient | null = null;
 let ready: Promise<unknown> | null = null;
 
 async function db(): Promise<PrismaClient> {
-  if (!client) {
-    const url = new URL(process.env.REGISTRY_DATABASE_URL || process.env.DATABASE_URL || '');
-    url.searchParams.set('connection_limit', '1');
-    client = new PrismaClient({ datasources: { db: { url: url.toString() } } });
-  }
+  const client: PrismaClient = ownerDatabase;
   ready ??= client.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS error_reports (
     id SERIAL PRIMARY KEY, fingerprint TEXT UNIQUE NOT NULL, source TEXT NOT NULL, severity TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'new', company INT, user_label TEXT NOT NULL, device TEXT NOT NULL,
@@ -120,15 +112,11 @@ export type ReportRow = {
 export async function listReports(status?: string) {
   const store = await db();
   const where = status ? Prisma.sql`WHERE r.status = ${status}` : Prisma.empty;
-  const names = isMultiCompany()
-    ? Prisma.sql`c.name AS "companyName"`
-    : Prisma.sql`NULL AS "companyName"`;
-  const join = isMultiCompany() ? Prisma.sql`LEFT JOIN companies c ON c.id = r.company` : Prisma.empty;
   const reports = await store.$queryRaw<ReportRow[]>`
-    SELECT r.id, r.source, r.severity, r.status, r.company, ${names}, r.user_label AS "user", r.device,
+    SELECT r.id, r.source, r.severity, r.status, r.company, c.name AS "companyName", r.user_label AS "user", r.device,
       r.version, r.screen, r.message, r.detail, r.owner_note AS "ownerNote", r.count,
       r.first_seen AS "firstSeen", r.last_seen AS "lastSeen"
-    FROM error_reports r ${join} ${where} ORDER BY r.last_seen DESC LIMIT 200`;
+    FROM error_reports r LEFT JOIN companies c ON c.id = r.company ${where} ORDER BY r.last_seen DESC LIMIT 200`;
   const [summary] = await store.$queryRaw<{ open: number; high: number; today: number }[]>`
     SELECT count(*) FILTER (WHERE status <> 'fixed')::int AS open,
       count(*) FILTER (WHERE status <> 'fixed' AND severity = 'high')::int AS high,

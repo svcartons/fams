@@ -2,6 +2,12 @@ generator client {
   provider = "prisma-client-js"
 }
 
+/// One database for every company. Each company table carries company_id, filled by the
+/// database from app.company_id, and PostgreSQL row security hides other companies' rows.
+/// Links that are optional (User.worker, Worker.shift, AttendanceEvent.terminal,
+/// PunchSnapshot.event) also have a same-company foreign key written in SQL only, because
+/// Prisma cannot express an optional link over a required column. test:shared checks them.
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -9,8 +15,10 @@ datasource db {
 
 model User {
   id                 String    @id @default(cuid())
+  companyId          Int       @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company            Company   @relation(fields: [companyId], references: [id])
   username           String    @unique
-  email              String?   @unique
+  email              String?
   passwordHash       String?
   googleId           String?   @unique
   authProvider       String    @default("local") // local | google
@@ -28,11 +36,16 @@ model User {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @default(now()) @updatedAt
   worker             Worker?   @relation(fields: [workerId], references: [id])
+
+  // One company cannot learn or block another's email addresses
+  @@unique([companyId, email])
 }
 
 model Worker {
   id               String             @id @default(cuid())
-  employeeCode     String             @unique @map("workerId")
+  companyId        Int                @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company          Company            @relation(fields: [companyId], references: [id])
+  employeeCode     String             @map("workerId")
   name             String
   email            String?
   phone            String?
@@ -53,35 +66,42 @@ model Worker {
   shiftId          String?
   shift            Shift?             @relation(fields: [shiftId], references: [id])
 
-  @@index([isActive])
+  @@unique([companyId, employeeCode])
+  @@unique([companyId, id])
+  @@index([companyId, isActive])
   @@index([shiftId])
 }
 
 model AttendanceEvent {
-  id         String          @id @default(cuid())
-  workerId   String
-  eventType  String
-  method     String          @default("face")
-  confidence Float?
-  hourlyRate Float?
-  timestamp  DateTime        @default(now())
-  occurredAt DateTime?
-  receivedAt DateTime        @default(now())
-  workDate   String?
-  shiftStart String?         // "HH:mm" of the shift this punch was made under
-  shiftEnd   String?
-  terminalId String?         // ID of the mobile terminal that logged this scan (null = web dashboard)
-  actorId    String?
-  clientEventId String?      @unique
-  deviceSequence Int?
-  syncStatus String          @default("accepted")
-  reviewStatus String        @default("none") // none | pending | accepted
-  reviewReasons String?
+  id               String          @id @default(cuid())
+  companyId        Int             @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company          Company         @relation(fields: [companyId], references: [id])
+  workerId         String
+  eventType        String
+  method           String          @default("face")
+  confidence       Float?
+  hourlyRate       Float?
+  timestamp        DateTime        @default(now())
+  occurredAt       DateTime?
+  receivedAt       DateTime        @default(now())
+  workDate         String?
+  shiftStart       String? // "HH:mm" of the shift this punch was made under
+  shiftEnd         String?
+  terminalId       String? // ID of the mobile terminal that logged this scan (null = web dashboard)
+  actorId          String?
+  clientEventId    String?
+  deviceSequence   Int?
+  syncStatus       String          @default("accepted")
+  reviewStatus     String          @default("none") // none | pending | accepted
+  reviewReasons    String?
   livenessAttempts Int?
-  snapshot   PunchSnapshot?
-  worker     Worker          @relation(fields: [workerId], references: [id])
-  terminal   MobileTerminal? @relation(fields: [terminalId], references: [id])
+  snapshot         PunchSnapshot?
+  worker           Worker          @relation(fields: [companyId, workerId], references: [companyId, id])
+  terminal         MobileTerminal? @relation(fields: [terminalId], references: [id])
 
+  @@unique([companyId, clientEventId])
+  @@unique([companyId, id])
+  @@index([companyId, timestamp])
   @@index([workerId])
   @@index([timestamp])
   @@index([workerId, timestamp])
@@ -92,129 +112,187 @@ model AttendanceEvent {
 
 /// Encrypted photo of a punch, a refused punch or a rejected one.
 model PunchSnapshot {
-  id       String           @id @default(cuid())
-  eventId  String?          @unique
-  event    AttendanceEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  workerId String
-  kind     String // punch | refused | rejected
-  takenAt  DateTime
-  image    String
-  deviceIp String?
-  createdAt DateTime        @default(now())
+  id        String           @id @default(cuid())
+  companyId Int              @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company   Company          @relation(fields: [companyId], references: [id])
+  eventId   String?          @unique
+  event     AttendanceEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  workerId  String
+  kind      String // punch | refused | rejected
+  takenAt   DateTime
+  image     String
+  deviceIp  String?
+  createdAt DateTime         @default(now())
 
   @@index([workerId, takenAt])
   @@index([createdAt])
 }
 
 model DailyOverride {
-  id             String   @id @default(cuid())
-  workerId       String
-  date           String
-  hours          Float
-  regularHours   Float?
-  overtimeHours  Float?
-  reason         String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  worker         Worker   @relation(fields: [workerId], references: [id])
+  id            String   @id @default(cuid())
+  companyId     Int      @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company       Company  @relation(fields: [companyId], references: [id])
+  workerId      String
+  date          String
+  hours         Float
+  regularHours  Float?
+  overtimeHours Float?
+  reason        String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  worker        Worker   @relation(fields: [companyId, workerId], references: [companyId, id])
 
   @@unique([workerId, date])
 }
 
 model ManualCorrection {
-  id            String    @id @default(cuid())
-  workerId      String
-  requestedBy   String
-  reason        String
-  eventType     String    @default("checked-in")
-  originalTime  DateTime?
-  correctedTime DateTime?
-  status        String    @default("pending")
-  requesterId   String?
-  approverId    String?
-  requestedAt   DateTime  @default(now())
-  decidedAt     DateTime?
-  appliedEventId String?
+  id               String    @id @default(cuid())
+  companyId        Int       @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company          Company   @relation(fields: [companyId], references: [id])
+  workerId         String
+  requestedBy      String
+  reason           String
+  eventType        String    @default("checked-in")
+  originalTime     DateTime?
+  correctedTime    DateTime?
+  status           String    @default("pending")
+  requesterId      String?
+  approverId       String?
+  requestedAt      DateTime  @default(now())
+  decidedAt        DateTime?
+  appliedEventId   String?
   originalSnapshot String?
-  afterSnapshot String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  worker        Worker    @relation(fields: [workerId], references: [id])
+  afterSnapshot    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  worker           Worker    @relation(fields: [companyId, workerId], references: [companyId, id])
 
-  @@index([status])
+  @@index([companyId, status])
   @@index([workerId])
 }
 
 model AuditLog {
-  id        String   @id @default(cuid())
-  actor     String
-  action    String
-  target    String
-  details   String
-  ipAddress String   @default("System")
-  createdAt DateTime @default(now())
-  previousHash String?
-  hash      String?
-  retentionClass String @default("compliance")
+  id             String   @id @default(cuid())
+  companyId      Int      @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company        Company  @relation(fields: [companyId], references: [id])
+  actor          String
+  action         String
+  target         String
+  details        String
+  ipAddress      String   @default("System")
+  createdAt      DateTime @default(now())
+  previousHash   String?
+  hash           String?
+  retentionClass String   @default("compliance")
 
-  @@index([createdAt])
+  @@index([companyId, createdAt])
 }
 
 model Shift {
   id        String   @id @default(cuid())
+  companyId Int      @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id])
   name      String
   startTime String
   endTime   String
   capacity  Int
   createdAt DateTime @default(now())
   workers   Worker[]
+
+  @@unique([companyId, id])
 }
 
 model SystemSetting {
   id        String   @id @default(cuid())
-  key       String   @unique
+  companyId Int      @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id])
+  key       String
   value     String
   updatedAt DateTime @updatedAt
+
+  @@unique([companyId, key])
 }
 
 model PayrollExport {
-  id          String   @id @default(cuid())
-  period      String
-  generatedAt DateTime @default(now())
-  format      String
-  workerCount Int
-  status      String   @default("active")
-  filename    String?
-  site        String   @default("main")
-  calculationVersion String @default("v1")
-  calculationHash String?
-  finalizedAt DateTime?
-  finalizedBy String?
+  id                 String    @id @default(cuid())
+  companyId          Int       @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company            Company   @relation(fields: [companyId], references: [id])
+  period             String
+  generatedAt        DateTime  @default(now())
+  format             String
+  workerCount        Int
+  status             String    @default("active")
+  filename           String?
+  site               String    @default("main")
+  calculationVersion String    @default("v1")
+  calculationHash    String?
+  finalizedAt        DateTime?
+  finalizedBy        String?
 }
 
 // Represents an authorized mobile APK terminal (tablet kiosk or supervisor phone)
 model MobileTerminal {
-  id               String            @id @default(cuid())
-  name             String            // Human-readable name, e.g. "Gate-A Tablet"
-  deviceModel      String?           // e.g. "Samsung Galaxy Tab A8"
-  pairingCode      String            @unique // 6-digit OTP used for initial pairing
-  token            String?           @unique // Legacy compatibility only; new tokens are stored as hashes
-  tokenHash        String?           @unique
-  bluetoothUuid    String?           // BLE advertisement UUID for proximity discovery
-  status           String            @default("pending")  // pending | active | revoked
-  batteryLevel     Int?              // 0-100, reported via heartbeat
-  networkQuality   String?           // "wifi" | "mobile_data" | "offline"
-  pendingQueueSize Int               @default(0) // Offline scans buffered on device
-  lastSeenAt       DateTime?         // Last heartbeat timestamp
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-  pairingExpiresAt  DateTime?
+  id                 String            @id @default(cuid())
+  companyId          Int               @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company            Company           @relation(fields: [companyId], references: [id])
+  name               String // Human-readable name, e.g. "Gate-A Tablet"
+  deviceModel        String? // e.g. "Samsung Galaxy Tab A8"
+  pairingCode        String            @unique // 6-digit OTP used for initial pairing
+  token              String?           @unique // Legacy compatibility only; new tokens are stored as hashes
+  tokenHash          String?           @unique
+  bluetoothUuid      String? // BLE advertisement UUID for proximity discovery
+  status             String            @default("pending") // pending | active | revoked
+  batteryLevel       Int? // 0-100, reported via heartbeat
+  networkQuality     String? // "wifi" | "mobile_data" | "offline"
+  pendingQueueSize   Int               @default(0) // Offline scans buffered on device
+  lastSeenAt         DateTime? // Last heartbeat timestamp
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  pairingExpiresAt   DateTime?
   lastTokenRotatedAt DateTime?
-  pairingAttempts   Int               @default(0)
-  attendanceEvents AttendanceEvent[] // Events logged by this terminal
+  pairingAttempts    Int               @default(0)
+  attendanceEvents   AttendanceEvent[] // Events logged by this terminal
 
+  @@unique([companyId, id])
   @@index([status])
   @@index([pairingCode])
+}
+
+/// Not under row security: which companies exist. Readable by the app, never by a company's request alone.
+model Company {
+  id                Int                @id @default(autoincrement())
+  name              String
+  status            String             @default("active") // active | disabled | creating | broken
+  isFirst           Boolean            @default(false) @map("is_first")
+  contactName       String?            @map("contact_name")
+  mobile            String?
+  answers           String?
+  createdAt         DateTime           @default(now()) @map("created_at")
+  logins            Login[]
+  users             User[]
+  workers           Worker[]
+  attendanceEvents  AttendanceEvent[]
+  punchSnapshots    PunchSnapshot[]
+  dailyOverrides    DailyOverride[]
+  manualCorrections ManualCorrection[]
+  auditLogs         AuditLog[]
+  shifts            Shift[]
+  systemSettings    SystemSetting[]
+  payrollExports    PayrollExport[]
+  mobileTerminals   MobileTerminal[]
+  advances          Advance[]
+  advanceRepayments AdvanceRepayment[]
+
+  @@map("companies")
+}
+
+/// Not under row security: which company a username belongs to, for sign-in. No secrets.
+model Login {
+  username  String  @id
+  companyId Int     @map("company_id")
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("logins")
 }
 
 model Advance {
@@ -227,19 +305,24 @@ model Advance {
   note             String?
   createdBy        String?
   createdAt        DateTime           @default(now())
-  worker           Worker             @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  worker           Worker             @relation(fields: [companyId, workerId], references: [companyId, id], onDelete: Cascade)
   repayments       AdvanceRepayment[]
+  companyId        Int                @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company          Company            @relation(fields: [companyId], references: [id])
 
+  @@unique([companyId, id])
   @@index([workerId])
 }
 
 /// What a finalized month took back from an advance.
 model AdvanceRepayment {
-  id        String   @id @default(cuid())
+  id        String  @id @default(cuid())
   advanceId String
   period    String
   amount    Float
-  advance   Advance  @relation(fields: [advanceId], references: [id], onDelete: Cascade)
+  advance   Advance @relation(fields: [companyId, advanceId], references: [companyId, id], onDelete: Cascade)
+  companyId Int     @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company   Company @relation(fields: [companyId], references: [id])
 
   @@unique([advanceId, period])
 }
