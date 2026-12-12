@@ -53,11 +53,6 @@ export function GatePanel({ name, status }: { name: string; status: GateStatus }
       </div>
 
       <div className="fams-gate-stage">
-      <div className="fams-gate-pay">
-        <span className="fams-gate-pay-head"><span>December pay</span><span className="fams-gate-chip is-wait">Ready</span></span>
-        <b>₹14,800</b>
-        <span className="fams-gate-pay-lines"><span>26 days · 12 h OT</span><span>Advance −₹2,000</span></span>
-      </div>
       <div className="fams-gate-app" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
         <div className="fams-gate-bar">
           <span className="fams-gate-dots"><i /><i /><i /></span>

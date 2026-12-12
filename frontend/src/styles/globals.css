@@ -2942,3 +2942,9 @@ button.fams-kiosk-badge {
 .fams-gate { min-width: 0; justify-self: stretch; align-self: stretch; }
 .fams-auth-shell.fams-auth-shell--gate > .fams-gate { justify-self: stretch; }
 @media (max-width: 1199px) { .fams-gate-app { min-width: 0; } .fams-gate-row { grid-template-columns: 36px minmax(0, 1fr) auto; } .fams-gate-row .fams-gate-time { display: none; } }
+/* light panel, matching the sand frame on the landing page */
+.fams-gate { background: linear-gradient(180deg, #ece4d8 0%, #d9ccb7 100%); color: #0a2540; }
+.fams-gate::before { display: none; }
+.fams-gate-copy h2 span { color: #5b6476; }
+.fams-gate-pay { display: none; }
+.fams-gate-app { box-shadow: 0 0 0 1px rgb(15 23 42 / .08), 0 30px 70px -30px rgb(15 23 42 / .35); }
