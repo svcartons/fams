@@ -1,12 +1,12 @@
 /* FAMS — zero-decoration enterprise UI */
 
 body, * {
-  font-family: Inter, system-ui, -apple-system, sans-serif;
+  font-family: 'Geist Variable', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 .fams-mono {
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-family: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
   font-variant-numeric: tabular-nums;
 }
 
