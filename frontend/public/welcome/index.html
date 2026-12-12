@@ -137,19 +137,31 @@
 
 /* features: four cards built the same way */
 #features h2 { font-size: clamp(28px, 2.9vw, 40px); line-height: 1.15; }
-#features .section-head { max-width: none; margin-bottom: var(--s-6); }
-#features .muted { display: block; }
+#features .section-head { max-width: 920px; margin-bottom: var(--s-6); }
+#features h2 .muted { color: #b4bccb; }
 .feats { row-gap: var(--gutter); }
-.feat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; padding: 28px; border-radius: 16px; background: var(--p-inv-surface); border: 1px solid rgb(255 255 255 / .08); transition: transform .25s, border-color .25s; }
-.feat:hover { transform: translateY(-2px); border-color: rgb(255 255 255 / .28); }
-.feat h3 { margin: 0 0 10px; font-size: 20px; line-height: 1.3; }
-.feat p { margin: 0; font-size: 15px; color: #c3c9d6; }
-.mini { border-radius: 12px; overflow: hidden; background: #fff; color: #0f172a; font-size: 13px; font-variant-numeric: tabular-nums; }
-.mini__bar, .mini__row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 14px; height: 48px; border-bottom: 1px solid #e5e9f0; white-space: nowrap; }
+/* each card: the sentence first, then the screen it describes, bleeding off the bottom edge */
+.feat { display: flex; flex-direction: column; gap: 28px; padding: 32px 32px 0; overflow: hidden; border-radius: 20px; background: var(--p-inv-surface); border: 1px solid rgb(255 255 255 / .08); transition: border-color 200ms ease; }
+.feat:hover { border-color: rgb(255 255 255 / .22); }
+.feat h3 { margin: 0 0 10px; font-size: 24px; line-height: 1.25; letter-spacing: -0.02em; text-wrap: balance; }
+.feat p { margin: 0; font-size: 16px; line-height: 1.55; color: #c3c9d6; max-width: 46ch; }
+.feat .mini { margin-top: auto; border-radius: 14px 14px 0 0; box-shadow: 0 -1px 0 rgb(255 255 255 / .06), 0 24px 48px -12px rgb(0 0 0 / .45); }
+.mini { background: #fff; color: #0f172a; font-size: 14px; font-variant-numeric: tabular-nums; }
+.mini__bar, .mini__row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 18px; min-height: 52px; border-bottom: 1px solid #e5e9f0; white-space: nowrap; }
 .mini__bar { background: #f5f7fb; } .mini__bar b { font-weight: 500; } .mini__bar span { color: #52607a; }
-.mini__row:last-child { border-bottom: 0; } .mini__row span { color: #52607a; overflow: hidden; text-overflow: ellipsis; } .mini__row b { font-weight: 500; }
-@media (max-width: 1279px) { .feat { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px; } .mini__bar, .mini__row { height: 40px; } }
-@media (max-width: 639px) { #features .mini { display: none; } .feat { padding: 18px 20px; } }
+.mini__row:last-child { border-bottom: 0; } .mini__row > span { color: #52607a; overflow: hidden; text-overflow: ellipsis; } .mini__row b { font-weight: 500; }
+.mini__who { display: flex; align-items: center; gap: 12px; min-width: 0; color: #0f172a !important; }
+.mini__who i { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #e6ecfb; color: #1d4ed8; font: 500 13px/32px var(--font-text); text-align: center; }
+.mini__who small { display: block; color: #52607a; font-size: 12px; }
+.tag { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 99px; font-size: 12px; font-weight: 500; background: #eef1f6; color: #3b475c; }
+.tag--ok { background: #e3f4ea; color: #146c35; } .tag--warn { background: #fdf0dc; color: #8f4a0a; } .tag--off { background: #fbe6e6; color: #9b1c1c; }
+.track { position: relative; flex: none; width: 100%; height: 8px; border-radius: 99px; background: #e8ecf3; overflow: hidden; }
+.track > i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: #1d4ed8; }
+.track > i.ot { left: 88.9%; background: #d97706; border-radius: 0 99px 99px 0; }
+.mini__shift { flex-direction: column; align-items: stretch; justify-content: center; gap: 10px; padding-block: 16px; }
+.mini__shift > div:first-child { display: flex; justify-content: space-between; color: #52607a; font-size: 13px; }
+@media (max-width: 1023px) { .feats .span-7, .feats .span-5 { grid-column: 1 / -1; } }
+@media (max-width: 639px) { .feat { padding: 22px 20px 0; gap: 20px; } .feat h3 { font-size: 21px; } .feat p { font-size: 15px; } }
 
 /* questions: rotating headline, list and answer */
 .ask__words { display: inline-grid; color: var(--p-accent); vertical-align: bottom; }
@@ -338,21 +350,39 @@
         <h2 id="features-h">Built for how a factory runs. <span class="muted">Night shifts, doubtful punches, advances and patchy internet.</span></h2>
       </div>
       <div class="grid feats">
-        <article class="feat span-6">
+        <article class="feat span-7">
           <div class="feat__text"><h3>Counts night shifts on the right day</h3><p>A shift that ends after midnight stays one working day, with overtime past its end.</p></div>
-          <div class="mini" aria-hidden="true"><div class="mini__bar"><b>Night shift</b><span>10 December</span></div><div class="mini__row"><span>8:00 pm to 5:00 am</span><b>8 h</b></div><div class="mini__row"><span>Overtime</span><b>1 h</b></div></div>
+          <div class="mini" aria-hidden="true">
+            <div class="mini__bar"><b>Night shift</b><span>10 December</span></div>
+            <div class="mini__row mini__shift"><div><span>8:00 pm</span><span>5:00 am</span></div><div class="track"><i style="width:88.9%"></i><i class="ot" style="width:11.1%"></i></div></div>
+            <div class="mini__row"><span>Regular hours</span><b>8 h</b></div>
+            <div class="mini__row"><span>Overtime</span><span class="tag tag--warn">1 h</span></div>
+          </div>
         </article>
-        <article class="feat span-6">
+        <article class="feat span-5">
           <div class="feat__text"><h3>Shows the photo of a doubtful punch</h3><p>Your supervisor sees the photo taken at that moment, then accepts or rejects it.</p></div>
-          <div class="mini" aria-hidden="true"><div class="mini__bar"><b>Check photo</b><span>7:58 am</span></div><div class="mini__row"><span>Meena P, low light</span><b>71%</b></div><div class="mini__row"><span>Supervisor</span><b>Accept</b></div></div>
+          <div class="mini" aria-hidden="true">
+            <div class="mini__bar"><b>Check photo</b><span>7:58 am</span></div>
+            <div class="mini__row"><span class="mini__who"><i>MP</i><span>Meena P<small>Low light</small></span></span><span class="tag tag--warn">71% match</span></div>
+            <div class="mini__row"><span>Flagged because</span><b>Face not clear</b></div>
+            <div class="mini__row"><span>Supervisor</span><span class="tag tag--ok">Accept</span></div>
+          </div>
         </article>
-        <article class="feat span-6">
+        <article class="feat span-5">
           <div class="feat__text"><h3>Takes advances back by instalment</h3><p>Per month or all at once, from salary or overtime pay. The rest carries over.</p></div>
-          <div class="mini" aria-hidden="true"><div class="mini__bar"><b>Advances</b><span>3 open</span></div><div class="mini__row"><span>Ravi, ₹2,000 a month</span><b>₹2,000 left</b></div><div class="mini__row"><span>Meena, from OT pay</span><b>₹1,500 left</b></div></div>
+          <div class="mini" aria-hidden="true">
+            <div class="mini__bar"><b>Advances</b><span>3 open</span></div>
+            <div class="mini__row"><span>Ravi<br><small style="color:#64748b">₹2,000 a month</small></span><b>₹2,000 left</b></div>
+            <div class="mini__row"><span>Meena<br><small style="color:#64748b">From OT pay</small></span><b>₹1,500 left</b></div>
+          </div>
         </article>
-        <article class="feat span-6">
+        <article class="feat span-7">
           <div class="feat__text"><h3>Keeps the gate working offline</h3><p>The tablet stores every punch and sends them when the connection is back.</p></div>
-          <div class="mini" aria-hidden="true"><div class="mini__bar"><b>Gate tablet</b><span>Offline</span></div><div class="mini__row"><span>Anand, 7:55 am</span><b>Waiting</b></div><div class="mini__row"><span>Devi, 7:57 am</span><b>Waiting</b></div></div>
+          <div class="mini" aria-hidden="true">
+            <div class="mini__bar"><b>Gate tablet</b><span class="tag tag--off">Offline</span></div>
+            <div class="mini__row"><span class="mini__who"><i>A</i><span>Anand<small>7:55 am</small></span></span><span class="tag">Waiting to send</span></div>
+            <div class="mini__row"><span class="mini__who"><i>D</i><span>Devi<small>7:57 am</small></span></span><span class="tag">Waiting to send</span></div>
+          </div>
         </article>
       </div>
     </div>
