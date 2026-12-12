@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rehearse the shared-database migration on a copy of the live database (plan step 8b).
 #
-# In a throwaway local PostgreSQL 17 container it:
+# In a throwaway local PostgreSQL 18 container it:
 #   1. asks for the live database URL at a hidden prompt (never a command argument)
 #   2. dumps the live database read-only; pg_dump gets its settings from PG* variables
 #   3. restores the dump and makes the app role the owner, as on Render; the role cannot bypass row security
@@ -11,12 +11,12 @@
 #   7. migrates again and checks once more
 #   8. removes the container and the dump (they hold real names, password hashes and face data)
 #
-# Needs Docker and Node (npm ci first). The dump runs in a PostgreSQL 17 container.
+# Needs Docker and Node (npm ci first). The dump runs in a PostgreSQL 18 container.
 # Run from the backend folder, after `npm ci`:   bash scripts/rehearse-live-copy.sh
 
 set -euo pipefail
 
-PG_IMAGE="postgres:17"
+PG_IMAGE="postgres:18"
 CONTAINER="fams-rehearse-$$"
 PORT="${REHEARSE_PORT:-55432}"
 APP_ROLE="fams_app"
@@ -76,7 +76,7 @@ unset LIVE_URL
 eval "$PG_SETTINGS"
 
 # 2. Dump the live database (custom format, no owners or privileges).
-# pg_dump runs from the same PostgreSQL 17 image, so its version matches the server. The connection values
+# pg_dump runs from the same PostgreSQL 18 image, so its version matches the server. The connection values
 # are passed by name (-e PGPASSWORD), so the password never appears on a command line.
 say "Dumping the live database (read only)"
 docker run --rm --add-host=host.docker.internal:host-gateway \
@@ -87,7 +87,7 @@ chmod 600 "$DUMP"
 echo "Dump written: $(du -h "$DUMP" | cut -f1)"
 
 # 3. A local copy. Trust auth is safe here: the port is bound to 127.0.0.1 and the container is removed at the end.
-say "Starting a local PostgreSQL 17 container"
+say "Starting a local PostgreSQL 18 container"
 docker run -d --name "$CONTAINER" -p "127.0.0.1:${PORT}:5432" \
   -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB="$LOCAL_DB" "$PG_IMAGE" >/dev/null
 ready=0
