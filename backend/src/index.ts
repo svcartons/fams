@@ -7,6 +7,7 @@ import correctionsRoutes from './routes/corrections';
 import auditRoutes from './routes/audit';
 import dashboardRoutes from './routes/dashboard';
 import reportRoutes from './routes/report';
+import advanceRoutes from './routes/advances';
 import settingsRoutes from './routes/settings';
 import shiftsRoutes from './routes/shifts';
 import authRoutes, { stopLoginAttemptPruner } from './routes/auth';
@@ -114,6 +115,7 @@ app.use('/api/dashboard', authenticateToken, dashboardRoutes);
 app.use('/api/report', authenticateToken, reportRoutes);
 app.use('/api/settings', settingsRoutes); // Permission checks are now inside the router
 app.use('/api/shifts', authenticateToken, shiftsRoutes);
+app.use('/api/advances', authenticateToken, authorizeRoles('admin', 'supervisor'), advanceRoutes);
 app.use('/api/review', authenticateToken, authorizeRoles('admin', 'supervisor'), reviewRoutes);
 
 // Root — browsers often probe http://LAPTOP_IP:3007/ before /api/health

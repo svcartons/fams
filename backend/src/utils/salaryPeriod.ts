@@ -4,6 +4,7 @@ import { buildPayrollSettings, computeDailyPayFromSplit, dayRules } from './payr
 import { computeDayWork, dayShiftTimes, splitRegularAndOvertime } from './attendanceCalc';
 import { shiftHours } from './shiftTimes';
 import { calendarDate } from '../modules/punches';
+import { planRecovery, type PayPots } from './advances';
 
 export type SalaryDayBreakdown = {
   date: string;
@@ -35,6 +36,11 @@ export type SalaryWorkerRecord = {
   salary: number;
   tax: number;
   net: number;
+  /** taken back from advances this month */
+  advanceDeducted: number;
+  /** net minus advanceDeducted: what to hand over */
+  finalPay: number;
+  advanceOwed: number;
   isActive: boolean;
   dailyBreakdown: SalaryDayBreakdown[];
 };
@@ -47,6 +53,8 @@ export type SalaryPeriodReport = {
   totalPayout: number;
   totalTax: number;
   totalNet: number;
+  totalAdvance: number;
+  totalFinal: number;
   incompleteDayCount: number;
   records: SalaryWorkerRecord[];
 };
@@ -187,7 +195,7 @@ export async function buildSalaryPeriodReport(opts: {
 
   let incompleteDayCount = 0;
 
-  const records: SalaryWorkerRecord[] = workers
+  const records: SalaryWorkerRecord[] = (workers
     .map((w) => {
       const overrideMap = new Map(
         w.dailyOverrides.map((o) => [
@@ -287,14 +295,24 @@ export async function buildSalaryPeriodReport(opts: {
         tax: parseFloat(totalTax.toFixed(2)),
         net: parseFloat(totalNet.toFixed(2)),
         isActive: w.isActive,
+        advanceDeducted: 0,
+        finalPay: parseFloat(totalNet.toFixed(2)),
+        advanceOwed: 0,
         dailyBreakdown: dailyBreakdown.sort((a, b) => a.date.localeCompare(b.date)),
       };
-    })
+    }) as SalaryWorkerRecord[])
     .filter((r) => r.isActive || r.salary > 0);
+
+  // Advances come off monthly salaries only
+  if (/^\d{4}-\d{2}$/.test(opts.periodLabel || '')) {
+    await applyAdvances(records, opts.periodLabel!, opts.to);
+  }
 
   const totalPayout = records.reduce((sum, r) => sum + r.salary, 0);
   const totalTax = records.reduce((sum, r) => sum + r.tax, 0);
   const totalNet = records.reduce((sum, r) => sum + r.net, 0);
+  const totalAdvance = records.reduce((sum, r) => sum + r.advanceDeducted, 0);
+  const totalFinal = records.reduce((sum, r) => sum + r.finalPay, 0);
 
   return {
     periodLabel: opts.periodLabel || `${opts.from} to ${opts.to}`,
@@ -304,9 +322,91 @@ export async function buildSalaryPeriodReport(opts: {
     totalPayout: parseFloat(totalPayout.toFixed(2)),
     totalTax: parseFloat(totalTax.toFixed(2)),
     totalNet: parseFloat(totalNet.toFixed(2)),
+    totalAdvance: parseFloat(totalAdvance.toFixed(2)),
+    totalFinal: parseFloat(totalFinal.toFixed(2)),
     incompleteDayCount,
     records,
   };
+}
+
+/** Overtime's share of the pay after tax is its share of the gross. */
+function payPots(r: SalaryWorkerRecord): PayPots {
+  const ot = r.salary > 0 ? Math.round((r.net * r.overtimePay * 100) / r.salary) / 100 : 0;
+  return { salary: Math.round((r.net - ot) * 100) / 100, ot };
+}
+
+/**
+ * A finalized month shows what it recorded. An open month shows what finalizing it
+ * now would take, which never counts the same money as another month.
+ */
+async function applyAdvances(records: SalaryWorkerRecord[], period: string, periodEnd: string) {
+  const finalized = await prisma.payrollExport.findFirst({
+    where: { period, finalizedAt: { not: null }, status: 'finalized' },
+  });
+  const advances = await prisma.advance.findMany({ include: { repayments: true, worker: true } });
+  const paise = (rows: { amount: number }[]) => rows.reduce((s, r) => s + Math.round(r.amount * 100), 0);
+
+  for (const record of records) {
+    const mine = advances.filter((a) => a.worker.employeeCode === record.employeeCode);
+    if (!mine.length) continue;
+
+    if (finalized) {
+      const taken = paise(mine.flatMap((a) => a.repayments.filter((r) => r.period === period)));
+      const given = mine.filter((a) => a.date <= periodEnd);
+      const repaidByThen = paise(given.flatMap((a) => a.repayments.filter((r) => r.period <= period)));
+      record.advanceDeducted = taken / 100;
+      record.advanceOwed = (paise(given) - repaidByThen) / 100;
+    } else {
+      const plan = planRecovery(
+        mine.map((a) => ({
+          id: a.id,
+          date: a.date,
+          amount: a.amount,
+          monthlyDeduction: a.monthlyDeduction,
+          takeFrom: a.takeFrom,
+          repaid: paise(a.repayments.filter((r) => r.period !== period)) / 100,
+        })),
+        payPots(record),
+        periodEnd,
+      );
+      record.advanceDeducted = plan.deducted;
+      record.advanceOwed = plan.owed;
+    }
+    record.finalPay = Math.round((record.net - record.advanceDeducted) * 100) / 100;
+  }
+}
+
+/** Write down what a month being finalized takes back. Call before it is marked finalized. */
+export async function recordAdvanceRepayments(period: string, periodEnd: string, records: SalaryWorkerRecord[]) {
+  if (!/^\d{4}-\d{2}$/.test(period)) return;
+  const already = await prisma.payrollExport.findFirst({
+    where: { period, finalizedAt: { not: null }, status: 'finalized' },
+  });
+  // Re-exporting a finalized month keeps what it recorded
+  if (already) return;
+
+  const advances = await prisma.advance.findMany({ include: { repayments: true, worker: true } });
+  const rows = records.flatMap((record) => {
+    if (!record.advanceDeducted) return [];
+    return planRecovery(
+      advances
+        .filter((a) => a.worker.employeeCode === record.employeeCode)
+        .map((a) => ({
+          id: a.id,
+          date: a.date,
+          amount: a.amount,
+          monthlyDeduction: a.monthlyDeduction,
+          takeFrom: a.takeFrom,
+          repaid: a.repayments.filter((r) => r.period !== period).reduce((s, r) => s + r.amount, 0),
+        })),
+      payPots(record),
+      periodEnd,
+    ).lines.map((l) => ({ ...l, period }));
+  });
+  await prisma.$transaction([
+    prisma.advanceRepayment.deleteMany({ where: { period } }),
+    prisma.advanceRepayment.createMany({ data: rows }),
+  ]);
 }
 
 /** Find an active finalized payroll export covering a workDate. */

@@ -454,6 +454,32 @@ export interface WorkerSummary {
 export const getWorkerSummary = (employeeCode: string, month?: string) =>
   fetchJson<WorkerSummary>(`/workers/${employeeCode}/summary${month ? `?month=${month}` : ''}`);
 
+// --- Salary advances ---
+export interface Advance {
+  id: string;
+  employeeCode: string;
+  name: string;
+  date: string;
+  amount: number;
+  monthlyDeduction: number | null;
+  takeFrom: 'salary' | 'ot';
+  note: string | null;
+  repaid: number;
+  owed: number;
+}
+
+export const getAdvances = () => fetchJson<Advance[]>('/advances');
+export const addAdvance = (data: {
+  employeeCode: string;
+  amount: number;
+  monthlyDeduction: number | null;
+  takeFrom: 'salary' | 'ot';
+  date: string;
+  note: string;
+}) => fetchJson<Advance>('/advances', { method: 'POST', body: JSON.stringify(data) });
+export const removeAdvance = (id: string) =>
+  fetchJson<{ message: string }>(`/advances/${id}`, { method: 'DELETE' });
+
 // --- Salary Report ---
 export interface SalaryRecord {
   employeeCode: string;
@@ -471,6 +497,9 @@ export interface SalaryRecord {
   salary: number; // Gross payout
   tax?: number;
   net?: number;
+  advanceDeducted?: number;
+  finalPay?: number;
+  advanceOwed?: number;
   isActive: boolean;
   dailyBreakdown: Array<{
     date: string;
@@ -495,6 +524,8 @@ export interface SalaryReportData {
   totalPayout: number;
   totalTax?: number;
   totalNet?: number;
+  totalAdvance?: number;
+  totalFinal?: number;
   incompleteDayCount?: number;
   finalized?: boolean;
   finalizedAt?: string | null;
