@@ -9,6 +9,9 @@ BEGIN
   END IF;
 END $$;
 
+-- Only company 1 exists here. Re-adding links checks the rows, and row security would hide them from this session.
+SET LOCAL app.company_id = '1';
+
 -- Salary advances back to how they were
 DROP POLICY "company_only" ON "Advance";
 ALTER TABLE "Advance" NO FORCE ROW LEVEL SECURITY;

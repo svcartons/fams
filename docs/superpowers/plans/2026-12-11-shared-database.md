@@ -64,7 +64,7 @@
 3. On the backend's environment: `MULTI_COMPANY` and `REGISTRY_DATABASE_URL` are both unset.
 
 ### 8b. Rehearse on a copy of live data
-1. Write `backend/scripts/rehearse-live-copy.sh` (to build). It asks for the external database URL at a hidden prompt, passes it to `pg_dump` through environment variables (never as an argument), and restores into a throwaway local container owned by a user that cannot bypass row security. It then records row counts and a checksum of every table, runs the migration, compares, runs the undo script, compares again, and migrates once more.
+1. Run `backend/scripts/rehearse-live-copy.sh` (built and tested on a fake live database with sample data; add `--keep` to keep the copy for step 3). It asks for the external database URL at a hidden prompt, passes it to `pg_dump` through environment variables (never as an argument), and restores into a throwaway local container owned by a user that cannot bypass row security. It then records row counts and a checksum of every table, runs the migration, compares, runs the undo script, compares again, and migrates once more.
 2. The owner runs it. Pass: every row unchanged after the migration and after the undo.
 3. Start the new server against the copy; the owner signs in and compares last month's salary report with live. Face photos need the live `BIOMETRIC_ENCRYPTION_KEY`; without it they are blank, which is expected locally.
 4. Delete the container and the dump: they hold real names, password hashes and face data.
@@ -160,3 +160,6 @@ Rehearsed again on the sample data: the changed migration keeps every row, Prism
 
 ## Salary advances added (11 Dec 2026)
 `feat/advances` (svcartons/fams#20) was merged into this branch. `Advance` and `AdvanceRepayment` got `company_id`, same-company links and forced row security, added to the shared database migration and the undo script. The migration was renamed to `20261212000000_shared_database` so it runs after the advance tables exist. Two lookups that assumed one company, and one list-style transaction, were changed. `test:shared` and `test:isolation` now check that companies cannot see, add to or remove each other's advances. All suites pass on PostgreSQL 17. The undo was run on an empty database and the update applied again; with data it has not been rehearsed since this change, which step 8b does on the live copy.
+
+## Rehearsal script (13 Dec 2026)
+`backend/scripts/rehearse-live-copy.sh` was tested against a stand-in live database (PostgreSQL 17, old structure, 25 workers, 150 punches, an advance and a repayment). Its first run found a real fault in the undo script: re-adding the advance links failed while row security hid the workers. The undo now runs as company 1 (`SET LOCAL app.company_id = '1'`, safe because it refuses with more than one company). After that fix the update, the undo (rows and structure identical) and a second update all pass. It has not yet been run against the real live database.
