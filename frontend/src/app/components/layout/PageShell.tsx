@@ -7,14 +7,17 @@ interface PageShellProps {
   actions?: ReactNode;
   children: ReactNode;
   printTitle?: string;
+  className?: string;
+  /** Replaces the standard title block, for a screen that draws its own */
+  heading?: ReactNode;
 }
 
-export function PageShell({ title, description, actions, children, printTitle }: PageShellProps) {
+export function PageShell({ title, description, actions, children, printTitle, className = '', heading }: PageShellProps) {
   return (
-    <div className="fams-page">
+    <div className={`fams-page ${className}`}>
       <PrintHeader title={printTitle ?? title} subtitle={description} />
       <div className="fams-wrap">
-        <header className="fams-page-header flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-6 fams-no-print">
+        {heading !== undefined ? heading : <header className="fams-page-header flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-6 fams-no-print">
           <div>
             <h1 className="text-xl font-semibold text-[var(--text)] tracking-tight">{title}</h1>
             {description && (
@@ -22,7 +25,7 @@ export function PageShell({ title, description, actions, children, printTitle }:
             )}
           </div>
           {actions && <div className="fams-page-actions flex flex-wrap gap-2">{actions}</div>}
-        </header>
+        </header>}
         {children}
       </div>
     </div>
@@ -53,6 +56,22 @@ export function DataPanel({
         </div>
       )}
       {children}
+    </div>
+  );
+}
+
+export function SkeletonRows({ rows = 4, label = 'Loading' }: { rows?: number; label?: string }) {
+  return (
+    <div className="fams-card p-5 space-y-4" role="status" aria-label={label}>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-3" aria-hidden="true">
+          <div className="fams-skeleton w-9 h-9 rounded-full" />
+          <div className="flex-1 space-y-2">
+            <div className="fams-skeleton h-3 w-1/3" />
+            <div className="fams-skeleton h-3 w-2/3" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -89,7 +108,7 @@ export function EmptyState({
   action?: { label: string; onClick?: () => void; to?: string };
 }) {
   return (
-    <div className="py-10 text-center px-4">
+    <div className="fams-empty py-10 text-center px-4">
       <p className="text-[13px] font-medium text-[var(--text)]">{title}</p>
       {description && <p className="text-[12px] text-[var(--muted)] mt-1">{description}</p>}
       {action && (

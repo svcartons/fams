@@ -6,7 +6,8 @@ import { useState, useEffect, useCallback, Fragment } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { getWorkers, getLiveStatus, createWorker, updateWorker, deleteWorker, getShifts, getSettings, createUser, getWorkerSummary, type Worker, type LiveWorker, type Shift, type WorkerSummary } from '../../api/client';
 import { FaceRegistrationModal } from './FaceRegistrationModal';
-import { PageShell, DataPanel, ErrorState } from './layout/PageShell';
+import { Person } from './ui/PersonAvatar';
+import { PageShell, DataPanel, ErrorState, SkeletonRows } from './layout/PageShell';
 import { FormField, FormInput, FormSelect, Modal } from './ui/FormField';
 
 type WorkerWithStatus = Worker & { status: LiveWorker['status'] };
@@ -239,8 +240,8 @@ export function WorkerDirectory() {
 
   if (loading && hasPermission === null) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-[var(--background)]">
-        <div className="w-8 h-8 border-2 border-gray-200 border-t-gray-700 rounded-full animate-spin" />
+      <div className="fams-page">
+        <div className="fams-wrap"><SkeletonRows rows={6} label="Loading workers" /></div>
       </div>
     );
   }
@@ -270,16 +271,14 @@ export function WorkerDirectory() {
         ) : undefined
       }
     >
-        <DataPanel className="mb-6">
-          <div className="p-4 md:p-5 flex flex-row overflow-x-auto no-scrollbar gap-3 md:flex-wrap">
-            {Object.entries(departmentCounts).map(([dept, count]) => (
-              <div key={dept} className="px-3 py-1.5 bg-[var(--accent-soft)] rounded-md border border-[var(--accent-muted)] shrink-0">
-                <span className="text-xs font-semibold text-[var(--text-primary)]">{dept}: </span>
-                <span className="text-xs text-[var(--text-secondary)]">{count}</span>
-              </div>
-            ))}
-          </div>
-        </DataPanel>
+        <div className="fams-stat-bar mb-4">
+          {Object.entries(departmentCounts).map(([dept, count]) => (
+            <div key={dept} className="fams-stat-cell">
+              <p className="fams-stat-value">{count}</p>
+              <p className="fams-stat-label">{dept}</p>
+            </div>
+          ))}
+        </div>
 
         <DataPanel>
           <div className="p-4 border-b border-[var(--border-subtle)] flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -295,7 +294,7 @@ export function WorkerDirectory() {
               />
             </div>
             <div data-tour="btn-view-toggle" className="flex gap-1">
-              <button type="button" onClick={() => setViewMode('grid')} className={`fams-btn fams-btn-outline px-2 ${viewMode === 'grid' ? 'border-[var(--accent)] text-[var(--accent)]' : ''}`}>
+              <button type="button" onClick={() => setViewMode('grid')} aria-label="Card view" aria-pressed={viewMode === 'grid'} className={`fams-btn fams-btn-outline px-2 ${viewMode === 'grid' ? 'border-[var(--accent)] text-[var(--accent)]' : ''}`}>
                 <Grid className="w-4 h-4" />
               </button>
               <button type="button" onClick={() => setViewMode('table')} className={`fams-btn fams-btn-outline px-2 ${viewMode === 'table' ? 'border-[var(--accent)] text-[var(--accent)]' : ''}`}>
@@ -391,57 +390,45 @@ export function WorkerDirectory() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-[var(--gray-50)] border-b border-[var(--gray-200)]">
+              <table className="fams-table">
+                <thead>
                   <tr>
                     <th className="w-10 px-4 py-4" />
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-[var(--gray-600)] uppercase">Worker</th>
-                    <th className="hidden lg:table-cell px-6 py-4 text-left text-xs font-semibold text-[var(--gray-600)] uppercase">Contact</th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-[var(--gray-600)] uppercase">Dept</th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-[var(--gray-600)] uppercase">Status</th>
-                    {isAdmin && <th className="px-6 py-4 text-right text-xs font-semibold text-[var(--gray-600)] uppercase">Actions</th>}
+                    <th className="">Worker</th>
+                    <th className="hidden lg:table-cell ">Contact</th>
+                    <th className="">Dept</th>
+                    <th className="">Status</th>
+                    {isAdmin && <th className="!text-right">Actions</th>}
                     {!isAdmin && (canEnroll || canDelete) && (
-                      <th className="px-6 py-4 text-right text-xs font-semibold text-[var(--gray-600)] uppercase">Actions</th>
+                      <th className="!text-right">Actions</th>
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--gray-100)]">
+                <tbody>
                   {filteredWorkers.map((worker) => (
                     <Fragment key={worker.employeeCode}>
-                    <tr className="hover:bg-[var(--gray-50)] transition-colors group">
+                    <tr className="group">
                       <td className="px-4 py-4">
-                        <button type="button" onClick={() => toggleExpand(worker.employeeCode)} className="p-1 text-[var(--muted)] hover:text-[var(--text)]">
+                        <button type="button" onClick={() => toggleExpand(worker.employeeCode)} aria-label={`Details for ${worker.name}`} aria-expanded={expandedWorker === worker.employeeCode} className="p-1 text-[var(--muted)] hover:text-[var(--text)]">
                           {expandedWorker === worker.employeeCode ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </button>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-[var(--gray-200)] flex items-center justify-center text-[var(--gray-700)] font-bold text-xs overflow-hidden">
-                            {worker.avatarPhoto ? (
-                              <img src={worker.avatarPhoto} alt={worker.name} className="w-full h-full object-cover" />
-                            ) : (
-                              worker.name.split(' ').map(n => n[0]).slice(0, 2).join('')
-                            )}
-                          </div>
-                          <div>
-                            <p className="font-medium text-sm text-[var(--gray-900)]">{worker.name}</p>
-                            <p className="text-[10px] text-[var(--gray-500)]">{worker.employeeCode}</p>
-                          </div>
-                        </div>
+                      <td className="whitespace-nowrap">
+                        <Person name={worker.name} detail={worker.employeeCode} photo={worker.avatarPhoto} />
                       </td>
-                      <td className="hidden lg:table-cell px-6 py-4 whitespace-nowrap text-xs text-[var(--gray-600)]">
+                      <td className="hidden lg:table-cell whitespace-nowrap text-xs text-[var(--gray-600)]">
                         <p>{worker.email || '-'}</p>
                         <p>{worker.phone || '-'}</p>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-[var(--gray-600)]">{worker.department}</td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="whitespace-nowrap text-sm text-[var(--gray-600)]">{worker.department}</td>
+                      <td className="whitespace-nowrap">
                         <StatusBadge status={worker.status} size="sm" />
                       </td>
                       {isAdmin && (
-                        <td className="px-6 py-4 whitespace-nowrap text-right">
+                        <td className="whitespace-nowrap text-right">
                           <div className="flex items-center justify-end gap-1 sm:opacity-0 group-hover:opacity-100 transition-opacity">
                             {canEnroll && (
-                              <button onClick={() => setFaceModalWorker({ id: worker.employeeCode, name: worker.name })} className="p-1.5 text-green-600 hover:bg-green-50 rounded" title="Face Scan">
+                              <button onClick={() => setFaceModalWorker({ id: worker.employeeCode, name: worker.name })} className="fams-row-action" title="Face Scan" aria-label="Face Scan">
                                 <Camera className="w-4 h-4" />
                               </button>
                             )}
@@ -450,17 +437,17 @@ export function WorkerDirectory() {
                                 <ShieldCheck className="w-4 h-4" />
                               </div>
                             ) : (
-                              <button onClick={() => { setGrantAccessWorker(worker); setAccessForm({ username: '', password: '', role: 'supervisor' }); }} className="p-1.5 text-purple-600 hover:bg-purple-50 rounded" title="Grant Dashboard Access">
+                              <button onClick={() => { setGrantAccessWorker(worker); setAccessForm({ username: '', password: '', role: 'supervisor' }); }} className="fams-row-action" title="Grant Dashboard Access" aria-label="Grant Dashboard Access">
                                 <Key className="w-4 h-4" />
                               </button>
                             )}
                             {canEnroll && (
-                              <button onClick={() => openEditModal(worker)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded" title="Edit">
+                              <button onClick={() => openEditModal(worker)} className="fams-row-action" title="Edit" aria-label="Edit">
                                 <Edit2 className="w-4 h-4" />
                               </button>
                             )}
                             {canDelete && (
-                              <button onClick={() => handleDelete(worker.employeeCode)} className="p-1.5 text-red-600 hover:bg-red-50 rounded" title="Delete">
+                              <button onClick={() => handleDelete(worker.employeeCode)} className="fams-row-action is-danger" title="Delete" aria-label="Delete">
                                 <Trash2 className="w-4 h-4" />
                               </button>
                             )}
@@ -468,20 +455,20 @@ export function WorkerDirectory() {
                         </td>
                       )}
                       {!isAdmin && (canEnroll || canDelete) && (
-                        <td className="px-6 py-4 whitespace-nowrap text-right">
+                        <td className="whitespace-nowrap text-right">
                           <div className="flex items-center justify-end gap-1 sm:opacity-0 group-hover:opacity-100 transition-opacity">
                             {canEnroll && (
                               <>
-                                <button onClick={() => setFaceModalWorker({ id: worker.employeeCode, name: worker.name })} className="p-1.5 text-green-600 hover:bg-green-50 rounded" title="Face Scan">
+                                <button onClick={() => setFaceModalWorker({ id: worker.employeeCode, name: worker.name })} className="fams-row-action" title="Face Scan" aria-label="Face Scan">
                                   <Camera className="w-4 h-4" />
                                 </button>
-                                <button onClick={() => openEditModal(worker)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded" title="Edit">
+                                <button onClick={() => openEditModal(worker)} className="fams-row-action" title="Edit" aria-label="Edit">
                                   <Edit2 className="w-4 h-4" />
                                 </button>
                               </>
                             )}
                             {canDelete && (
-                              <button onClick={() => handleDelete(worker.employeeCode)} className="p-1.5 text-red-600 hover:bg-red-50 rounded" title="Delete">
+                              <button onClick={() => handleDelete(worker.employeeCode)} className="fams-row-action is-danger" title="Delete" aria-label="Delete">
                                 <Trash2 className="w-4 h-4" />
                               </button>
                             )}
