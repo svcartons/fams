@@ -220,6 +220,33 @@
 @media (prefers-reduced-motion: reduce) { .rt-pane .fw-kiosk__scr, .rt-pane.is-on .fw-kiosk__scr { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .rt-pane, .rt-a, .ask__words > span, .rt-q, .feat { transition: none; } }
 .nav__logo .brand { display: block; height: 28px; width: auto; }
+
+/* ---- closing band: the call to action beside the first day, then a compact footer ---- */
+#contact { min-height: 0; height: auto; padding-block: clamp(64px, 9vw, 120px) 32px; }
+#contact > .wrap { display: block; height: auto; }
+.finish { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(32px, 6vw, 96px); align-items: center; padding-bottom: clamp(48px, 7vw, 96px); margin-bottom: clamp(40px, 5vw, 64px); border-bottom: 1px solid var(--line); }
+.finish h2 { max-width: 14ch; font-size: clamp(40px, 5.6vw, 76px); line-height: 1.02; text-wrap: balance; margin: 0; }
+.finish__text > p { margin: 20px 0 0; max-width: 44ch; font-size: 18px; line-height: 1.55; text-wrap: pretty; }
+.finish__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 28px; margin-top: 36px; }
+.finish__actions .btn { width: auto; min-width: 200px; align-self: auto; }
+.finish__link { font-weight: 500; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; border-radius: 4px; }
+.finish__link:hover { text-decoration-thickness: 2px; }
+.finish__link:focus-visible, #contact a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.finish__steps { list-style: none; margin: 0; padding: 8px 0; border-radius: 20px; background: rgb(255 255 255 / .62); border: 1px solid rgb(15 23 42 / .08); box-shadow: 0 20px 40px -24px rgb(15 23 42 / .25); }
+.finish__steps li { display: flex; gap: 16px; align-items: flex-start; padding: 20px 24px; }
+.finish__steps li + li { border-top: 1px solid rgb(15 23 42 / .08); }
+.finish__n { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #1d4ed8; color: #fff; font: 500 14px/32px var(--font-text); text-align: center; font-variant-numeric: tabular-nums; }
+.finish__steps b { display: block; font-weight: 500; font-size: 17px; line-height: 1.3; color: #0f172a; }
+.finish__steps span:not(.finish__n) { display: block; margin-top: 4px; font-size: 15px; line-height: 1.5; color: #465267; }
+.footer__grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 3fr) minmax(0, 3fr); gap: 40px; }
+.footer__brand .brand { height: 36px; width: auto; }
+.footer__brand .footer__lede { margin-top: 20px; font-size: 18px; max-width: 28ch; }
+#contact .footer__col h3 { margin: 0 0 16px; font-size: 14px; font-weight: 500; color: #465267; }
+#contact .footer__col ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 15px; }
+#contact .footer__col a:hover { text-decoration: underline; text-underline-offset: 3px; }
+#contact .footer__legal { margin-top: clamp(40px, 5vw, 64px); padding-top: 24px; border-top: 1px solid var(--line); font-size: 14px; color: #465267; }
+@media (max-width: 899px) { .finish { grid-template-columns: minmax(0, 1fr); } .finish h2 { max-width: 16ch; } .footer__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .footer__brand { grid-column: 1 / -1; } }
+@media (max-width: 639px) { .finish__steps li { padding: 16px 18px; } .finish__actions .btn { width: 100%; } }
 </style>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
@@ -414,24 +441,33 @@
 
 <footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
   <div class="wrap">
-    <div class="closing__cta close--type">
-      <div class="section-head">
+    <div class="finish">
+      <div class="finish__text">
         <h2 id="close-h">Put FAMS at your factory entrance</h2>
         <p>Sign in, add your workers and their shifts, and take the first check-in the same day.</p>
+        <div class="finish__actions">
+          <a class="btn btn--primary btn--xl" href="/login">Sign in<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+          <a class="finish__link" href="#features">See what it does</a>
+        </div>
       </div>
-      <a class="btn btn--primary btn--xl btn--wide" href="/login">Sign in<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      <ol class="finish__steps" aria-label="Your first day with FAMS">
+        <li><span class="finish__n" aria-hidden="true">1</span><div><b>Add your workers and shifts</b><span>Enter each worker and the shift they work, including night shifts.</span></div></li>
+        <li><span class="finish__n" aria-hidden="true">2</span><div><b>Put a tablet at the entrance</b><span>Any tablet or phone with a front camera and a web browser.</span></div></li>
+        <li><span class="finish__n" aria-hidden="true">3</span><div><b>Take the first check-in</b><span>Workers look at the camera. Hours and overtime count from that moment.</span></div></li>
+      </ol>
     </div>
     <div class="closing__links">
-      <div class="grid">
-        <div class="span-6 stack-4">
-          <a class="nav__logo" href="#top"><img class="brand" src="/images/fams-logo.png" width="720" height="183" alt="FAMS"></a>
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <a class="nav__logo" href="#top" aria-label="FAMS, back to the top"><img class="brand" src="/images/fams-logo.png" width="720" height="183" alt="FAMS"></a>
           <p class="footer__lede">Face check-in, attendance and payroll for factories.</p>
         </div>
-        <div class="span-3 start-7 footer__col"><h3>Product</h3><ul><li><a href="#gate">Entrance check-in</a></li><li><a href="#pay">Pay</a></li><li><a href="#features">Features</a></li></ul></div>
-        <div class="span-3 footer__col"><h3>Help</h3><ul><li><a href="#faq">Questions</a></li><li><a href="/privacy">Privacy policy</a></li></ul></div>
+        <nav class="footer__col" aria-label="Product"><h3>Product</h3><ul><li><a href="#gate">Entrance check-in</a></li><li><a href="#pay">Pay</a></li><li><a href="#features">Features</a></li></ul></nav>
+        <nav class="footer__col" aria-label="Help"><h3>Help</h3><ul><li><a href="#faq">Questions</a></li><li><a href="/privacy">Privacy policy</a></li><li><a href="/login">Sign in</a></li></ul></nav>
       </div>
       <div class="footer__legal">
         <span>&copy; 2026 <span translate="no">Sri Vigneshwara Packaging</span></span>
+        <span>Made for factories in India</span>
       </div>
     </div>
   </div>
