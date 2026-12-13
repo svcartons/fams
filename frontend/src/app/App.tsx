@@ -20,6 +20,7 @@ const Setup = React.lazy(() => import('./components/Setup').then(m => ({ default
 const Landing = React.lazy(() => import('./components/landing/Landing').then(m => ({ default: m.Landing })));
 const PunchReview = React.lazy(loadPunchReview);
 const Privacy = React.lazy(() => import('./components/Privacy').then(m => ({ default: m.Privacy })));
+const NotFound = React.lazy(() => import('./components/NotFound').then(m => ({ default: m.NotFound })));
 const OwnerDashboard = React.lazy(() => import('../modules/owner/OwnerDashboard').then(m => ({ default: m.OwnerDashboard })));
 
 function AuthRedirect({ children }: { children: React.ReactNode }) {
@@ -106,7 +107,7 @@ export default function App() {
             <Route path="/settings" element={<AdminGate><Settings /></AdminGate>} />
           </Route>
 
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
     </div>
