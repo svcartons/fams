@@ -266,6 +266,23 @@
 .ex__chip--in { background: #e3f4ea; color: #146c35; } .ex__chip--late { background: #fdf0dc; color: #8f4a0a; }
 .ex__chip--check { background: #fdf0dc; color: #8f4a0a; } .ex__chip--off { background: #fbe6e6; color: #9b1c1c; }
 @media (max-width: 799px) { .ex { grid-template-columns: minmax(0, 1fr); gap: 14px; } .ex__arrow { transform: rotate(90deg); } }
+
+/* ---- who it is for, and the data promise ---- */
+#who, #data { min-height: 0; height: auto; }
+#who > .wrap, #data > .wrap { height: auto; }
+#who .section-head, #data .section-head { max-width: 760px; margin-bottom: clamp(32px, 4vw, 56px); }
+#who h2, #data h2 { text-wrap: balance; }
+.whogrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-top: 1px solid rgb(15 23 42 / .12); }
+.who { padding: 28px 24px 8px 0; }
+.who + .who { padding-left: 24px; border-left: 1px solid rgb(15 23 42 / .12); }
+.who h3 { margin: 0 0 12px; font-size: 22px; letter-spacing: -0.02em; }
+.who p { margin: 0; font-size: 16px; line-height: 1.55; color: #465267; text-wrap: pretty; }
+.datagrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.dat { padding: 28px 28px 32px; border-radius: 20px; background: var(--p-inv-surface); border: 1px solid rgb(255 255 255 / .08); }
+.dat h3 { margin: 0 0 10px; font-size: 22px; line-height: 1.25; letter-spacing: -0.02em; text-wrap: balance; }
+.dat p { margin: 0; font-size: 16px; line-height: 1.55; color: #c3c9d6; max-width: 48ch; text-wrap: pretty; }
+@media (max-width: 1023px) { .whogrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .who:nth-child(odd) { padding-left: 0; border-left: 0; } .who:nth-child(n+3) { border-top: 1px solid rgb(15 23 42 / .12); margin-top: 20px; padding-top: 28px; } }
+@media (max-width: 639px) { .whogrid, .datagrid { grid-template-columns: minmax(0, 1fr); } .who, .who + .who { padding: 24px 0; border-left: 0; } .who + .who { border-top: 1px solid rgb(15 23 42 / .12); margin-top: 0; } .who:nth-child(n+3) { margin-top: 0; } }
 </style>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
@@ -300,7 +317,7 @@
         <a class="pill" href="#gate"><span>One tablet at the entrance</span><span class="muted">See a check-in</span></a>
         <h1 id="hero-h">Attendance and payroll for factories</h1>
         <p class="hero__lead">Workers check in by face at a tablet at the entrance. FAMS counts hours, overtime and advances, and gives you the amount to pay at month end.</p>
-        <div class="btn-row"><a class="btn btn--primary" href="/login">Sign in</a><a class="btn btn--secondary" href="#pay">See the pay screen</a></div>
+        <div class="btn-row"><a class="btn btn--primary" href="#contact" data-todo="pilot-contact">Request a pilot</a><a class="btn btn--secondary" href="/login">Sign in</a></div>
       </div>
       <div class="hero__window" role="img" aria-label="The FAMS Today screen: workers checked in at the entrance this morning, with one new check-in arriving">
         <div class="ly-piece fw fw-today" aria-hidden="true">
@@ -469,6 +486,36 @@
     </div>
   </section>
 
+  <section class="section" id="who" aria-labelledby="who-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="who-h">Made for factories that run on shifts</h2>
+        <p>Everyone who touches attendance and pay gets the screen they need, and nothing more.</p>
+      </div>
+      <div class="whogrid">
+        <article class="who"><h3>Owners</h3><p>See who is in right now, who is late, and what the month will cost, without waiting for the accounts team.</p></article>
+        <article class="who"><h3>Supervisors</h3><p>Check the doubtful punches and fix a missed check-out, with each worker’s day in front of you.</p></article>
+        <article class="who"><h3>Accountants</h3><p>Open the month, see each worker’s days, overtime and advance, then export it as a CSV file.</p></article>
+        <article class="who"><h3>Workers</h3><p>Look at the camera at the entrance. No card to forget, no friend to clock in for them.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-inverse" id="data" aria-labelledby="data-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="data-h">Your workers’ data stays yours</h2>
+        <p>Face photos and pay are sensitive. FAMS is built to keep them that way.</p>
+      </div>
+      <div class="datagrid">
+        <article class="dat"><h3>Kept apart, factory by factory</h3><p>Each factory sees only its own workers, punches and pay. The database itself enforces it, not just the screens.</p></article>
+        <article class="dat"><h3>Face photos are encrypted</h3><p>Stored face photos are encrypted, and the tablet asks for a blink and a head turn, so a printed photo does not work.</p></article>
+        <article class="dat"><h3>Every change leaves a record</h3><p>Corrections, approvals and advances are logged with who made them and when.</p></article>
+        <article class="dat"><h3>Old face data is cleared</h3><p>Face data of workers who have left is removed after a number of days you set.</p></article>
+      </div>
+    </div>
+  </section>
+
   <section class="section" id="faq" aria-labelledby="faq-h">
     <div class="wrap" data-rotate="3000">
       <h2 id="faq-h" class="ask" aria-label="Questions about FAMS">Questions about <span class="ask__words" aria-hidden="true"><span data-word>the tablet</span><span data-word>the internet</span><span data-word>photo tricks</span><span data-word>overtime</span><span data-word>your accountant</span></span></h2>
@@ -501,7 +548,7 @@
         <p>Sign in, add your workers and their shifts, and take the first check-in the same day.</p>
         <div class="finish__actions">
           <a class="btn btn--primary btn--xl" href="/login">Sign in<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-          <a class="finish__link" href="#features">See what it does</a>
+          <a class="btn btn--secondary btn--xl" href="#contact" data-todo="pilot-contact">Request a pilot</a><a class="finish__link" href="#features">See what it does</a>
         </div>
       </div>
       <ol class="finish__steps" aria-label="Your first day with FAMS">
