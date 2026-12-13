@@ -247,6 +247,25 @@
 #contact .footer__legal { margin-top: clamp(40px, 5vw, 64px); padding-top: 24px; border-top: 1px solid var(--line); font-size: 14px; color: #465267; }
 @media (max-width: 899px) { .finish { grid-template-columns: minmax(0, 1fr); } .finish h2 { max-width: 16ch; } .footer__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .footer__brand { grid-column: 1 / -1; } }
 @media (max-width: 639px) { .finish__steps li { padding: 16px 18px; } .finish__actions .btn { width: 100%; } }
+
+/* ---- examples: a situation on the floor, then what FAMS does ---- */
+#examples { min-height: 0; height: auto; }
+#examples > .wrap { height: auto; }
+#examples .section-head { max-width: 820px; margin-bottom: clamp(32px, 4vw, 56px); }
+#examples h2 { text-wrap: balance; }
+.exlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ex { display: grid; grid-template-columns: minmax(0, 5fr) auto minmax(0, 6fr); gap: clamp(16px, 3vw, 40px); align-items: center; padding: 20px clamp(20px, 3vw, 32px); border-radius: 18px; background: #fff; border: 1px solid rgb(15 23 42 / .08); transition: border-color 200ms ease, box-shadow 200ms ease; }
+.ex:hover { border-color: rgb(29 78 216 / .35); box-shadow: 0 12px 32px -20px rgb(15 23 42 / .35); }
+.ex__time { display: inline-block; margin-bottom: 6px; font-size: 14px; font-weight: 500; color: #1d4ed8; font-variant-numeric: tabular-nums; }
+.ex p { margin: 0; text-wrap: pretty; }
+.ex__what p { font-size: clamp(18px, 1.7vw, 22px); line-height: 1.3; font-weight: 500; letter-spacing: -0.015em; color: #0f172a; }
+.ex__arrow { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #eef2fb; color: #1d4ed8; }
+.ex__does { display: grid; gap: 8px; justify-items: start; }
+.ex__does p { font-size: 16px; line-height: 1.5; color: #465267; max-width: 46ch; }
+.ex__chip { display: inline-flex; align-items: center; height: 26px; padding: 0 12px; border-radius: 99px; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; background: #eef1f6; color: #3b475c; }
+.ex__chip--in { background: #e3f4ea; color: #146c35; } .ex__chip--late { background: #fdf0dc; color: #8f4a0a; }
+.ex__chip--check { background: #fdf0dc; color: #8f4a0a; } .ex__chip--off { background: #fbe6e6; color: #9b1c1c; }
+@media (max-width: 799px) { .ex { grid-template-columns: minmax(0, 1fr); gap: 14px; } .ex__arrow { transform: rotate(90deg); } }
 </style>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
@@ -412,6 +431,41 @@
           </div>
         </article>
       </div>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="examples" aria-labelledby="examples-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="examples-h">What happens on the floor, and what FAMS does about it</h2>
+      </div>
+      <ol class="exlist">
+        <li class="ex">
+          <div class="ex__what"><span class="ex__time">7:55 am</span><p>Wi-Fi drops while Anand checks in</p></div>
+          <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div class="ex__does"><span class="ex__chip ex__chip--off">Waiting to send</span><p>The tablet keeps the punch and sends it when the connection is back.</p></div>
+        </li>
+        <li class="ex">
+          <div class="ex__what"><span class="ex__time">8:58 am</span><p>Ravi checks in on the 8:00 am morning shift</p></div>
+          <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div class="ex__does"><span class="ex__chip ex__chip--late">Late 58 min</span><p>Marked late on the Today screen, with the time he arrived.</p></div>
+        </li>
+        <li class="ex">
+          <div class="ex__what"><span class="ex__time">7:58 am</span><p>Meena checks in, the light is low and the face match is 71%</p></div>
+          <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div class="ex__does"><span class="ex__chip ex__chip--check">To check</span><p>Her photo goes to your supervisor, who accepts or rejects the punch.</p></div>
+        </li>
+        <li class="ex">
+          <div class="ex__what"><span class="ex__time">8:00 pm</span><p>Ravi works the night shift and leaves at 6:00 am</p></div>
+          <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div class="ex__does"><span class="ex__chip ex__chip--in">10 December</span><p>Counted as one working day: 8 hours, plus 1 hour overtime past the shift end.</p></div>
+        </li>
+        <li class="ex">
+          <div class="ex__what"><span class="ex__time">Month end</span><p>Ravi took ₹4,000 and pays it back ₹2,000 a month</p></div>
+          <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div class="ex__does"><span class="ex__chip ex__chip--out">−₹2,000</span><p>Taken off December pay, from salary. ₹2,000 left to pay back.</p></div>
+        </li>
+      </ol>
     </div>
   </section>
 
