@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /welcome/
+Allow: /privacy
+Disallow: /api/
+Disallow: /kiosk
+
+Sitemap: https://fams-azure.vercel.app/sitemap.xml
