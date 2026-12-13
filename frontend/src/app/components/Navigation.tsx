@@ -126,7 +126,7 @@ export function Navigation() {
     <>
       <header className="fams-mobile-topbar md:hidden">
         <div className="fams-mobile-topbar-brand">
-          <span className="fams-mobile-topbar-mark" aria-hidden="true">F</span>
+          <img className="fams-mobile-topbar-mark" src="/images/fams-app-icon.png" alt="" width="36" height="36" />
           <div className="min-w-0">
             <p className="fams-mobile-topbar-product truncate">{user?.companyName ?? 'FAMS'}</p>
             <p className="fams-mobile-topbar-title">{mobilePageTitle}</p>
@@ -152,7 +152,6 @@ export function Navigation() {
         </div>
 
         <nav className="flex-1 py-3 overflow-y-auto no-scrollbar">
-          <p className="px-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">Menu</p>
           {mainNav.map(item => (
             <NavItem key={item.to} {...item} badge={badgeFor(item.to)} />
           ))}

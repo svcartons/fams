@@ -1,3 +1,4 @@
+import { Person } from './ui/PersonAvatar';
 import { Download, Edit2, Check, X, ChevronDown, ChevronUp, Lock, Unlock } from 'lucide-react';
 import { useState, useEffect, Fragment } from 'react';
 import { toast } from 'sonner';
@@ -309,7 +310,7 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
       {incompleteDayCount > 0 && (
         <div className="fams-alert fams-alert-warning mb-4" role="status">
           <p>{incompleteDayCount} incomplete day(s) this month (checked in without checkout). Fix these before finalizing.</p>
-          <ul className="mt-1">
+          <ul className="mt-1 max-h-24 overflow-y-auto" tabIndex={0} aria-label="Incomplete days">
             {missing.map((m) => (
               <li key={`${m.employeeCode}-${m.date}`}>
                 {m.name} ({m.employeeCode}) · {new Date(`${m.date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
@@ -320,14 +321,14 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
           <Link to="/review" className="underline font-medium">Open Review</Link>
         </div>
       )}
-      <div className="fams-stat-bar mb-4 sm:!grid-cols-4">
+      <div className="fams-stat-bar mb-4">
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg">{loading ? '—' : records.length}</p>
-          <p className="fams-stat-label">Workers</p>
+          <p className="fams-stat-label">workers</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg">{loading ? '—' : totalRegHours.toFixed(1)}</p>
-          <p className="fams-stat-label">Regular hrs</p>
+          <p className="fams-stat-label">regular hours</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg">
@@ -339,31 +340,31 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
           <p className="fams-stat-value text-lg fams-mono">
             {loading ? '—' : `${sym}${totalPayout.toLocaleString('en-IN')}`}
           </p>
-          <p className="fams-stat-label">Gross</p>
+          <p className="fams-stat-label">gross</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg fams-mono">
             {loading ? '—' : `${sym}${totalTax.toLocaleString('en-IN')}`}
           </p>
-          <p className="fams-stat-label">Tax (flat %)</p>
+          <p className="fams-stat-label">tax (flat %)</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg fams-mono">
             {loading ? '—' : `${sym}${totalNet.toLocaleString('en-IN')}`}
           </p>
-          <p className="fams-stat-label">Net</p>
+          <p className="fams-stat-label">net</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg fams-mono">
             {loading ? '—' : `${sym}${totalAdvance.toLocaleString('en-IN')}`}
           </p>
-          <p className="fams-stat-label">Advances taken off</p>
+          <p className="fams-stat-label">advances taken off</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg fams-mono">
             {loading ? '—' : `${sym}${totalFinal.toLocaleString('en-IN')}`}
           </p>
-          <p className="fams-stat-label">Final to pay</p>
+          <p className="fams-stat-label">to pay</p>
         </div>
       </div>
 
@@ -412,7 +413,8 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
                           onClick={() =>
                             setExpandedId(expandedId === record.employeeCode ? null : record.employeeCode)
                           }
-                          className="fams-btn fams-btn-outline px-1.5 py-1"
+                          className="fams-btn fams-btn-ghost !h-8 !w-8 !p-0"
+                          aria-label={`${expandedId === record.employeeCode ? 'Hide' : 'Show'} days for ${record.name}`}
                         >
                           {expandedId === record.employeeCode ? (
                             <ChevronUp className="w-4 h-4" />
@@ -422,8 +424,7 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
                         </button>
                       </td>
                       <td>
-                        <p className="font-medium">{record.name}</p>
-                        <p className="fams-mono text-[11px] text-[var(--muted)]">{record.employeeCode}</p>
+                        <Person name={record.name} detail={record.employeeCode} />
                       </td>
                       <td className="fams-mono">{(record.totalRegularHours ?? 0).toFixed(1)}</td>
                       <td>

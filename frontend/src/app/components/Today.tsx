@@ -8,8 +8,9 @@ import {
   type LiveWorker,
 } from '../../api/client';
 import { PageShell, DataPanel, ErrorState, EmptyState } from './layout/PageShell';
-import { StatusBadge } from './StatusBadge';
 import { SetupChecklist } from './SetupChecklist';
+import { StatusBadge } from './StatusBadge';
+import { Avatar, Person } from './ui/PersonAvatar';
 import { DataTable, type DataTableColumn } from './ui/DataTable';
 import { downloadCsv } from './ui/csv';
 import { PrintButton } from './ui/PrintButton';
@@ -249,34 +250,19 @@ export function Today() {
       sortable: true,
       sortValue: row => row.name,
       render: row => (
-        <>
-          <p className="font-medium">{row.name}</p>
-          <p className="fams-mono text-[11px] text-[var(--muted)]">{row.id}</p>
-        </>
+        <Person name={row.name} detail={`${row.id} · ${row.department}`} />
       ),
-    },
-    {
-      id: 'dept',
-      header: 'Department',
-      sortable: true,
-      sortValue: row => row.department,
-      render: row => <span className="text-[var(--muted)]">{row.department}</span>,
-    },
-    {
-      id: 'status',
-      header: 'Status',
-      sortable: true,
-      sortValue: row => row.status,
-      render: row => <StatusBadge status={row.status as any} size="sm" />,
     },
     {
       id: 'since',
       header: 'Since',
       sortable: true,
       sortValue: row => row.lastEvent ?? '',
+      className: 'fams-col-since',
+      cellClassName: 'fams-col-since',
       render: row => (
-        <span className="fams-mono text-[12px]">
-          {row.lastEvent ? new Date(row.lastEvent).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+        <span className="text-[var(--muted)]">
+          {row.lastEvent ? new Date(row.lastEvent).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '—'}
         </span>
       ),
     },
@@ -285,23 +271,30 @@ export function Today() {
       header: 'Duration',
       sortable: true,
       sortValue: row => row.durationMins,
+      className: 'fams-col-duration',
+      cellClassName: 'fams-col-duration',
       render: row => (
-        <span className={`fams-mono text-[12px] font-medium ${row.durationMins > 20 && row.status.includes('break') ? 'text-[var(--danger)]' : ''}`}>
+        <span className={row.durationMins > 20 && row.status.includes('break') ? 'text-[var(--danger)] font-medium' : 'text-[var(--muted)]'}>
           {row.duration}
         </span>
       ),
     },
     {
-      id: 'flag',
-      header: 'Flag',
+      id: 'status',
+      header: 'Status',
+      sortable: true,
+      sortValue: row => row.status,
+      className: '!text-right',
+      cellClassName: 'text-right',
       render: row => {
-        const flags = getWorkerFlags(row, missedPunchIds);
-        if (flags.length === 0) return <span className="text-[12px] text-[var(--muted)]">—</span>;
+        // "Absent" is already the status chip
+        const flags = getWorkerFlags(row, missedPunchIds).filter(f => f.label !== 'Absent');
         return (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap justify-end gap-1.5">
             {flags.map(f => (
-              <span key={f.label} className={`fams-flag fams-flag-${f.kind}`}>{f.label}</span>
+              <span key={f.label} className="fams-chip is-late">{f.label}</span>
             ))}
+            <StatusBadge status={row.status as any} />
           </div>
         );
       },
@@ -336,188 +329,57 @@ export function Today() {
 
   return (
     <PageShell
+      className="fams-today"
       title="Today"
-      description="Who is on site, what needs attention, and what changed recently."
       printTitle="FAMS — Today"
-      actions={
-        <>
-          <PrintButton />
-          <button
-            type="button"
-            onClick={() => exportRosterCsv(filtered, missedPunchIds)}
-            disabled={filtered.length === 0}
-            className="fams-btn fams-btn-outline"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export
-          </button>
-          <button type="button" onClick={fetchAll} disabled={loading} data-tour="btn-refresh" className="fams-btn fams-btn-outline">
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-        </>
-      }
+      heading={null}
     >
       {isAdmin && <SetupChecklist setup={dashboard?.setup} />}
-      <div className="fams-context-bar">
-        <span><strong>{dateLabel}</strong></span>
-        {activeShift && (
-          <span>
-            Shift: <strong>{activeShift.name}</strong> ({activeShift.startTime}–{activeShift.endTime})
-          </span>
-        )}
-        <span className="fams-mono text-[12px]" style={{ color: connected ? 'var(--success)' : 'var(--muted)' }}>
-          {connected ? 'Live feed active' : 'Live feed unavailable'}
-        </span>
-        {lastUpdatedAt && (
-          <span className="fams-mono text-[12px] text-[var(--muted)]">
-            Updated {lastUpdatedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-          </span>
-        )}
-      </div>
 
-      <div className="fams-sticky-bar">
-        <div data-tour="kpi-grid" className="fams-stat-bar">
-          {statFilters.map(s => {
-            const isAttendance = s.label === 'Attendance';
-            const isExpected = s.label === 'Expected';
-            const isActive = !isAttendance && !isExpected && statusFilter === s.value;
-
-            if (isAttendance || isExpected) {
-              return (
-                <div key={s.label} className="fams-stat-cell">
-                  <p className="fams-stat-value" style={s.accent ? { color: s.accent } : undefined}>{s.count}</p>
-                  <p className="fams-stat-label">{s.label}</p>
-                </div>
-              );
-            }
-
-            return (
+      <div className="fams-today-grid">
+        <section id="workforce-roster" className="fams-window" data-tour="worker-table">
+          <header className="fams-window-bar">
+            <h1>Today</h1>
+            <p>· {dateLabel}</p>
+            <div className="fams-window-actions fams-no-print">
+              <PrintButton />
               <button
-                key={s.label}
                 type="button"
-                className="fams-stat-cell-btn"
-                data-active={isActive}
-                onClick={() => setStatusFilter(prev => (prev === s.value ? 'all' : s.value))}
-                aria-pressed={isActive}
+                onClick={() => exportRosterCsv(filtered, missedPunchIds)}
+                disabled={filtered.length === 0}
+                className="fams-btn fams-btn-outline"
               >
-                <p className="fams-stat-value" style={s.accent ? { color: s.accent } : undefined}>{s.count}</p>
-                <p className="fams-stat-label">{s.label}</p>
+                <Download className="w-3.5 h-3.5" />
+                Export
               </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-6">
-        <DataPanel title="Requires action" className="lg:col-span-1" data-tour="panel-alerts">
-          {exceptions.length === 0 ? (
-            <EmptyState
-              title="No exceptions"
-              description="All shifts are within normal parameters."
-              action={{ label: 'View full roster', onClick: scrollToRoster }}
-            />
-          ) : (
-            <div>
-              {exceptions.map(ex => {
-                const content = (
-                  <>
-                    <span className={`fams-dot fams-dot-${ex.type}`} />
-                    <span className="text-[var(--text)] leading-snug">{ex.text}</span>
-                  </>
-                );
-
-                if (ex.id === 'corrections') {
-                  return (
-                    <Link key={ex.id} to="/corrections" className="fams-exception-btn">
-                      {content}
-                    </Link>
-                  );
-                }
-
-                if (ex.action) {
-                  return (
-                    <button key={ex.id} type="button" onClick={ex.action} className="fams-exception-btn">
-                      {content}
-                    </button>
-                  );
-                }
-
-                return (
-                  <div key={ex.id} className="fams-exception">
-                    {content}
-                  </div>
-                );
-              })}
+              <button type="button" onClick={fetchAll} disabled={loading} data-tour="btn-refresh" className="fams-btn fams-btn-primary">
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                Refresh
+              </button>
             </div>
-          )}
-        </DataPanel>
+          </header>
 
-        <DataPanel title="Shift status" className="lg:col-span-1" data-tour="shift-status">
-          {!activeShift ? (
-            <EmptyState
-              title="No shift configured"
-              description="Configure shifts to track capacity and variance."
-              action={isAdmin ? { label: 'Open settings', to: '/settings' } : undefined}
-            />
-          ) : (
-            <dl className="divide-y divide-[var(--border)]">
-              {[
-                { label: 'Expected capacity', value: activeShift.capacity },
-                { label: 'Present on shift', value: activeShift.present },
-                { label: 'Variance', value: shiftVariance != null ? (shiftVariance >= 0 ? `+${shiftVariance}` : shiftVariance) : '—' },
-              ].map(row => (
-                <div key={row.label} className="flex items-center justify-between px-4 py-3 text-[13px]">
-                  <dt className="text-[var(--muted)]">{row.label}</dt>
-                  <dd className="font-semibold fams-mono">{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </DataPanel>
+          <div className="fams-summary" data-tour="kpi-grid">
+            {statFilters.map(s => {
+              const content = (
+                <>
+                  <b style={s.accent ? { color: s.accent } : undefined}>{s.count}</b> {s.label.toLowerCase()}
+                </>
+              );
+              if (s.label === 'Attendance' || s.label === 'Expected') return <span key={s.label}>{content}</span>;
+              return (
+                <button
+                  key={s.label}
+                  type="button"
+                  aria-pressed={statusFilter === s.value}
+                  onClick={() => setStatusFilter(prev => (prev === s.value ? 'all' : s.value))}
+                >
+                  {content}
+                </button>
+              );
+            })}
+          </div>
 
-        <DataPanel title="Recent events" className="lg:col-span-1 lg:row-span-1" data-tour="panel-activity">
-          {!dashboard?.recentActivity?.length ? (
-            <EmptyState
-              title="No events yet today"
-              description="Check-ins and breaks will appear here as workers scan."
-              action={{ label: 'Refresh', onClick: fetchAll }}
-            />
-          ) : (
-            <div className="fams-table-scroll overflow-x-auto">
-            <table className="fams-table">
-              <thead>
-                <tr>
-                  <th>Worker</th>
-                  <th>Action</th>
-                  <th>Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dashboard.recentActivity.slice(0, 6).map((a: any, i: number) => (
-                  <tr key={i}>
-                    <td className="font-medium">{a.worker}</td>
-                    <td className="text-[var(--muted)]">{a.action}</td>
-                    <td className="fams-mono text-[12px]">{a.time}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </div>
-          )}
-        </DataPanel>
-      </div>
-
-      <DataPanel
-        id="workforce-roster"
-        title="Workforce roster"
-        action={
-          <span className="text-[12px] text-[var(--muted)] fams-mono">
-            {filtered.length} of {workers.length}
-          </span>
-        }
-        data-tour="worker-table"
-      >
         <DataTable
           columns={rosterColumns}
           data={filtered}
@@ -560,7 +422,105 @@ export function Today() {
           }
           footer={`${filtered.length} of ${workers.length} workers`}
         />
-      </DataPanel>
+        </section>
+
+        <aside className="fams-today-side">
+        <DataPanel title="Requires action" data-tour="panel-alerts">
+          {exceptions.length === 0 ? (
+            <EmptyState
+              title="No exceptions"
+              description="All shifts are within normal parameters."
+              action={{ label: 'View full roster', onClick: scrollToRoster }}
+            />
+          ) : (
+            <div>
+              {exceptions.map(ex => {
+                const content = (
+                  <>
+                    <span className={`fams-dot fams-dot-${ex.type}`} />
+                    <span className="text-[var(--text)] leading-snug">{ex.text}</span>
+                  </>
+                );
+
+                if (ex.id === 'corrections') {
+                  return (
+                    <Link key={ex.id} to="/corrections" className="fams-exception-btn">
+                      {content}
+                    </Link>
+                  );
+                }
+
+                if (ex.action) {
+                  return (
+                    <button key={ex.id} type="button" onClick={ex.action} className="fams-exception-btn">
+                      {content}
+                    </button>
+                  );
+                }
+
+                return (
+                  <div key={ex.id} className="fams-exception">
+                    {content}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </DataPanel>
+
+        <DataPanel title="Shift status" data-tour="shift-status">
+          {!activeShift ? (
+            <EmptyState
+              title="No shift configured"
+              description="Configure shifts to track capacity and variance."
+              action={isAdmin ? { label: 'Open settings', to: '/settings' } : undefined}
+            />
+          ) : (
+            <dl className="divide-y divide-[var(--border)]">
+              {[
+                { label: 'Expected capacity', value: activeShift.capacity },
+                { label: 'Present on shift', value: activeShift.present },
+                { label: 'Variance', value: shiftVariance != null ? (shiftVariance >= 0 ? `+${shiftVariance}` : shiftVariance) : '—' },
+              ].map(row => (
+                <div key={row.label} className="flex items-center justify-between px-4 py-3 text-[13px]">
+                  <dt className="text-[var(--muted)]">{row.label}</dt>
+                  <dd className="font-semibold fams-mono">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </DataPanel>
+
+        <DataPanel title="Recent events" data-tour="panel-activity">
+          {!dashboard?.recentActivity?.length ? (
+            <EmptyState
+              title="No events yet today"
+              description="Check-ins and breaks will appear here as workers scan."
+              action={{ label: 'Refresh', onClick: fetchAll }}
+            />
+          ) : (
+            <ul>
+              {dashboard.recentActivity.slice(0, 6).map((a: any, i: number) => (
+                <li key={i} className="fams-event">
+                  <Avatar name={a.worker} />
+                  <span>
+                    <b>{a.worker}</b>
+                    <small>{a.action}</small>
+                  </span>
+                  <time>{a.time}</time>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DataPanel>
+
+          <p className="fams-today-foot">
+            {activeShift && <>{activeShift.name} shift, {activeShift.startTime}–{activeShift.endTime} · </>}
+            <span style={connected ? { color: 'var(--success)' } : undefined}>{connected ? 'Live' : 'Live feed unavailable'}</span>
+            {lastUpdatedAt && <> · updated {lastUpdatedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</>}
+          </p>
+        </aside>
+      </div>
     </PageShell>
   );
 }
