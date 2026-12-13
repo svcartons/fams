@@ -244,3 +244,35 @@ img.fams-av { object-fit: cover; }
 .fams-password-eye:hover { background: var(--gray-100); color: var(--text); }
 @media (max-width: 520px) { .fams-account { flex-wrap: wrap; } .fams-account .fams-btn { width: 100%; } }
 .fams-account-field .fams-settings-label { margin: 0; }
+
+/* Page not found */
+.fams-nf { min-height: 100dvh; display: flex; flex-direction: column; background: var(--canvas); }
+.fams-nf-wrap { width: 100%; max-width: 640px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+.fams-nf-bar { background: var(--surface); border-bottom: 1px solid var(--border); }
+.fams-nf-bar .fams-nf-wrap { max-width: 1120px; }
+.fams-nf-bar-row { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.fams-nf-brand img { width: auto; height: 24px; display: block; }
+.fams-nf-bar .fams-btn, .fams-nf-actions .fams-btn { text-decoration: none; }
+.fams-nf-main { flex: 1; padding-top: clamp(48px, 10vh, 112px); padding-bottom: 56px; }
+.fams-nf-code { font-size: 13px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.fams-nf-main h1 { margin-top: 10px; font-size: clamp(28px, 4vw, 40px); line-height: 1.12; font-weight: 600; letter-spacing: -0.03em; color: var(--text); text-wrap: balance; }
+.fams-nf-lead { margin-top: 14px; max-width: 52ch; font-size: 15.5px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
+.fams-nf-path { padding: 1px 7px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-family: var(--font-mono, ui-monospace, monospace); font-size: 13.5px; overflow-wrap: anywhere; }
+.fams-nf-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
+.fams-nf-links { margin-top: 56px; }
+.fams-nf-links h2 { font-size: 12.5px; font-weight: 600; color: var(--muted); padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.fams-nf-links li { border-bottom: 1px solid var(--border); }
+.fams-nf-links a { display: flex; align-items: center; gap: 14px; padding: 14px 4px; text-decoration: none; border-radius: 10px; transition: background-color .15s; }
+.fams-nf-links a:hover { background: var(--surface); }
+.fams-nf-links a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fams-nf-link-icon { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); color: var(--accent); }
+.fams-nf-link-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.fams-nf-link-text b { font-size: 14px; font-weight: 600; color: var(--text); }
+.fams-nf-link-text span { font-size: 13px; color: var(--muted); }
+.fams-nf-link-arrow { color: var(--gray-400); transition: transform .15s, color .15s; }
+.fams-nf-links a:hover .fams-nf-link-arrow { color: var(--accent); transform: translateX(2px); }
+.fams-nf-foot { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 20px; padding-bottom: 28px; font-size: 12.5px; color: var(--muted); }
+.fams-nf-foot a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.fams-nf-foot a:hover { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .fams-nf-link-arrow, .fams-nf-links a { transition: none; } }
+@media (max-width: 480px) { .fams-nf-actions .fams-btn { flex: 1 1 100%; } .fams-nf-links { margin-top: 40px; } }
