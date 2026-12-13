@@ -198,3 +198,49 @@ img.fams-av { object-fit: cover; }
 .fams-table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .fams-person b, .fams-flag { white-space: nowrap; }
+
+/* ── Settings, in the style of the other screens ── */
+.fams-settings-nav { width: 236px; }
+.fams-settings-nav-head { border-bottom: 0; padding: 22px 18px 6px; }
+.fams-settings-nav-head-title { font-size: 15px; }
+.fams-settings-nav-scroll { padding: 8px 10px 16px; }
+.fams-settings-nav-group { margin-bottom: 14px; }
+.fams-settings-nav-group-label { padding: 0 10px 4px; font-size: 11.5px; font-weight: 500; color: var(--gray-400); }
+.fams-settings-nav-item { padding: 7px 10px; gap: 10px; margin-bottom: 1px; border: 0; border-radius: 8px; font-size: 13.5px; color: var(--gray-700); }
+.fams-settings-nav-item:hover { background: var(--gray-100); color: var(--text); }
+.fams-settings-nav-item[data-active="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; border: 0; }
+.fams-settings-nav-item[data-active="true"][data-danger="true"] { background: color-mix(in srgb, var(--danger) 8%, var(--surface)); border: 0; }
+.fams-settings-nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fams-settings-nav-icon, .fams-settings-nav-item[data-active="true"] .fams-settings-nav-icon { width: auto; height: auto; background: none; color: inherit; }
+.fams-settings-nav-icon svg { width: 16px; height: 16px; }
+.fams-settings-main { padding: 28px 40px 48px; }
+.fams-settings-content { max-width: 820px; margin: 0; }
+.fams-settings-hero { margin-bottom: 20px; }
+.fams-settings-hero-title { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+.fams-settings-hero-desc { margin-top: 4px; font-size: 13.5px; color: var(--muted); }
+.fams-settings-card { border-radius: 14px; }
+.fams-settings-card-header { padding: 16px 20px 0; border-bottom: 0; background: var(--surface); }
+.fams-settings-card-title { font-size: 14.5px; }
+.fams-settings-card-desc { font-size: 13px; }
+.fams-settings-card-header + .fams-settings-card-body { padding-top: 16px; }
+.fams-settings-card-header + div:not([class]), .fams-settings-card-header + .divide-y { margin-top: 12px; border-top: 1px solid var(--border); }
+.fams-settings-row:hover:not(.is-disabled) { background: transparent; }
+.fams-settings-row-title { font-size: 13.5px; font-weight: 500; }
+.fams-settings-save-bar { position: sticky; bottom: 0; margin-top: 20px; padding: 14px 0; background: linear-gradient(to top, var(--canvas) 70%, transparent); border-top: 0; }
+@media (max-width: 767px) { .fams-settings-nav { width: 100%; } .fams-settings-main { padding: 20px 16px 40px; } }
+
+/* My account */
+.fams-account { display: flex; align-items: center; gap: 14px; padding: 18px 20px; }
+.fams-account .fams-av { width: 44px; height: 44px; font-size: 15px; }
+.fams-account-text { flex: 1; min-width: 0; }
+.fams-account-name { font-size: 15px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fams-account-meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 13px; color: var(--muted); }
+.fams-account-meta .fams-chip { text-transform: capitalize; }
+.fams-account-form { display: grid; gap: 14px; max-width: 420px; }
+.fams-account-field { display: grid; gap: 6px; }
+.fams-password { position: relative; }
+.fams-password .fams-input { width: 100%; padding-right: 42px; }
+.fams-password-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; color: var(--muted); }
+.fams-password-eye:hover { background: var(--gray-100); color: var(--text); }
+@media (max-width: 520px) { .fams-account { flex-wrap: wrap; } .fams-account .fams-btn { width: 100%; } }
+.fams-account-field .fams-settings-label { margin: 0; }
