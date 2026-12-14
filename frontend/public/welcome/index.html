@@ -601,7 +601,7 @@
 <script>
 /* Where "Request a pilot" and the WhatsApp button go. Fill in ONE of these, then this page uses it everywhere.
    whatsapp: digits only with the country code, e.g. "919876543210". email: e.g. "hello@yourdomain.com". */
-var CONTACT = { whatsapp: "", email: "", message: "Hello, I would like a FAMS pilot for our factory." };
+var CONTACT = { whatsapp: "", email: "svcartons2015@gmail.com", message: "Hello, I would like a FAMS pilot for our factory." };
 (function (c) {
   var href = c.whatsapp ? "https://wa.me/" + c.whatsapp.replace(/\D/g, "") + "?text=" + encodeURIComponent(c.message)
            : c.email ? "mailto:" + c.email + "?subject=" + encodeURIComponent("FAMS pilot") + "&body=" + encodeURIComponent(c.message) : "";
