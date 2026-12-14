@@ -13,6 +13,14 @@
       "destination": "https://fams-518v.onrender.com/socket.io/:path*"
     },
     {
+      "source": "/welcome",
+      "destination": "/welcome/index.html"
+    },
+    {
+      "source": "/welcome/",
+      "destination": "/welcome/index.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

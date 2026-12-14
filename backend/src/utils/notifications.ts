@@ -1,9 +1,9 @@
-import nodemailer from 'nodemailer';
 import prisma from '../db';
 import { getSettingsMap } from './settingsCache';
 import { settingBool } from './settingsDefaults';
 import { mayEmail, postWebhook } from './outbound';
 import { indiaMinutes } from './indiaTime';
+import { emailConfigured, sendEmail } from './email';
 
 function parseTimeToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
@@ -21,10 +21,6 @@ function isQuietHours(settings: Record<string, string>): boolean {
   return mins >= start || mins < end;
 }
 
-function smtpConfigured(): boolean {
-  return Boolean((process.env.SMTP_HOST || '').trim());
-}
-
 async function logEmailFailure(details: string) {
   console.warn(`[Notification] Email send failed: ${details}`);
   try {
@@ -32,7 +28,7 @@ async function logEmailFailure(details: string) {
       data: {
         actor: 'System',
         action: 'Notification Email Failed',
-        target: 'SMTP',
+        target: 'Email',
         details,
         ipAddress: 'System',
       },
@@ -43,40 +39,15 @@ async function logEmailFailure(details: string) {
 }
 
 /**
- * Send email via SMTP_* env. Soft-fails (logs + audit) when SMTP is not configured.
+ * Sends an alert email through Brevo or SMTP (see ./email). Soft-fails (logs + audit) when it cannot.
  */
-export async function sendSmtpEmail(opts: {
-  to: string;
-  subject: string;
-  text: string;
-}): Promise<boolean> {
-  const host = (process.env.SMTP_HOST || '').trim();
-  if (!host) {
-    await logEmailFailure(
-      'SMTP not configured — set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM in backend .env'
-    );
+export async function sendSmtpEmail(opts: { to: string; subject: string; text: string }): Promise<boolean> {
+  if (!emailConfigured()) {
+    await logEmailFailure('Email is not set up: set BREVO_API_KEY (or the SMTP_* settings) on the server');
     return false;
   }
-
-  const port = Number(process.env.SMTP_PORT || '587');
-  const user = (process.env.SMTP_USER || '').trim();
-  const pass = process.env.SMTP_PASS || '';
-  const from = (process.env.SMTP_FROM || user || 'noreply@fams.local').trim();
-
   try {
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: user ? { user, pass } : undefined,
-    });
-
-    await transporter.sendMail({
-      from,
-      to: opts.to,
-      subject: opts.subject,
-      text: opts.text,
-    });
+    await sendEmail(opts);
     return true;
   } catch (err: any) {
     await logEmailFailure(err?.message || String(err));
@@ -125,10 +96,8 @@ export async function sendWebhookNotification(eventKey: string, message: string)
         console.log(`[Notification] Skipping email — no recipients configured`);
       } else if (!mayEmail(email)) {
         console.warn('[Notification] Email limit reached for this company');
-      } else if (!smtpConfigured()) {
-        await logEmailFailure(
-          'Email channel selected but SMTP_* env vars are missing. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM in backend .env'
-        );
+      } else if (!emailConfigured()) {
+        await logEmailFailure('Email alerts are on but email is not set up: set BREVO_API_KEY (or the SMTP_* settings) on the server');
       } else {
         const plain = message.replace(/\*/g, '').replace(/`/g, '');
         await sendSmtpEmail({

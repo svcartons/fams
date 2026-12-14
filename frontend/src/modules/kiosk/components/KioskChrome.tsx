@@ -12,7 +12,7 @@ export function KioskChrome({ clock, online, pendingCount, heldCount, rejected }
   return (
     <header className="fams-kiosk-chrome">
       <div className="fams-kiosk-chrome-brand">
-        <span className="fams-kiosk-chrome-title">FAMS</span>
+        <img src="/images/fams-logo.png" alt="FAMS" className="fams-logo-lockup" />
         <span className="fams-kiosk-chrome-sub truncate max-w-[40vw]" title={company ?? undefined}>{company ?? 'Floor kiosk'}</span>
       </div>
       <div className="fams-kiosk-chrome-meta">

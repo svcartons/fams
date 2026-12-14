@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router';
-import { Eye, EyeOff, Lock, ShieldCheck, User } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../hooks/useAuth';
 import { getAuthConfig, googleLogin, login as apiLogin } from '../../api/client';
 import { getHomeRoute } from '../utils/routing';
 import { AuthField, AuthInput, AuthLayout, AuthNotice, AuthSubmit } from './layout/AuthLayout';
+import { GatePanel } from './layout/GatePanel';
 
 declare global {
   interface Window {
@@ -49,12 +50,18 @@ export function Login() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const { login } = useAuth();
   const navigate = useNavigate();
   const isLockout = formError?.toLowerCase().includes('too many') ?? false;
 
-  const finishLogin = useCallback((data: { user: { role: string; mfaEnrollmentSuggested?: boolean }; token: string }) => {
+  const finishLogin = useCallback(async (data: { user: { role: string; mfaEnrollmentSuggested?: boolean }; token: string }) => {
+    setSignedIn(true);
+    // let the gate show "In" for a moment, only where the gate is on screen and motion is welcome
+    if (window.matchMedia?.('(min-width: 1024px) and (prefers-reduced-motion: no-preference)').matches) {
+      await new Promise((resolve) => window.setTimeout(resolve, 700));
+    }
     login(data.user as any, data.token);
     if (data.user.mfaEnrollmentSuggested) toast.message('Enable 2FA from Settings > My Profile.');
     else toast.success('Welcome back');
@@ -131,26 +138,27 @@ export function Login() {
   };
 
   return (
-    <AuthLayout title={mfaRequired ? 'Verify your identity' : 'Sign in'} siteName={siteName}
-      subtitle={mfaRequired ? 'Use the code from your authenticator app to continue.' : 'Use your approved work account to access attendance operations.'}
-      footer={signupOpen ? <Link to="/register" className="fams-auth-link">Register your company</Link>
-        : multiCompany ? undefined : <Link to="/setup" className="fams-auth-link">Set up the first administrator</Link>}>
+    <AuthLayout aside={<GatePanel name={username} status={signedIn ? 'in' : loading || googleLoading ? 'checking' : 'waiting'} />}
+      title={mfaRequired ? 'Verify your identity' : 'Sign in'} siteName={siteName}
+      subtitle={mfaRequired ? 'Use the code from your authenticator app to continue.' : 'Use the username and password your administrator gave you.'}
+      footer={signupOpen ? <>New to FAMS? <Link to="/register" className="fams-auth-link">Register your company</Link></>
+        : multiCompany ? undefined : <>First time here? <Link to="/setup" className="fams-auth-link">Set up the first administrator</Link></>}>
       {formError && <AuthNotice tone={isLockout ? 'warning' : 'danger'}>{formError}</AuthNotice>}
       {googleEnabled && !mfaRequired && <div className="fams-auth-sso">
         <p>Organization sign-in</p>
         <div ref={googleBtnRef} className="fams-google-btn-host" aria-busy={googleLoading} aria-label="Sign in with Google" />
-        {googleLoading && <span className="fams-auth-sso-status">Verifying your organization account...</span>}
+        {googleLoading && <span className="fams-auth-sso-status">Verifying your organization account…</span>}
       </div>}
       {googleEnabled && !mfaRequired && <div className="fams-auth-divider"><span>or use a local account</span></div>}
       <form onSubmit={handleSubmit} noValidate>
         {!pendingGoogleCredential && <>
-          <AuthField label="Username"><AuthInput icon={User} type="text" required value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Enter your username" autoComplete="username" disabled={isLockout} /></AuthField>
-          <AuthField label="Password"><AuthInput icon={Lock} type={showPassword ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" autoComplete="current-password" disabled={isLockout} suffix={<button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="fams-auth-input-action">{showPassword ? <EyeOff /> : <Eye />}</button>} />
-            <div className="fams-auth-field-action"><button type="button" onClick={() => navigate('/forgot-password')} className="fams-auth-link">Need help signing in?</button></div>
+          <AuthField label="Username" htmlFor="login-username"><AuthInput id="login-username" name="username" type="text" required value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g. ravi.kumar" autoComplete="username" autoCapitalize="none" spellCheck={false} disabled={isLockout} /></AuthField>
+          <AuthField label="Password" htmlFor="login-password" action={<Link to="/forgot-password" className="fams-auth-link">Forgot password?</Link>}>
+            <AuthInput id="login-password" name="password" type={showPassword ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" disabled={isLockout} suffix={<button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="fams-auth-input-action">{showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}</button>} />
           </AuthField>
         </>}
         {pendingGoogleCredential && <AuthNotice>Complete organization sign-in with your authenticator code.</AuthNotice>}
-        {mfaRequired && <AuthField label="Authenticator code"><AuthInput icon={ShieldCheck} type="text" inputMode="numeric" autoComplete="one-time-code" required maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" /></AuthField>}
+        {mfaRequired && <AuthField label="Authenticator code" htmlFor="login-otp"><AuthInput id="login-otp" name="otp" icon={ShieldCheck} type="text" inputMode="numeric" autoComplete="one-time-code" required maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" /></AuthField>}
         <AuthSubmit loading={loading || googleLoading} disabled={isLockout}>{mfaRequired ? 'Verify and continue' : 'Sign in'}</AuthSubmit>
       </form>
     </AuthLayout>

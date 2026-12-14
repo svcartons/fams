@@ -1,11 +1,11 @@
 import { Download } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import { getDailyReport, type DailyRecord } from '../../api/client';
+import { Person } from './ui/PersonAvatar';
 import { PageShell, DataPanel } from './layout/PageShell';
 import { DataTable, type DataTableColumn } from './ui/DataTable';
 import { downloadCsv } from './ui/csv';
 import { PrintButton } from './ui/PrintButton';
-import { PercentageRing } from './ui/PercentageRing';
 
 export function DailyReport({ embedded = false }: { embedded?: boolean }) {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
@@ -49,12 +49,7 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
       header: 'Worker',
       sortable: true,
       sortValue: row => row.name,
-      render: row => (
-        <>
-          <p className="font-medium">{row.name}</p>
-          <p className="fams-mono text-[11px] text-[var(--muted)]">{row.employeeCode}</p>
-        </>
-      ),
+      render: row => <Person name={row.name} detail={row.employeeCode} />,
     },
     {
       id: 'dept',
@@ -72,7 +67,7 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
       header: 'Status',
       sortable: true,
       sortValue: row => row.status,
-      render: row => <span className="capitalize text-[12px]">{row.status}</span>,
+      render: row => <span className={`fams-chip capitalize is-${row.status === 'complete' ? 'in' : row.status === 'absent' ? 'check' : 'late'}`}>{row.status}</span>,
     },
   ], []);
 
@@ -122,19 +117,16 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
     <>
       {toolbar}
 
-      <div data-tour="report-summary" className="fams-stat-bar mb-4 items-center">
-        <div className="fams-stat-cell flex flex-row items-center gap-3 !py-3">
-          <PercentageRing pct={loading ? 0 : summary.attendancePct} size={72} stroke={6} label="present" />
-          <div>
-            <p className="fams-stat-value text-lg">{loading ? '—' : `${summary.attendancePct}%`}</p>
-            <p className="fams-stat-label">Attendance rate</p>
-          </div>
+      <div data-tour="report-summary" className="fams-stat-bar mb-4">
+        <div className="fams-stat-cell">
+          <p className="fams-stat-value">{loading ? '—' : `${summary.attendancePct}%`}</p>
+          <p className="fams-stat-label">attendance</p>
         </div>
         {[
-          { label: 'Total', value: loading ? '—' : summary.total },
-          { label: 'Complete', value: loading ? '—' : summary.complete },
-          { label: 'Incomplete', value: loading ? '—' : summary.incomplete },
-          { label: 'Absent', value: loading ? '—' : summary.absent },
+          { label: 'total', value: loading ? '—' : summary.total },
+          { label: 'complete', value: loading ? '—' : summary.complete },
+          { label: 'incomplete', value: loading ? '—' : summary.incomplete },
+          { label: 'absent', value: loading ? '—' : summary.absent },
         ].map(s => (
           <div key={s.label} className="fams-stat-cell">
             <p className="fams-stat-value text-lg">{s.value}</p>

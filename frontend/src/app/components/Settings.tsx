@@ -1,4 +1,4 @@
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect } from "react";
 import { clampThreshold } from "../../modules/kiosk";
 import { toast } from "sonner";
 import {
@@ -10,12 +10,8 @@ import {
   Users,
   AlertTriangle,
   CheckCircle2,
-  ChevronRight,
   Save,
   RotateCcw,
-  Server,
-  Link2,
-  FileText,
   Fingerprint,
   Info,
   Plus,
@@ -27,8 +23,6 @@ import {
   X,
   Eye,
   EyeOff,
-  Key,
-  Lock,
   Smartphone,
 } from "lucide-react";
 import {
@@ -39,12 +33,10 @@ import {
   createShift,
   updateShift,
   deleteShift,
-  getUsers,
   changePassword,
   setupMfa,
   enableMfa,
   disableMfa,
-  getSystemInfo,
   purgeDescriptors,
   purgeAudit,
   getPayrollExports,
@@ -52,13 +44,13 @@ import {
   downloadPayrollExport,
   regenerateKioskToken,
   exportAuditArchive,
-  getAuditLogs,
   type SystemSettings,
   type Shift,
   type PayrollExportRecord,
 } from "../../api/client";
 import { useAuth } from "../hooks/useAuth";
 import { PwaInstallButton } from "./PwaInstallButton";
+import { Avatar } from "./ui/PersonAvatar";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -72,9 +64,6 @@ type Section =
   | "security"
   | "notifications"
   | "payroll"
-  | "integrations"
-  | "audit"
-  | "system"
   | "danger"
   | "terminals";
 
@@ -91,110 +80,51 @@ interface NavGroup {
 
 const navGroups: NavGroup[] = [
   {
-    label: "Account",
+    label: "You",
+    items: [{ id: "profile", label: "My account", icon: <UserCircle size={16} /> }],
+  },
+  {
+    label: "Factory",
     items: [
-      { id: "profile", label: "My Profile", icon: <UserCircle size={16} /> },
+      { id: "operational", label: "Hours and pay rules", icon: <Clock size={16} /> },
+      { id: "shifts", label: "Shifts", icon: <Layers size={16} /> },
+      { id: "payroll", label: "Salary", icon: <Download size={16} /> },
     ],
   },
   {
-    label: "Operations",
+    label: "People",
     items: [
-      {
-        id: "operational",
-        label: "Operational Rules",
-        icon: <Clock size={16} />,
-      },
-      {
-        id: "shifts",
-        label: "Shift Configuration",
-        icon: <Layers size={16} />,
-      },
+      { id: "permissions", label: "Supervisor access", icon: <Users size={16} /> },
+      { id: "security", label: "Sign-in and security", icon: <Shield size={16} /> },
+      { id: "notifications", label: "Alerts", icon: <Bell size={16} /> },
     ],
   },
   {
-    label: "Access Control",
+    label: "Entrance tablet",
     items: [
-      {
-        id: "permissions",
-        label: "Role Permissions",
-        icon: <Users size={16} />,
-      },
-      { id: "security", label: "Security & Auth", icon: <Shield size={16} /> },
+      { id: "terminals", label: "Set up a tablet", icon: <Smartphone size={16} /> },
+      { id: "ai_kiosk", label: "Face check", icon: <Camera size={16} /> },
+      { id: "biometric", label: "Face data", icon: <Fingerprint size={16} /> },
     ],
   },
   {
-    label: "AI & Biometrics",
-    items: [
-      { id: "ai_kiosk", label: "AI & Kiosk", icon: <Camera size={16} /> },
-      {
-        id: "biometric",
-        label: "Biometric & Enrollment",
-        icon: <Fingerprint size={16} />,
-        badge: "GDPR",
-      },
-    ],
-  },
-  {
-    label: "Reporting",
-    items: [
-      {
-        id: "notifications",
-        label: "Notifications & Alerts",
-        icon: <Bell size={16} />,
-      },
-      {
-        id: "payroll",
-        label: "Payroll & Export",
-        icon: <Download size={16} />,
-      },
-      {
-        id: "audit",
-        label: "Audit & Compliance",
-        icon: <FileText size={16} />,
-      },
-    ],
-  },
-  {
-    label: "Infrastructure",
-    items: [
-      {
-        id: "terminals",
-        label: "Floor Kiosk",
-        icon: <Smartphone size={16} />,
-        badge: "PWA",
-      },
-      { id: "integrations", label: "Integrations", icon: <Link2 size={16} /> },
-      { id: "system", label: "System & Network", icon: <Server size={16} /> },
-    ],
-  },
-  {
-    label: "Danger Zone",
-    items: [
-      {
-        id: "danger",
-        label: "Danger Zone",
-        icon: <AlertTriangle size={16} />,
-        danger: true,
-      },
-    ],
+    label: "",
+    items: [{ id: "danger", label: "Delete data", icon: <AlertTriangle size={16} />, danger: true }],
   },
 ];
 
 const sectionMeta: Record<Section, string> = {
-  profile: "Manage your account identity and update your password.",
-  operational: "Configure break durations, work hours, and overtime rules.",
-  shifts: "Define shift schedules, capacity limits, and roster constraints.",
-  permissions: "Control what supervisors can view, edit, and approve.",
-  ai_kiosk: "Tune AI recognition thresholds and kiosk display settings.",
-  biometric: "Manage face enrollment policies and GDPR compliance.",
-  security: "Authentication, session policies, and kiosk access tokens.",
-  notifications: "Alert thresholds and supervisor notification preferences.",
-  payroll: "Export formats, pay periods, and salary calculation rules.",
-  integrations: "Connect external systems and webhook endpoints.",
-  audit: "Retention policies and compliance export settings.",
-  system: "Network, storage, and system maintenance options.",
-  danger: "Irreversible actions — proceed with extreme caution.",
-  terminals: "Install the floor attendance kiosk as a PWA on tablets.",
+  profile: "Your name, password and two-step sign-in.",
+  operational: "Lunch, overtime, weekly offs and holiday pay.",
+  shifts: "Your shifts and how many workers each one needs.",
+  permissions: "What supervisors can see and change.",
+  ai_kiosk: "How the entrance tablet recognises faces.",
+  biometric: "How face data is captured, kept and deleted.",
+  security: "Sign-in limits, the tablet key and the audit log.",
+  notifications: "Who is told what, and how.",
+  payroll: "Rounding, currency and past salary files.",
+  danger: "Remove workers' data. This cannot be undone.",
+  terminals: "Put the check-in screen on a tablet at the entrance.",
 };
 
 // ── Primitive UI Components ────────────────────────────────────────────────────
@@ -518,174 +448,95 @@ function ProfileSection({
     }
   };
 
+  const fields = [
+    needsCurrentPassword
+      ? { label: "Current password", key: "current" as const, auto: "current-password" }
+      : null,
+    { label: "New password", key: "new" as const, auto: "new-password" },
+    { label: "New password again", key: "confirm" as const, auto: "new-password" },
+  ].filter(Boolean) as { label: string; key: "current" | "new" | "confirm"; auto: string }[];
+
   return (
     <div className="fams-settings-stack">
-      <div className="fams-settings-grid fams-settings-grid-2">
       <Card>
-        <CardHeader
-          title="Account Profile"
-          description="Your core operational identity details."
-        />
-        <div className="fams-settings-card-body flex flex-col items-center gap-6">
-          <div className="fams-settings-profile-avatar">
-            {currentUser?.avatarUrl ? (
-              <img
-                src={currentUser.avatarUrl}
-                alt="Avatar"
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <UserCircle size={56} className="text-[var(--gray-300)]" />
-            )}
+        <div className="fams-account">
+          <Avatar name={currentUser?.name || "?"} photo={currentUser?.avatarUrl} />
+          <div className="fams-account-text">
+            <p className="fams-account-name">{currentUser?.name}</p>
+            <p className="fams-account-meta">
+              <span translate="no">@{currentUser?.username}</span>
+              <span className="fams-chip is-out">{currentUser?.role}</span>
+            </p>
           </div>
-
-          <div className="text-center">
-            <h2 className="text-lg font-extrabold text-[var(--text)]">
-              {currentUser?.name}
-            </h2>
-            <span className="inline-flex items-center px-2.5 py-0.5 mt-1 text-[10px] font-bold fams-settings-role-badge rounded-full tracking-wide uppercase">
-              {currentUser?.role}
-            </span>
-          </div>
-
-          <div className="w-full space-y-4">
-            <div className="fams-settings-stat-box w-full">
-              <p className="fams-settings-stat-label">Username</p>
-              <p className="fams-settings-stat-value">
-                @{currentUser?.username}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={logout}
-            className="w-full flex items-center justify-center gap-2 py-2.5 text-sm font-bold text-[var(--danger)] border border-[var(--border)] rounded-[var(--radius)] hover:bg-[color-mix(in_srgb,var(--danger)_6%,var(--surface))] transition-colors duration-150 cursor-pointer"
-          >
-            <LogOut size={16} /> Logout Current Session
+          <button type="button" onClick={logout} className="fams-btn fams-btn-outline">
+            <LogOut size={14} aria-hidden="true" /> Sign out
           </button>
         </div>
       </Card>
 
       <Card>
         <CardHeader
-          title="Security Credentials"
+          title={needsCurrentPassword ? "Password" : "Set a password"}
           description={
             needsCurrentPassword
-              ? "Safely update your administrator credentials."
-              : "This Google account has no local password yet. Set one to also sign in with username and password."
+              ? "Change the password you sign in with."
+              : "You sign in with Google. Set a password to also sign in with your username."
           }
         />
-        <form
-          onSubmit={handlePasswordChange}
-          className="fams-settings-card-body space-y-5"
-        >
-          {(
-            [
-              needsCurrentPassword
-                ? {
-                    label: "Current System Password",
-                    key: "current" as const,
-                    icon: <Key size={16} className="text-[var(--muted)]" />,
-                    required: true,
-                  }
-                : null,
-              {
-                label: needsCurrentPassword
-                  ? "New Secret Password"
-                  : "New Password",
-                key: "new" as const,
-                icon: <Lock size={16} className="text-[var(--muted)]" />,
-                required: true,
-              },
-              {
-                label: needsCurrentPassword
-                  ? "Confirm New Secret Password"
-                  : "Confirm New Password",
-                key: "confirm" as const,
-                icon: <Lock size={16} className="text-[var(--muted)]" />,
-                required: true,
-              },
-            ] as Array<{
-              label: string;
-              key: "current" | "new" | "confirm";
-              icon: ReactNode;
-              required: boolean;
-            } | null>
-          )
-            .filter(Boolean)
-            .map((field) => {
-              const { label, key, icon, required } = field!;
-              const isVisible = !!showFields[key];
-              return (
-                <div key={key} className="space-y-1.5">
-                  <label className="fams-settings-label">{label}</label>
-                  <div className="relative flex items-center">
-                    <div className="absolute left-3.5 shrink-0 pointer-events-none">
-                      {icon}
-                    </div>
-                    <input
-                      type={isVisible ? "text" : "password"}
-                      required={required}
-                      value={pwForm[key]}
-                      onChange={(e) =>
-                        setPwForm({ ...pwForm, [key]: e.target.value })
-                      }
-                      className="w-full pl-10 pr-11 py-2.5 text-sm text-[var(--text)] border border-[var(--border)] rounded-[var(--radius)] bg-white focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/10 outline-none transition-all duration-200"
-                      placeholder="••••••••••••"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setShowFields((prev) => ({
-                          ...prev,
-                          [key]: !prev[key],
-                        }))
-                      }
-                      aria-label={isVisible ? "Hide password" : "Show password"}
-                      className="absolute right-3.5 p-1 text-[var(--muted)] hover:text-[var(--neutral)] focus:outline-none transition-colors"
-                    >
-                      {isVisible ? (
-                        <EyeOff size={16} aria-hidden="true" />
-                      ) : (
-                        <Eye size={16} aria-hidden="true" />
-                      )}
-                    </button>
-                  </div>
+        <form onSubmit={handlePasswordChange} className="fams-settings-card-body fams-account-form">
+          {fields.map(({ label, key, auto }) => {
+            const isVisible = !!showFields[key];
+            const id = `pw-${key}`;
+            return (
+              <div key={key} className="fams-account-field">
+                <label htmlFor={id} className="fams-settings-label">{label}</label>
+                <div className="fams-password">
+                  <input
+                    id={id}
+                    name={key === "current" ? "current-password" : key === "new" ? "new-password" : "confirm-password"}
+                    type={isVisible ? "text" : "password"}
+                    autoComplete={auto}
+                    required
+                    value={pwForm[key]}
+                    onChange={(e) => setPwForm({ ...pwForm, [key]: e.target.value })}
+                    className="fams-input"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowFields((prev) => ({ ...prev, [key]: !prev[key] }))}
+                    aria-label={isVisible ? "Hide password" : "Show password"}
+                    className="fams-password-eye"
+                  >
+                    {isVisible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                  </button>
                 </div>
-              );
-            })}
-          <button
-            type="submit"
-            disabled={pwLoading}
-            className="w-full py-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white rounded-[var(--radius)] font-bold text-sm transition-all duration-200 cursor-pointer disabled:opacity-50"
-          >
-            {pwLoading
-              ? "Processing Credentials..."
-              : needsCurrentPassword
-                ? "Save New Credentials"
-                : "Set Local Password"}
-          </button>
+              </div>
+            );
+          })}
+          <div>
+            <button type="submit" disabled={pwLoading} className="fams-btn fams-btn-primary">
+              {pwLoading ? "Saving…" : needsCurrentPassword ? "Change password" : "Set password"}
+            </button>
+          </div>
         </form>
       </Card>
-      </div>
 
       {canManageMfa && (
         <Card>
           <CardHeader
-            title="Two-Factor Authentication (2FA)"
-            description="Protect your account with an authenticator app (TOTP)."
+            title="Two-step sign-in"
+            description="Ask for a code from an authenticator app as well as your password."
           />
           <div className="fams-settings-card-body space-y-4">
             {currentUser?.mfaEnrollmentSuggested && !mfaEnabled && (
               <InfoBox type="warning">
-                Organization MFA policy is enabled. Enroll an authenticator app
-                below so login requires a second factor.
+                Your company asks for two-step sign-in. Set up an authenticator app below.
               </InfoBox>
             )}
-            <p className="text-sm text-[var(--muted)]">
-              Status:{" "}
-              <span className="font-bold text-[var(--text)]">
-                {mfaEnabled ? "Enabled" : "Not enabled"}
+            <p className="text-sm text-[var(--muted)] flex items-center gap-2">
+              Status
+              <span className={`fams-chip ${mfaEnabled ? "is-in" : "is-out"}`}>
+                {mfaEnabled ? "On" : "Off"}
               </span>
             </p>
             {!mfaEnabled && !mfaSecret && (
@@ -693,9 +544,9 @@ function ProfileSection({
                 type="button"
                 disabled={mfaLoading}
                 onClick={handleMfaSetup}
-                className="px-4 py-2.5 text-xs font-bold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] rounded-[var(--radius)] cursor-pointer disabled:opacity-50"
+                className="fams-btn fams-btn-primary"
               >
-                {mfaLoading ? "Starting…" : "Set up authenticator"}
+                {mfaLoading ? "Starting…" : "Set up two-step sign-in"}
               </button>
             )}
             {mfaSecret && (
@@ -720,16 +571,16 @@ function ProfileSection({
                     onChange={(v) =>
                       setMfaOtp(v.replace(/\D/g, "").slice(0, 6))
                     }
-                    placeholder="000000"
+                    placeholder="123456…"
                   />
                 </div>
                 <div className="flex gap-2">
                   <button
                     type="submit"
                     disabled={mfaLoading || mfaOtp.length !== 6}
-                    className="px-4 py-2.5 text-xs font-bold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] rounded-[var(--radius)] cursor-pointer disabled:opacity-50"
+                    className="fams-btn fams-btn-primary"
                   >
-                    Enable 2FA
+                    Turn on
                   </button>
                   <button
                     type="button"
@@ -738,7 +589,7 @@ function ProfileSection({
                       setMfaOtpauth(null);
                       setMfaOtp("");
                     }}
-                    className="px-4 py-2.5 text-xs font-bold text-[var(--muted)] border border-[var(--border)] rounded-[var(--radius)] cursor-pointer"
+                    className="fams-btn fams-btn-outline"
                   >
                     Cancel
                   </button>
@@ -750,9 +601,9 @@ function ProfileSection({
                 type="button"
                 disabled={mfaLoading}
                 onClick={handleMfaDisable}
-                className="px-4 py-2.5 text-xs font-bold text-[var(--danger)] border border-[color-mix(in_srgb,var(--danger)_25%,var(--border))] rounded-[var(--radius)] cursor-pointer disabled:opacity-50"
+                className="fams-btn fams-btn-outline"
               >
-                Disable 2FA
+                Turn off two-step sign-in
               </button>
             )}
           </div>
@@ -777,25 +628,25 @@ function OperationalSection({
     <div className="fams-settings-stack">
       <Card>
         <CardHeader
-          title="Work Hour Rules"
+          title="Working hours"
           description="Normal time and overtime follow each worker's assigned shift. A worker with no shift is treated as 9 am to 5 pm."
         />
         <div className="fams-settings-card-body fams-settings-grid fams-settings-grid-2">
           {[
             {
-              label: "Lunch Break Duration",
+              label: "Paid lunch",
               value: settings.lunchBreakDuration,
               set: (v: string) => onSettingChange("lunchBreakDuration", v),
-              suffix: "mins paid / shift",
+              suffix: "minutes",
             },
             {
-              label: "Daily Overtime Threshold",
+              label: "Overtime starts after",
               value: settings.overtimeThreshold,
               set: (v: string) => onSettingChange("overtimeThreshold", v),
-              suffix: "hrs, alert only",
+              suffix: "hours",
             },
             {
-              label: "Break Overtime Alert Threshold",
+              label: "Warn when a break runs over by",
               value: settings.breakOvertimeAlert,
               set: (v: string) => onSettingChange("breakOvertimeAlert", v),
               suffix: "mins",
@@ -825,20 +676,20 @@ function OperationalSection({
 
       <Card>
         <CardHeader
-          title="Premium Wage Rates"
-          description="Configure weekend/holiday multipliers for daily wage. Overtime pay always uses each worker’s overtime rate (₹/hr) from their profile."
+          title="Weekly offs and holidays"
+          description="Extra pay for working on a weekly off or a holiday, as a multiple of the daily wage. Overtime always uses each worker’s own overtime rate."
         />
         <div className="fams-settings-card-body fams-settings-grid fams-settings-grid-2">
           {[
             {
-              label: "Weekend Overtime Multiplier",
+              label: "Weekly off pay",
               value: settings.weekendMultiplier || "1.5",
               set: (v: string) => onSettingChange("weekendMultiplier", v),
               suffix: "×",
               type: "number",
             },
             {
-              label: "Public Holiday Multiplier",
+              label: "Holiday pay",
               value: settings.holidayMultiplier || "2.0",
               set: (v: string) => onSettingChange("holidayMultiplier", v),
               suffix: "×",
@@ -884,14 +735,14 @@ function OperationalSection({
             </select>
           </div>
           <ToggleRow
-            title="Apply Special Weekend Multipliers"
-            description="Apply the weekend multiplier to shifts worked on the weekly off days."
+            title="Pay extra for weekly off days"
+            description="Work on a weekly off day is paid at the weekly off rate."
             checked={settings.weekendOT !== "false"}
             onChange={(v) => onSettingChange("weekendOT", v ? "true" : "false")}
           />
           <ToggleRow
-            title="Activate Public Holiday Rates"
-            description="Apply holiday pay multipliers on dates listed in the holiday calendar setting (JSON array of YYYY-MM-DD)."
+            title="Pay extra on holidays"
+            description="Work on a holiday is paid at the holiday rate. Holidays are the dates entered when the company signed up."
             checked={settings.holidayPay !== "false"}
             onChange={(v) => onSettingChange("holidayPay", v ? "true" : "false")}
             last
@@ -993,14 +844,14 @@ function ShiftsSection({
     <div className="fams-settings-stack">
       <Card>
         <CardHeader
-          title="Shift Catalog"
-          description="Operational shift intervals and staff capacity quotas."
+          title="Shifts"
+          description="Start and end times, and how many workers each shift needs."
           action={
             <button
               onClick={openAdd}
               className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[var(--accent)] bg-[#EFF6FF] border border-[color-mix(in_srgb,var(--accent)_15%,var(--border))] hover:bg-[#DBEAFE] rounded-[var(--radius)] transition-all duration-150 cursor-pointer"
             >
-              <Plus size={14} /> Register New Shift
+              <Plus size={14} /> Add shift
             </button>
           }
         />
@@ -1009,11 +860,11 @@ function ShiftsSection({
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--gray-50)]">
                 {[
-                  "Shift Handle",
+                  "Shift",
                   "Start Time",
                   "End Time",
-                  "Staff Quota",
-                  "Kiosk Status",
+                  "Workers needed",
+                  "Status",
                   "Actions",
                 ].map((h) => (
                   <th
@@ -1082,12 +933,12 @@ function ShiftsSection({
       <Card>
         <CardHeader
           title="Capacity alerts"
-          description="Warn when shift fill approaches the configured limit."
+          description="Warn on Today when a shift is nearly full."
         />
         <div className="fams-settings-card-body">
           <div className="space-y-1.5 max-w-xs">
             <label className="fams-settings-label">
-              Fill Warning Threshold
+              Warn when a shift is this full
             </label>
             <NumberInput
               value={settings.shiftCapacityAlertPct || "80"}
@@ -1095,14 +946,14 @@ function ShiftsSection({
               suffix="%"
             />
             <p className="fams-settings-hint">
-              Quota limit alert for supervisor notifications.
+              Shown on the Today screen.
             </p>
           </div>
         </div>
         <div className="border-t border-[var(--border)]">
           <ToggleRow
-            title="Exceeded Quota Push Notifications"
-            description="Trigger alerts when shift capacities exceed configured limits."
+            title="Alert when a shift is over its number"
+            description="Send an alert when more workers check in than the shift needs."
             checked={settings.shiftCapacityAlerts === "true"}
             onChange={(v) =>
               onSettingChange("shiftCapacityAlerts", v ? "true" : "false")
@@ -1172,7 +1023,7 @@ function ShiftsSection({
 
               <div className="space-y-1.5">
                 <label className="fams-settings-label">
-                  Max Staff Quota Limit
+                  Workers needed
                 </label>
                 <input
                   type="number"
@@ -1228,57 +1079,53 @@ function PermissionsSection({
     {
       key: "viewSalary",
       settingKey: "perm_supervisor_salary_view",
-      title: "View Financial Wage Details",
-      description:
-        "Allow supervisors to access salary calculations and hourly rates.",
+      title: "See wages and salary",
+      description: "The Salary report and each worker's pay rates.",
       tag: { label: "Sensitive", color: "amber" },
     },
     {
       key: "viewDirectory",
       settingKey: "perm_supervisor_worker_view",
-      title: "Browse Employee Directories",
-      description:
-        "Allow supervisors to browse and search active employee cards.",
+      title: "See the worker list",
+      description: "Open the Workers page and search it.",
     },
     {
       key: "enrollWorkers",
       settingKey: "perm_supervisor_enroll_workers",
-      title: "Initiate Biometric Enrollment",
-      description: "Allow supervisors to register employee skeleton records.",
+      title: "Add workers and register faces",
+      description: "Create workers and take their face photos.",
     },
     {
       key: "deleteWorkers",
       settingKey: "perm_supervisor_worker_delete",
-      title: "Soft-Delete Staff Profiles",
-      description:
-        "Deactivate worker accounts and erase biometric storage signatures.",
+      title: "Remove workers",
+      description: "Take a worker off the list and delete their face data.",
       tag: { label: "Destructive", color: "red" },
     },
     {
       key: "approveCorrections",
       settingKey: "perm_supervisor_correction_approve",
-      title: "Authorize Clock Corrections",
-      description:
-        "Approve or deny manual adjustment requests for missed punches.",
+      title: "Approve corrections",
+      description: "Accept or reject changes to check-in and check-out times.",
     },
     {
       key: "manageShifts",
       settingKey: "perm_supervisor_manage_shifts",
-      title: "Modify Shift Schedules",
-      description: "Grant access to modify shifts and roster capacities.",
+      title: "Change shifts",
+      description: "Edit shift times and the number of workers needed.",
     },
     {
       key: "exportPayroll",
       settingKey: "perm_supervisor_export_payroll",
-      title: "Generate Payroll Exports",
-      description: "Allow supervisors to generate and download period CSV wage sheets.",
+      title: "Download salary files",
+      description: "Make and download the month's salary file.",
       tag: { label: "Sensitive", color: "amber" },
     },
     {
       key: "viewAuditLog",
       settingKey: "perm_supervisor_view_audit",
-      title: "Inspect System Audit Logs",
-      description: "Inspect immutable records tracking administrator actions.",
+      title: "See the audit log",
+      description: "The record of every change made in FAMS.",
     },
   ];
 
@@ -1291,11 +1138,11 @@ function PermissionsSection({
   return (
     <Card>
       <CardHeader
-        title="Supervisor Access Rules"
-        description="Configure access rights and rules delegated to floor supervisors."
+        title="What supervisors can do"
+        description="Admins can always do everything."
         action={
           <span className="text-xs font-semibold text-[var(--muted)] bg-[var(--gray-100)] border border-[var(--border)] px-3 py-1 rounded-full">
-            {enabledCount} / {rows.length} Rules Active
+            {enabledCount} of {rows.length} allowed
           </span>
         }
       />
@@ -1331,14 +1178,14 @@ function AIKioskSection({
     <div className="fams-settings-stack">
       <Card>
         <CardHeader
-          title="AI Face Matching Model"
-          description="Configure neural network parameters for edge cameras."
+          title="Face matching"
+          description="How strict the tablet is when it matches a face."
         />
         <div className="p-6 space-y-6">
           <div className="p-4 bg-[var(--gray-50)] border border-[var(--border)] rounded-[8px] space-y-4">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-[var(--neutral)] uppercase tracking-wide">
-                Match Distance Limit
+                Match strictness
               </label>
               <input
                 type="number"
@@ -1372,15 +1219,15 @@ function AIKioskSection({
               </span>
             </div>
             <div className="flex justify-between fams-settings-hint font-medium">
-              <span>Strict (Fewer wrong matches)</span>
-              <span>Lenient (Fewer missed faces)</span>
+              <span>Strict: fewer wrong matches</span>
+              <span>Relaxed: fewer missed faces</span>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="space-y-1.5">
               <label className="fams-settings-label">
-                Detection Pipeline Model
+                Face finder
               </label>
               <SelectInput
                 value={settings.ai_model || "ssd_mobilenet"}
@@ -1388,21 +1235,21 @@ function AIKioskSection({
                 options={[
                   {
                     value: "ssd_mobilenet",
-                    label: "SSD MobileNet V1 (highly accurate)",
+                    label: "Accurate (recommended)",
                   },
                   {
                     value: "tiny_face",
-                    label: "Tiny Face Neural Net (low hardware load)",
+                    label: "Fast, for older tablets",
                   },
                 ]}
               />
               <p className="fams-settings-hint">
-                Used by the web kiosk face detector on /kiosk.
+                Use Fast only if the tablet struggles.
               </p>
             </div>
             <div className="space-y-1.5">
               <label className="fams-settings-label">
-                Scanning Cycle Interval
+                Look for a face every
               </label>
               <NumberInput
                 value={settings.ai_scan_interval || "800"}
@@ -1412,28 +1259,24 @@ function AIKioskSection({
             </div>
             <div className="space-y-1.5">
               <label className="fams-settings-label">
-                Attendance Post Retries
+                Tries when sending a check-in
               </label>
               <NumberInput
                 value={settings.ai_auto_retry || "3"}
                 onChange={(v) => onSettingChange("ai_auto_retry", v)}
-                suffix="retries"
+                suffix="tries"
               />
               <p className="fams-settings-hint">
-                Retries a failed punch before queuing (if offline mode) or showing an error.
+                Before it saves the check-in for later or shows an error.
               </p>
             </div>
           </div>
 
-          <InfoBox type="success">
-            Face matching uses encrypted 128-float biometric templates (multiple samples per worker).
-            Optional avatar thumbnails may be stored for the worker directory only — not used for matching.
-          </InfoBox>
         </div>
         <div className="border-t border-[var(--border)]">
           <ToggleRow
-            title="Multi-Face Presence Alarms"
-            description="Ignore punches when more than one face is in frame and show a one-person warning."
+            title="One person at a time"
+            description="Ignore the scan when more than one face is in view, and ask for one person."
             checked={settings.ai_multiface_alert !== "false"}
             onChange={(v) =>
               onSettingChange("ai_multiface_alert", v ? "true" : "false")
@@ -1463,27 +1306,27 @@ function AIKioskSection({
 
       <Card>
         <CardHeader
-          title="Kiosk Terminal Details"
-          description="Configure screen and camera parameters for kiosk terminals."
+          title="Tablet screen and camera"
+          description="Camera quality and when the screen sleeps."
         />
         <div className="fams-settings-card-body fams-settings-grid fams-settings-grid-2">
           <div className="space-y-1.5">
             <label className="fams-settings-label">
-              Camera Resolution Preset
+              Camera quality
             </label>
             <SelectInput
               value={settings.kiosk_camera_res || "720p"}
               onChange={(v) => onSettingChange("kiosk_camera_res", v)}
               options={[
-                { value: "480p", label: "480p SD (Low CPU overhead)" },
-                { value: "720p", label: "720p HD (Balanced performance)" },
-                { value: "1080p", label: "1080p FHD (High CPU load)" },
+                { value: "480p", label: "Low, for older tablets" },
+                { value: "720p", label: "Medium (recommended)" },
+                { value: "1080p", label: "High, for newer tablets" },
               ]}
             />
           </div>
           <div className="space-y-1.5">
             <label className="fams-settings-label">
-              Kiosk Monitor Idle Timeout
+              Sleep when nobody is there for
             </label>
             <NumberInput
               value={settings.kiosk_idle_timeout || "30"}
@@ -1491,7 +1334,7 @@ function AIKioskSection({
               suffix="secs"
             />
             <p className="fams-settings-hint">
-              Sleeps after this many seconds without a face; double-tap to wake.
+              Double-tap the screen to wake it.
             </p>
           </div>
           <div className="space-y-1.5">
@@ -1510,8 +1353,8 @@ function AIKioskSection({
         </div>
         <div className="border-t border-[var(--border)]">
           <ToggleRow
-            title="Cached Offline Scan Capability"
-            description="Queue punches on this tablet when the network drops, then sync with bulk-sync when back online."
+            title="Keep working without internet"
+            description="Save check-ins on the tablet when the internet drops, and send them when it is back."
             checked={settings.kiosk_offline_mode === "true"}
             onChange={(v) =>
               onSettingChange("kiosk_offline_mode", v ? "true" : "false")
@@ -1520,38 +1363,6 @@ function AIKioskSection({
           />
         </div>
 
-        {/* Kiosk URL launcher */}
-        <div className="px-6 py-5 border-t border-[var(--border)] bg-[var(--gray-50)] flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <p className="text-sm font-bold text-[var(--text)] leading-snug">
-              Public Kiosk Portal URL
-            </p>
-            <p className="text-xs text-[var(--muted)] mt-1">
-              Deploy this secure clocking node on standard tablet devices.
-            </p>
-          </div>
-          <div className="flex gap-3">
-            <button
-              onClick={() => {
-                navigator.clipboard.writeText(
-                  window.location.origin + "/kiosk",
-                );
-                toast.success("Kiosk endpoint url successfully copied");
-              }}
-              className="flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-[var(--neutral)] border border-[var(--border)] hover:bg-[var(--gray-100)] bg-white rounded-[var(--radius)] transition-all duration-150 cursor-pointer"
-            >
-              <Copy size={13} /> Copy URL Link
-            </button>
-            <a
-              href="/kiosk"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] rounded-[var(--radius)] transition-all duration-150 text-decoration-none"
-            >
-              <ExternalLink size={13} /> Launch Kiosk Roster
-            </a>
-          </div>
-        </div>
       </Card>
     </div>
   );
@@ -1566,35 +1377,23 @@ function BiometricSection({
   settings: SystemSettings;
   onSettingChange: (key: keyof SystemSettings, val: string) => void;
 }) {
-  const [showPurge, setShowPurge] = useState(false);
-
-  const handlePurge = async () => {
-    try {
-      const res = await purgeDescriptors();
-      toast.success(res.message || "Face descriptors successfully purged");
-      setShowPurge(false);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to purge face descriptors");
-    }
-  };
-
   return (
     <div className="fams-settings-stack">
       <Card>
         <CardHeader
-          title="Enrollment Requirements"
-          description="Establish capture quality bounds and enrollment policies."
+          title="Registering a face"
+          description="How many photos are taken when a worker is registered."
         />
         <div className="fams-settings-card-body fams-settings-grid fams-settings-grid-2">
           <div className="space-y-1.5">
-            <label className="fams-settings-label">Biometric Reference Samples</label>
+            <label className="fams-settings-label">Photos per worker</label>
             <NumberInput
               value={settings.bio_enrollment_samples || "5"}
               onChange={(v) => onSettingChange("bio_enrollment_samples", v)}
-              suffix="scans"
+              suffix="photos"
             />
             <p className="fams-settings-hint">
-              Number of quality-checked captures required when registering a face (3–8). Supervisor enroll is controlled under Role Permissions.
+              Between 3 and 8. More photos match better.
             </p>
           </div>
         </div>
@@ -1602,17 +1401,13 @@ function BiometricSection({
 
       <Card>
         <CardHeader
-          title="Data Lifecycle Constraints"
-          description="Set retention guidelines and data scrubbing rules."
+          title="Keeping face data"
+          description="How long face data is kept for workers who have left."
         />
         <div className="fams-settings-card-body space-y-4">
-          <InfoBox type="success">
-            Face matching uses encrypted 128-float biometric templates. Optional
-            avatar thumbnails may be stored for the worker directory only.
-          </InfoBox>
           <div className="space-y-1.5 pt-2">
             <label className="fams-settings-label">
-              Inactive Profile Retention
+              Keep for
             </label>
             <NumberInput
               value={settings.bio_retention_days || "365"}
@@ -1620,22 +1415,22 @@ function BiometricSection({
               suffix="days"
             />
             <p className="fams-settings-hint">
-              Scrub biometrics of offboarded employees past this window limit.
+              After a worker is removed.
             </p>
           </div>
         </div>
         <div className="border-t border-[var(--border)]">
           <ToggleRow
-            title="Automated Lifecycle Erasure"
-            description="Automatically purge face maps when workers remain inactive beyond retention limits."
+            title="Delete face data automatically"
+            description="Delete a removed worker's face data after the period above."
             checked={settings.bio_auto_delete === "true"}
             onChange={(v) =>
               onSettingChange("bio_auto_delete", v ? "true" : "false")
             }
           />
           <ToggleRow
-            title="Log Biometric Access Events"
-            description="Create immutable compliance records on read/write biometric events."
+            title="Record face data use"
+            description="Add an audit log entry whenever face data is read or changed."
             checked={settings.bio_audit_access === "true"}
             onChange={(v) =>
               onSettingChange("bio_audit_access", v ? "true" : "false")
@@ -1645,56 +1440,6 @@ function BiometricSection({
         </div>
       </Card>
 
-      <Card className="border-[color-mix(in_srgb,var(--danger)_25%,var(--border))]">
-        <CardHeader
-          title="Scrub Registered Biometrics"
-          description="Irreversibly delete biometric models from database tables."
-          titleStyle={{ color: "#e11d48" }}
-        />
-        <div className="p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <div>
-            <p className="text-sm font-bold text-[var(--danger)]">
-              Delete All Registered Face Descriptors
-            </p>
-            <p className="text-xs text-[var(--muted)] mt-1">
-              Permanently erase every mathematical signature. Staff must
-              re-register physically.
-            </p>
-          </div>
-          {!showPurge ? (
-            <button
-              onClick={() => setShowPurge(true)}
-              className="px-4 py-2.5 text-xs font-bold text-[var(--danger)] border border-[color-mix(in_srgb,var(--danger)_25%,var(--border))] hover:bg-[color-mix(in_srgb,var(--danger)_6%,var(--surface))] bg-white rounded-[var(--radius)] transition-all cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Purge Biometric Data
-            </button>
-          ) : (
-            <div className="flex gap-2 shrink-0">
-              <button
-                onClick={() => setShowPurge(false)}
-                className="px-4 py-2.5 text-xs font-bold text-[var(--neutral)] border border-[var(--border)] hover:bg-[var(--gray-50)] bg-white rounded-[var(--radius)] transition-all cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handlePurge}
-                className="px-4 py-2.5 text-xs font-bold text-white bg-[var(--danger)] hover:opacity-90 rounded-[var(--radius)] transition-all cursor-pointer"
-              >
-                Confirm Deletion
-              </button>
-            </div>
-          )}
-        </div>
-        {showPurge && (
-          <div className="px-6 pb-6">
-            <InfoBox type="warning">
-              This action cannot be undone. All face sensors will reject
-              clocking attempts until workers undergo physical re-enrollment
-              procedures.
-            </InfoBox>
-          </div>
-        )}
-      </Card>
     </div>
   );
 }
@@ -1708,24 +1453,6 @@ function SecuritySection({
   settings: SystemSettings;
   onSettingChange: (key: keyof SystemSettings, val: string) => void;
 }) {
-  const [users, setUsers] = useState<any[]>([]);
-  const [loginSessions, setLoginSessions] = useState<any[]>([]);
-
-  useEffect(() => {
-    getUsers()
-      .then(setUsers)
-      .catch(() => {});
-    getAuditLogs()
-      .then((logs) =>
-        setLoginSessions(
-          logs
-            .filter((l) => l.action.toLowerCase().includes("login"))
-            .slice(0, 8),
-        ),
-      )
-      .catch(() => {});
-  }, []);
-
   const handleRegenerateKioskToken = async () => {
     if (!confirm("Regenerate kiosk token? All kiosk devices must reload settings."))
       return;
@@ -1743,38 +1470,38 @@ function SecuritySection({
     <div className="fams-settings-stack">
       <Card>
         <CardHeader
-          title="Roster Key Lifecycle"
-          description="Configure JSON Web Token guidelines and lockout periods."
+          title="Sign-in limits"
+          description="How long people stay signed in, and what happens after wrong passwords."
         />
         <div className="fams-settings-card-body fams-settings-grid fams-settings-grid-2">
           {[
             {
-              label: "Token Active Validity",
+              label: "Stay signed in for",
               value: settings.sec_jwt_expiry || "480",
               set: (v: string) => onSettingChange("sec_jwt_expiry", v),
               suffix: "mins",
-              hint: "Expiries validated for web access signatures.",
+              hint: "Then sign in again.",
             },
             {
-              label: "Max Login Violations Allowed",
+              label: "Wrong passwords allowed",
               value: settings.sec_lockout_attempts || "5",
               set: (v: string) => onSettingChange("sec_lockout_attempts", v),
               suffix: "attempts",
-              hint: "Consecutive failures before temporary lockouts.",
+              hint: "In a row, before the account is locked.",
             },
             {
-              label: "Lockout Interval Period",
+              label: "Locked for",
               value: settings.sec_lockout_duration || "15",
               set: (v: string) => onSettingChange("sec_lockout_duration", v),
               suffix: "mins",
-              hint: "Locked accounts remain closed for this duration.",
+              hint: "Then they can try again.",
             },
             {
-              label: "Minimum Key Character Length",
+              label: "Shortest password",
               value: settings.sec_password_min_len || "12",
               set: (v: string) => onSettingChange("sec_password_min_len", v),
               suffix: "chars",
-              hint: "Enforced dynamically during setups or changes.",
+              hint: "For new and changed passwords.",
             },
           ].map(({ label, value, set, suffix, hint }) => (
             <div key={label} className="space-y-1.5">
@@ -1786,21 +1513,13 @@ function SecuritySection({
         </div>
         <div className="border-t border-[var(--border)]">
           <ToggleRow
-            title="Two-Factor (2FA / MFA) Policy"
-            description="When on, staff with authenticator 2FA enrolled must enter a TOTP code at login. Enable 2FA per user under My Profile. Admins/supervisors without 2FA will be prompted to enroll."
+            title="Require two-step sign-in"
+            description="Admins and supervisors must use a code from an authenticator app when they sign in. Each person sets it up under My account."
             checked={settings.sec_mfa_enabled === "true"}
             onChange={(v) =>
               onSettingChange("sec_mfa_enabled", v ? "true" : "false")
             }
             tag={{ label: "Recommended", color: "amber" }}
-          />
-          <ToggleRow
-            title="Enforce Transit Encryption"
-            description="Forcibly redirect standard HTTP requests to SSL/TLS paths."
-            checked={settings.sec_force_https === "true"}
-            onChange={(v) =>
-              onSettingChange("sec_force_https", v ? "true" : "false")
-            }
             last
           />
         </div>
@@ -1808,13 +1527,13 @@ function SecuritySection({
 
       <Card>
         <CardHeader
-          title="Network Security Rules"
-          description="Manage network CIDR blocks allowed to query sensor endpoints."
+          title="Allowed networks"
+          description="Accept check-ins only from your factory's internet connection."
         />
         <div className="border-t-0">
           <ToggleRow
-            title="Restricted Network IP Whitelisting"
-            description="Reject clocking endpoints if client nodes reside outside whitelists."
+            title="Only allow these networks"
+            description="Check-ins from any other network are refused."
             checked={settings.sec_ip_whitelist === "true"}
             onChange={(v) =>
               onSettingChange("sec_ip_whitelist", v ? "true" : "false")
@@ -1824,7 +1543,7 @@ function SecuritySection({
           {settings.sec_ip_whitelist === "true" && (
             <div className="px-6 pb-6 space-y-1.5 animate-fade-in">
               <label className="fams-settings-label">
-                Allowed CIDR Network blocks
+                Allowed network addresses
               </label>
               <textarea
                 value={settings.sec_ip_list || "192.168.1.0/24"}
@@ -1834,7 +1553,7 @@ function SecuritySection({
                 placeholder="e.g. 192.168.1.0/24"
               />
               <p className="fams-settings-hint">
-                Configure whitelisted blocks (one entry per line).
+                One per line. Ask whoever set up your internet if you are unsure.
               </p>
             </div>
           )}
@@ -1843,19 +1562,12 @@ function SecuritySection({
 
       <Card>
         <CardHeader
-          title="Kiosk Device Token"
-          description="Shared secret for web kiosks. Regenerating invalidates every paired tablet until they unlock again."
+          title="Tablet key"
+          description="The key your entrance tablets use. Making a new one signs every tablet out until an admin signs in on it again."
         />
         <div className="fams-settings-card-body space-y-4">
-          <p className="text-sm text-[var(--muted)] leading-relaxed">
-            To unlock a phone kiosk on the public internet, open{" "}
-            <span className="font-medium text-[var(--text)]">/kiosk</span> on
-            the device and sign in once with an authorized admin Google account. Factory
-            LAN devices can still auto-pair. Regenerating the token forces all
-            devices to unlock again.
-          </p>
           <div className="space-y-1.5">
-            <label className="fams-settings-label">Current Kiosk Token</label>
+            <label className="fams-settings-label">Current key</label>
             <input
               readOnly
               value={settings.sec_kiosk_token || "••••••••"}
@@ -1865,50 +1577,28 @@ function SecuritySection({
           <button
             type="button"
             onClick={handleRegenerateKioskToken}
-            className="px-4 py-2.5 text-xs font-bold text-[var(--accent)] border border-[color-mix(in_srgb,var(--accent)_25%,var(--border))] hover:bg-[#EFF6FF] bg-white rounded-[var(--radius)] cursor-pointer"
+            className="fams-btn fams-btn-outline"
           >
-            Regenerate Kiosk Token
+            Make a new key
           </button>
         </div>
       </Card>
 
       <Card>
         <CardHeader
-          title="Active Sessions"
-          description="Recent login events from audit trail."
+          title="Audit log"
+          description="Every change to attendance, pay and settings is recorded on the Audit log page."
         />
-        <div className="divide-y divide-[var(--border)]">
-          {(loginSessions.length > 0 ? loginSessions : users.slice(0, 5).map((u) => ({
-            actor: u.username,
-            action: "Registered User",
-            ipAddress: "—",
-            createdAt: u.createdAt,
-          }))).map((s: any, i: number) => (
-            <div
-              key={`${s.actor}-${i}`}
-              className="flex items-center justify-between px-6 py-4 gap-4 hover:bg-[var(--gray-50)]/20 transition-colors"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-[var(--gray-100)] flex items-center justify-center text-sm font-extrabold text-[var(--muted)] uppercase tracking-wide select-none">
-                  {(s.actor || "?")[0]}
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-[var(--text)] leading-none mb-1">
-                    @{s.actor}
-                  </p>
-                  <p className="text-xs text-[var(--muted)] leading-none">
-                    {s.action} · IP: {s.ipAddress || "—"} ·{" "}
-                    {new Date(s.createdAt).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ))}
-          {loginSessions.length === 0 && users.length === 0 && (
-            <div className="px-6 py-8 text-center text-[var(--muted)] font-medium">
-              No active administrative sessions detected.
-            </div>
-          )}
+        <ToggleRow
+          title="Allow downloading the audit log"
+          description="Lets admins download the full record as a file."
+          checked={settings.audit_export_enabled !== "false"}
+          onChange={(v) => onSettingChange("audit_export_enabled", v ? "true" : "false")}
+        />
+        <div className="px-5 py-4 flex justify-end">
+          <button type="button" onClick={() => exportAuditArchive().catch((e) => toast.error(e.message))} className="fams-btn fams-btn-outline">
+            <Download size={14} /> Download audit log
+          </button>
         </div>
       </Card>
     </div>
@@ -1930,24 +1620,24 @@ function NotificationsSection({
     <div className="fams-settings-stack">
       <Card>
         <CardHeader
-          title="Routing Channels"
-          description="Configure delivery parameters for supervisor alerts."
+          title="How alerts are sent"
+          description="By email, to a chat app, or both."
         />
         <div className="fams-settings-card-body space-y-5">
           <div className="space-y-1.5">
-            <label className="fams-settings-label">Primary Delivery Mode</label>
+            <label className="fams-settings-label">Send alerts by</label>
             <SelectInput
               value={channel === "push" || channel === "sms" ? "webhook" : channel}
               onChange={(v) => onSettingChange("notif_channel", v)}
               options={[
                 { value: "email", label: "Email" },
-                { value: "webhook", label: "Webhook (Slack / MS Teams)" },
-                { value: "all", label: "Email + Webhook" },
-                { value: "none", label: "Disabled" },
+                { value: "webhook", label: "Chat app (Slack or Teams)" },
+                { value: "all", label: "Email and chat app" },
+                { value: "none", label: "Don't send alerts" },
               ]}
             />
             <p className="fams-settings-hint">
-              Email requires SMTP_* environment variables on the server. SMS is deferred.
+              Email needs the mail server set up on the FAMS server.
             </p>
           </div>
 
@@ -1962,7 +1652,7 @@ function NotificationsSection({
                 placeholder="ops@company.com"
               />
               <p className="fams-settings-hint">
-                Comma-separated addresses. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM in backend .env.
+                Separate addresses with commas.
               </p>
             </div>
           )}
@@ -1970,7 +1660,7 @@ function NotificationsSection({
           {(channel === "webhook" || channel === "all") && (
             <div className="space-y-1.5 animate-fade-in">
               <label className="fams-settings-label">
-                Webhook API Endpoint
+                Chat app link
               </label>
               <TextInput
                 value={settings.notif_webhook_url || ""}
@@ -1982,8 +1672,8 @@ function NotificationsSection({
         </div>
         <div className="border-t border-[var(--border)]">
           <ToggleRow
-            title="Suppress Non-Essential Alerts (Quiet Hours)"
-            description="Quiet alerts during off-shift hours."
+            title="Quiet hours"
+            description="Hold non-urgent alerts during these hours."
             checked={settings.notif_quiet_hours === "true"}
             onChange={(v) =>
               onSettingChange("notif_quiet_hours", v ? "true" : "false")
@@ -1994,12 +1684,12 @@ function NotificationsSection({
             <div className="px-6 pb-6 grid grid-cols-2 gap-4 animate-fade-in">
               {[
                 {
-                  label: "Quiet Period Starts",
+                  label: "From",
                   value: settings.notif_quiet_start || "22:00",
                   key: "notif_quiet_start" as const,
                 },
                 {
-                  label: "Quiet Period Ends",
+                  label: "To",
                   value: settings.notif_quiet_end || "06:00",
                   key: "notif_quiet_end" as const,
                 },
@@ -2021,28 +1711,28 @@ function NotificationsSection({
 
       <Card>
         <CardHeader
-          title="Alert Event Triggers"
-          description="Toggle which administrative events trigger notifications."
+          title="What to alert on"
+          description="Choose the events that send an alert."
         />
         <div className="divide-y divide-[var(--border)]">
           <ToggleRow
-            title="Unapproved Overtime Events"
-            description="Notify supervisors when worker rosters shift into unapproved overtime."
+            title="Overtime"
+            description="A worker goes past their overtime start."
             checked={settings.notif_overtime_alert === "true"}
             onChange={(v) =>
               onSettingChange("notif_overtime_alert", v ? "true" : "false")
             }
           />
           <ToggleRow
-            title="Missed Punch Warnings"
-            description="Notify supervisors when shifts conclude without logged punch-out events."
+            title="Missed check-out"
+            description="A shift ends and a worker never checked out."
             checked={settings.notif_missed_punch === "true"}
             onChange={(v) =>
               onSettingChange("notif_missed_punch", v ? "true" : "false")
             }
           />
           <ToggleRow
-            title="Failed Live Check"
+            title="Failed face check"
             description="Notify supervisors when the kiosk refuses a punch after three failed checks."
             checked={settings.notif_spoof_attempt !== "false"}
             onChange={(v) =>
@@ -2051,8 +1741,8 @@ function NotificationsSection({
             tag={{ label: "Security", color: "red" }}
           />
           <ToggleRow
-            title="Authentication Failure Alerts"
-            description="Notify admins of repetitive failed login attempts."
+            title="Wrong passwords"
+            description="Someone keeps entering a wrong password."
             checked={settings.notif_login_failed === "true"}
             onChange={(v) =>
               onSettingChange("notif_login_failed", v ? "true" : "false")
@@ -2060,24 +1750,24 @@ function NotificationsSection({
             tag={{ label: "Security", color: "red" }}
           />
           <ToggleRow
-            title="Biometric Setup Completions"
-            description="Notify supervisors when new worker face maps are registered at kiosks."
+            title="Face registered"
+            description="A worker's face is registered."
             checked={settings.notif_enrollment === "true"}
             onChange={(v) =>
               onSettingChange("notif_enrollment", v ? "true" : "false")
             }
           />
           <ToggleRow
-            title="Export Schedule Readiness"
-            description="Notify when periodic payroll logs have been compiled and exported."
+            title="Salary file ready"
+            description="A month's salary file has been made."
             checked={settings.notif_payroll_ready === "true"}
             onChange={(v) =>
               onSettingChange("notif_payroll_ready", v ? "true" : "false")
             }
           />
           <ToggleRow
-            title="Low Capacity Alarm"
-            description="Notify supervisors if worker ratios fall below configured targets."
+            title="Shift short of workers"
+            description="Fewer workers are in than the shift needs."
             checked={settings.notif_low_capacity === "true"}
             onChange={(v) =>
               onSettingChange("notif_low_capacity", v ? "true" : "false")
@@ -2144,21 +1834,12 @@ function PayrollSection({
     <div className="fams-settings-stack">
       <Card>
         <CardHeader
-          title="Payroll Guidelines"
-          description="Rounding, pay cycle, and currency. Flat tax is informational (not PF/ESI)."
+          title="Salary rules"
+          description="The flat tax is a simple deduction, not PF or ESI."
         />
         <div className="fams-settings-card-body fams-settings-grid fams-settings-grid-2">
           <div className="space-y-1.5">
-            <label className="fams-settings-label">Export Format</label>
-            <SelectInput
-              value="csv"
-              onChange={() => onSettingChange("payroll_format", "csv")}
-              options={[{ value: "csv", label: "CSV (period salary register)" }]}
-            />
-            <p className="fams-settings-hint">PDF and third-party formats are not available yet.</p>
-          </div>
-          <div className="space-y-1.5">
-            <label className="fams-settings-label">Default Pay Cycle</label>
+            <label className="fams-settings-label">Pay period</label>
             <SelectInput
               value={settings.payroll_period || "monthly"}
               onChange={(v) => onSettingChange("payroll_period", v)}
@@ -2172,7 +1853,7 @@ function PayrollSection({
           </div>
           <div className="space-y-1.5">
             <label className="fams-settings-label">
-              Time Clock Rounding Rule
+              Round times to
             </label>
             <SelectInput
               value={settings.payroll_rounding || "nearest_15"}
@@ -2187,7 +1868,7 @@ function PayrollSection({
           </div>
           <div className="space-y-1.5">
             <label className="fams-settings-label">
-              Reporting Base Currency
+              Currency
             </label>
             <SelectInput
               value={settings.payroll_currency || "INR"}
@@ -2201,7 +1882,7 @@ function PayrollSection({
             />
           </div>
           <div className="space-y-1.5">
-            <label className="fams-settings-label">Flat Tax Rate (informational)</label>
+            <label className="fams-settings-label">Flat tax</label>
             <NumberInput
               value={settings.payroll_tax_rate || "0"}
               onChange={(v) => onSettingChange("payroll_tax_rate", v)}
@@ -2211,8 +1892,8 @@ function PayrollSection({
         </div>
         <div className="border-t border-[var(--border)]">
           <ToggleRow
-            title="Include Overtime Pay"
-            description="When off, overtime hours are not paid (still shown in breakdown). OT pay uses each worker’s overtime rate (₹/hr) from their profile."
+            title="Pay overtime"
+            description="When off, overtime hours are still shown but not paid."
             checked={settings.payroll_include_overtime !== "false"}
             onChange={(v) =>
               onSettingChange("payroll_include_overtime", v ? "true" : "false")
@@ -2220,17 +1901,12 @@ function PayrollSection({
             last
           />
         </div>
-        <div className="px-6 py-4 border-t border-[var(--border)] bg-[var(--gray-50)]">
-          <p className="text-xs text-[var(--muted)]">
-            Break deductions use Operational Rules. Overtime pay = OT hours × worker overtime rate. Holiday multipliers apply to daily wage only and need dates in holiday_calendar.
-          </p>
-        </div>
       </Card>
 
       <Card>
         <CardHeader
-          title="Saved Exports"
-          description="Period CSV exports. Finalized periods lock overrides until unfinalized from Salary."
+          title="Salary files"
+          description="Making a file finalises that month, so its hours can't be changed until you unfinalise it on the Salary screen."
         />
         <div className="px-6 py-4 border-b border-[var(--border)] flex flex-wrap gap-3 items-end">
           <div className="space-y-1.5">
@@ -2244,7 +1920,7 @@ function PayrollSection({
           </div>
           <button
             onClick={handleExportNow}
-            className="flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-[var(--text)] hover:bg-[var(--gray-800)] rounded-[var(--radius)] transition-colors cursor-pointer"
+            className="fams-btn fams-btn-primary"
           >
             <Download size={14} /> Export &amp; finalize CSV
           </button>
@@ -2254,12 +1930,12 @@ function PayrollSection({
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--gray-50)]">
                 {[
-                  "Roster Period",
-                  "Export Timestamp",
+                  "Month",
+                  "Made on",
                   "Format",
-                  "Total Workers",
+                  "Workers",
                   "Status",
-                  "File Actions",
+                  "",
                 ].map((h) => (
                   <th
                     key={h}
@@ -2298,7 +1974,7 @@ function PayrollSection({
                       onClick={() => downloadPayrollExport(r.id).catch((e) => toast.error(e.message))}
                       className="text-xs font-bold text-[var(--accent)] hover:text-[var(--accent-hover)] bg-transparent border-none cursor-pointer transition-colors"
                     >
-                      Download File
+                      Download
                     </button>
                   </td>
                 </tr>
@@ -2309,7 +1985,7 @@ function PayrollSection({
                     colSpan={6}
                     className="px-6 py-8 text-center text-[var(--muted)] font-medium"
                   >
-                    No payroll exports generated yet.
+                    No salary files yet.
                   </td>
                 </tr>
               )}
@@ -2317,286 +1993,6 @@ function PayrollSection({
           </table>
         </div>
       </Card>
-    </div>
-  );
-}
-
-// ── Section: Audit & Compliance ────────────────────────────────────────────────
-
-function AuditSection({
-  settings,
-  onSettingChange,
-}: {
-  settings: SystemSettings;
-  onSettingChange: (key: keyof SystemSettings, val: string) => void;
-}) {
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
-
-  useEffect(() => {
-    getAuditLogs()
-      .then((logs) => setAuditLogs(logs.slice(0, 5)))
-      .catch(() => {});
-  }, []);
-
-  return (
-    <div className="fams-settings-stack">
-      <Card>
-        <CardHeader
-          title="Compliance"
-          description="Audit export and recent events."
-        />
-        <div className="border-t-0">
-          <ToggleRow
-            title="Export Compliance Archives"
-            description="Enable administrators to download audit logs."
-            checked={settings.audit_export_enabled !== "false"}
-            onChange={(v) =>
-              onSettingChange("audit_export_enabled", v ? "true" : "false")
-            }
-            last
-          />
-        </div>
-      </Card>
-
-      <Card>
-        <CardHeader
-          title="Recent Compliance Events"
-          description="Last 5 security and administrative logs."
-        />
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm border-collapse">
-            <thead>
-              <tr className="border-b border-[var(--border)] bg-[var(--gray-50)]">
-                {[
-                  "Administrative Event",
-                  "Trigger User",
-                  "Details / Metadata",
-                  "Timestamp",
-                  "Criticality",
-                ].map((h) => (
-                  <th
-                    key={h}
-                    className="text-left px-6 py-3.5 text-[10px] font-bold text-[var(--muted)] uppercase tracking-widest whitespace-nowrap"
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {auditLogs.map((e, i) => {
-                const isHigh =
-                  e.action.includes("Purge") ||
-                  e.action.includes("Reset") ||
-                  e.action.includes("Failed") ||
-                  e.action.includes("Delete") ||
-                  e.action.includes("System");
-                const isMedium =
-                  e.action.includes("Update") ||
-                  e.action.includes("Correction") ||
-                  e.action.includes("Change");
-                const severity = isHigh ? "high" : isMedium ? "medium" : "low";
-
-                const severityStyle = {
-                  high: "bg-rose-50 text-[var(--danger)] border-rose-100",
-                  medium: "bg-amber-50 text-amber-700 border-amber-100",
-                  low: "bg-[var(--gray-50)] text-[var(--neutral)] border-[var(--border)]",
-                }[severity];
-
-                return (
-                  <tr
-                    key={e.id || i}
-                    className="hover:bg-[var(--gray-50)] transition-colors"
-                  >
-                    <td className="px-6 py-4 font-bold text-[var(--text)] whitespace-nowrap">
-                      {e.action}
-                    </td>
-                    <td className="px-6 py-4 text-[var(--muted)] whitespace-nowrap">
-                      @{e.actor}
-                    </td>
-                    <td className="px-6 py-4 text-[var(--muted)] max-w-[220px] truncate">
-                      {e.target}
-                    </td>
-                    <td className="px-6 py-4 text-[var(--muted)] font-mono text-xs whitespace-nowrap">
-                      {new Date(e.createdAt).toLocaleString()}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-full tracking-wide uppercase border ${severityStyle}`}
-                      >
-                        {severity}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-              {auditLogs.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={5}
-                    className="px-6 py-8 text-center text-[var(--muted)] font-medium"
-                  >
-                    No compliance events logged in this session cycle.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <div className="px-6 py-4 bg-[var(--gray-50)] border-t border-[var(--border)] flex items-center justify-between gap-4">
-          <p className="text-xs font-semibold text-[var(--muted)]">
-            Export compliance archive as signed JSON bundle.
-          </p>
-          <button
-            type="button"
-            onClick={() =>
-              exportAuditArchive().catch((e) => toast.error(e.message))
-            }
-            className="px-4 py-2 text-xs font-bold text-[var(--accent)] border border-[color-mix(in_srgb,var(--accent)_25%,var(--border))] hover:bg-[#EFF6FF] bg-white rounded-[var(--radius)] cursor-pointer"
-          >
-            Export Audit Archive
-          </button>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-// ── Section: Integrations ─────────────────────────────────────────────────────
-
-function IntegrationsSection() {
-  return (
-    <div className="fams-settings-stack">
-      <Card>
-        <CardHeader
-          title="Integrations"
-          description="Connect FAMS to HR, payroll, and messaging systems."
-        />
-        <div className="fams-settings-card-body">
-          <InfoBox type="info">
-            Third-party integrations (Workday, ADP, Slack, Teams, webhooks) are
-            not configured in this deployment. Export payroll from Reports or
-            contact your administrator to set up API connections.
-          </InfoBox>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-// ── Section: System & Network ──────────────────────────────────────────────────
-
-function SystemSection({ settings }: { settings: SystemSettings }) {
-  const [stats, setStats] = useState<any>(null);
-  const [showDbUrl, setShowDbUrl] = useState(false);
-
-  useEffect(() => {
-    getSystemInfo()
-      .then(setStats)
-      .catch(() => {});
-  }, []);
-
-  const systemStats = [
-    {
-      label: "Relational Database Engine",
-      value: stats?.dbVersion || "PostgreSQL v15.4 Client",
-      status: "active" as const,
-    },
-    {
-      label: "System Node.js Runtime",
-      value: stats?.nodeVersion || "v20.12.0 LTS (Linux x64)",
-      status: "active" as const,
-    },
-    {
-      label: "Server Up-Time Metric",
-      value: stats
-        ? `${Math.floor(stats.uptime / 3600)}h ${Math.floor((stats.uptime % 3600) / 60)}m`
-        : "182h 14m",
-      status: "active" as const,
-    },
-    {
-      label: "Roster Database Capacity",
-      value: stats?.dbStorageUsed || "1.8 MB / 20.0 GB allocated",
-      status: "active" as const,
-    },
-    {
-      label: "Active Shift Configurations",
-      value: stats ? `${stats.counts.shifts} active` : "3 configured",
-      status: "active" as const,
-    },
-  ];
-
-  return (
-    <div className="fams-settings-stack">
-      <Card>
-        <CardHeader
-          title="Server Runtime Metrics"
-          description="Check backend hardware and data storage status."
-        />
-        <div className="divide-y divide-[var(--border)]">
-          {systemStats.map((s) => (
-            <div
-              key={s.label}
-              className="flex items-center justify-between px-6 py-4.5 gap-4"
-            >
-              <span className="text-sm font-semibold text-[var(--muted)]">
-                {s.label}
-              </span>
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-mono font-bold text-[var(--text)]">
-                  {s.value}
-                </span>
-                <StatusBadge status={s.status} />
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      <Card>
-        <CardHeader
-          title="Operational Storage & DR"
-          description="Database connection and backups."
-        />
-        <div className="fams-settings-card-body space-y-5">
-          <div className="space-y-1.5">
-            <label className="fams-settings-label">
-              System Database URI Connection
-            </label>
-            <div className="relative flex items-center">
-              <input
-                type={showDbUrl ? "text" : "password"}
-                readOnly
-                value={
-                  settings.sys_db_url || "postgresql://••••@localhost:5432/fams"
-                }
-                className="w-full pl-3.5 pr-11 py-2.5 text-sm font-mono text-[var(--muted)] border border-[var(--border)] rounded-[var(--radius)] bg-[var(--gray-50)] outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowDbUrl(!showDbUrl)}
-                aria-label={
-                  showDbUrl ? "Hide database URL" : "Show database URL"
-                }
-                className="absolute right-3.5 p-1 text-[var(--muted)] hover:text-[var(--neutral)] focus:outline-none transition-colors"
-              >
-                {showDbUrl ? (
-                  <EyeOff size={16} aria-hidden="true" />
-                ) : (
-                  <Eye size={16} aria-hidden="true" />
-                )}
-              </button>
-            </div>
-          </div>
-          <InfoBox>
-            Backups run outside the app. With Docker Compose, the backup service saves a
-            database dump every day to the fams-backups volume and keeps 14 days. Change
-            this with BACKUP_INTERVAL_SEC and BACKUP_KEEP_DAYS. Other hosts need their own
-            database backups.
-          </InfoBox>
-        </div>
-      </Card>
-
     </div>
   );
 }
@@ -2634,10 +2030,10 @@ function DangerSection({
 
   const actions = [
     {
-      title: "Initiate Factory Reset",
+      title: "Delete all attendance and workers",
       description:
-        "Erase all operational logs, attendance logs, and manual overrides. Staff user credentials are saved.",
-      buttonLabel: "Reset Database",
+        "Removes workers, check-ins, corrections and salary records. Staff accounts and settings stay.",
+      buttonLabel: "Delete all",
       show: factoryResetShow,
       setShow: setFactoryResetShow,
       warning:
@@ -2648,10 +2044,10 @@ function DangerSection({
       },
     },
     {
-      title: "Scrub Biometric Descriptor Maps",
+      title: "Delete all face data",
       description:
-        "Delete mathematical face vectors from database records. Staff must physically re-enroll at camera nodes.",
-      buttonLabel: "Scrub Biometrics",
+        "Every worker will need to register their face again.",
+      buttonLabel: "Delete face data",
       show: purgeDescriptorsShow,
       setShow: setPurgeDescriptorsShow,
       warning:
@@ -2659,10 +2055,10 @@ function DangerSection({
       onConfirm: handlePurgeDescriptors,
     },
     {
-      title: "Scrub Immutable Audit Trail",
+      title: "Clear the audit log",
       description:
-        "Scrub administrative logs. This may violate record retention laws in your local jurisdiction.",
-      buttonLabel: "Scrub Audits",
+        "Removes the record of changes. You may be required by law to keep it.",
+      buttonLabel: "Clear audit log",
       show: purgeAuditShow,
       setShow: setPurgeAuditShow,
       warning:
@@ -2674,8 +2070,8 @@ function DangerSection({
   return (
     <Card className="border-[color-mix(in_srgb,var(--danger)_25%,var(--border))]">
       <CardHeader
-        title="Danger Zone"
-        description="Irreversible database destructive operations."
+        title="Delete data"
+        description="Each of these deletes data for good."
         titleStyle={{ color: "#e11d48" }}
       />
       <div className="divide-y divide-[var(--border)]">
@@ -2761,7 +2157,7 @@ function TerminalsSection() {
       <Card>
         <CardHeader
           title="Floor attendance kiosk"
-          description="Tablets use the same FAMS web app as a Progressive Web App — no Android APK."
+          description="Open this address on the tablet and add it to the home screen. Nothing to install from an app store."
         />
         <div className="fams-settings-card-body space-y-5">
           <InfoBox type="info">
@@ -2770,23 +2166,9 @@ function TerminalsSection() {
           </InfoBox>
 
           <ol className="space-y-3 text-sm text-[var(--text)] list-decimal pl-5">
-            <li>
-              Prefer <span className="font-semibold">HTTPS</span> in production
-              so the camera is allowed (browsers block insecure camera access).
-            </li>
-            <li>
-              On factory Wi‑Fi the device usually unlocks automatically. Off-site,
-              an admin unlocks once with Google under the kiosk screen.
-            </li>
-            <li>
-              Tune recognition and display under{" "}
-              <span className="font-semibold">AI &amp; Kiosk</span>. Manage the
-              shared device token under{" "}
-              <span className="font-semibold">Security</span>.
-            </li>
-            <li>
-              Regenerating the kiosk token forces every tablet to unlock again.
-            </li>
+            <li>Open the address below on the tablet, in Chrome or Safari.</li>
+            <li>On the factory Wi-Fi it starts by itself. Anywhere else, an admin signs in once with Google on the tablet.</li>
+            <li>Add it to the home screen, so it opens straight into the check-in screen.</li>
           </ol>
 
           <div className="flex flex-wrap gap-2 pt-1 items-center">
@@ -2886,14 +2268,14 @@ export function Settings() {
       if (settings.sec_kiosk_token) {
         localStorage.setItem("fams_kiosk_token", settings.sec_kiosk_token);
       }
-      toast.success("Roster rules saved successfully");
+      toast.success("Settings saved");
       setTimeout(() => {
         setSaveStatus("idle");
         setSaved(false);
       }, 2500);
     } catch (err: any) {
       setSaveStatus("error");
-      toast.error(err.message || "Failed to save roster rules");
+      toast.error(err.message || "Settings could not be saved. Try again.");
     }
   };
 
@@ -2979,13 +2361,6 @@ export function Settings() {
         onSettingChange={handleSettingChange}
       />
     ),
-    integrations: <IntegrationsSection />,
-    audit: (
-      <AuditSection settings={settings} onSettingChange={handleSettingChange} />
-    ),
-    system: (
-      <SystemSection settings={settings} />
-    ),
     danger: (
       <span data-tour="settings-danger">
         <DangerSection onFactoryReset={handleFactoryReset} />
@@ -3000,7 +2375,6 @@ export function Settings() {
   const showSaveButton =
     active !== "danger" &&
     active !== "profile" &&
-    active !== "integrations" &&
     active !== "terminals";
 
   return (
@@ -3013,13 +2387,13 @@ export function Settings() {
         >
           <div className="fams-settings-nav-head">
             <p className="fams-settings-nav-head-title">Settings</p>
-            <p className="fams-settings-nav-head-sub">System configuration</p>
+            <p className="fams-settings-nav-head-sub">For your factory</p>
           </div>
 
           <nav className="fams-settings-nav-scroll">
             {navGroups.map((group) => (
               <div key={group.label} className="fams-settings-nav-group">
-                <p className="fams-settings-nav-group-label">{group.label}</p>
+                {group.label && <p className="fams-settings-nav-group-label">{group.label}</p>}
                 {group.items.map((item) => (
                   <button
                     key={item.id}
@@ -3042,23 +2416,11 @@ export function Settings() {
             ))}
           </nav>
 
-          {currentUser && (
-            <div className="fams-settings-nav-user">
-              <p className="fams-settings-nav-user-name">{currentUser.name}</p>
-              <p className="fams-settings-nav-user-role">{currentUser.role}</p>
-            </div>
-          )}
         </aside>
 
         <main className="fams-settings-main">
           <div id="settings-card" className="fams-settings-content">
             <div className="fams-settings-hero">
-              <div
-                className="fams-settings-hero-icon"
-                data-danger={active === "danger" || undefined}
-              >
-                {activeItem.icon}
-              </div>
               <div className="min-w-0">
                 <h1 className="fams-settings-hero-title">{activeItem.label}</h1>
                 <p className="fams-settings-hero-desc">{sectionMeta[active]}</p>
@@ -3068,17 +2430,6 @@ export function Settings() {
                   <CheckCircle2 size={16} /> Saved
                 </span>
               )}
-            </div>
-
-            <div className="fams-settings-breadcrumb">
-              <span>Settings</span>
-              <ChevronRight size={14} />
-              <span
-                className="fams-settings-breadcrumb-active"
-                data-danger={active === "danger" || undefined}
-              >
-                {activeItem.label}
-              </span>
             </div>
 
             <div className="fams-settings-stack">{panels[active]}</div>

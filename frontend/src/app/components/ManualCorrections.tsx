@@ -12,7 +12,7 @@ import {
   type Worker,
 } from '../../api/client';
 import { useAuth } from '../hooks/useAuth';
-import { PageShell, ErrorState, EmptyState } from './layout/PageShell';
+import { PageShell, ErrorState, EmptyState, SkeletonRows } from './layout/PageShell';
 import { FormField, FormInput, FormSelect, FormTextarea, Modal } from './ui/FormField';
 import { PrintButton } from './ui/PrintButton';
 
@@ -185,7 +185,7 @@ export function ManualCorrections() {
         )}
 
         {loading && corrections.length === 0 ? (
-          <div className="text-center py-12 text-[var(--gray-500)]">Loading corrections...</div>
+          <SkeletonRows label="Loading corrections" />
         ) : corrections.length === 0 ? (
           <EmptyState
             title="No corrections found"
