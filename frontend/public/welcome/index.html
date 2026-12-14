@@ -8,8 +8,18 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="FAMS: attendance and payroll for factories">
 <meta property="og:description" content="Face check-in at the entrance, hours and overtime counted, advances taken back, pay worked out at month end.">
-<meta property="og:image" content="/welcome/share.jpg">
+<link rel="canonical" href="https://fams-azure.vercel.app/welcome/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:url" content="https://fams-azure.vercel.app/welcome/">
+<meta property="og:site_name" content="FAMS">
+<meta property="og:locale" content="en_IN">
+<meta property="og:image" content="https://fams-azure.vercel.app/welcome/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="FAMS: attendance and payroll for factories">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://fams-azure.vercel.app/welcome/share.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"FAMS","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"Face check-in at the entrance, hours and overtime counted, advances taken back, pay worked out at month end.","url":"https://fams-azure.vercel.app/welcome/","image":"https://fams-azure.vercel.app/welcome/share.png"}</script>
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/images/fams-web-icon.png">
 <meta name="theme-color" content="#ffffff">
@@ -45,8 +55,8 @@
 }
 
 /* ---- page CSS inside the visuals only: the FAMS screens drawn as live HTML ---- */
-.fw { --fw-bg: #ffffff; --fw-ink: #0f172a; --fw-muted: #64748b; --fw-line: #e5e9f0; --fw-soft: #f5f7fb;
-  --fw-blue: #1d4ed8; --fw-green: #15803d; --fw-amber: #b45309; --fw-red: #b91c1c;
+.fw { --fw-bg: #ffffff; --fw-ink: #0f172a; --fw-muted: #526079; --fw-line: #e5e9f0; --fw-soft: #f5f7fb;
+  --fw-blue: #1d4ed8; --fw-green: #136f35; --fw-amber: #b45309; --fw-red: #b91c1c;
   background: var(--fw-bg); color: var(--fw-ink); font: 400 14px/1.4 var(--font-text); font-variant-numeric: tabular-nums; }
 .fw-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--fw-line); font-size: 13px; color: var(--fw-muted); }
 .fw-bar b { color: var(--fw-ink); font-weight: 500; }
@@ -106,7 +116,11 @@
 /* short screens: drop the extra lines so the amount to pay is never cut */
 @media (min-width: 640px) and (max-height: 859px) { .fw-adv { display: none; } }
 @media (max-width: 639px) { .app .fw-acts { display: none; } }
-.fw-adv h4 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--fw-muted); }
+.top-signin { font-weight: 500; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; padding: 10px 4px; }
+.top-signin:hover { text-decoration-thickness: 2px; }
+.top-signin:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.hero__proof { margin: 16px auto 0; font-size: 14px; color: var(--muted); text-align: center; }
+.fw-adv__label { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--fw-muted); }
 .fw-adv .fw-line { border-bottom-style: solid; }
 
 /* the entrance tablet, drawn, for the pinned chapters */
@@ -224,7 +238,7 @@
 /* ---- closing band: the call to action beside the first day, then a compact footer ---- */
 #contact { min-height: 0; height: auto; padding-block: clamp(64px, 9vw, 120px) 32px; }
 #contact > .wrap { display: block; height: auto; }
-.finish { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(32px, 6vw, 96px); align-items: center; padding-bottom: clamp(48px, 7vw, 96px); margin-bottom: clamp(40px, 5vw, 64px); border-bottom: 1px solid var(--line); }
+.finish { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(32px, 6vw, 96px); align-items: center; padding-bottom: clamp(48px, 7vw, 96px); margin-bottom: clamp(40px, 5vw, 64px); border-bottom: 1px solid var(--line); }
 .finish h2 { max-width: 14ch; font-size: clamp(40px, 5.6vw, 76px); line-height: 1.02; text-wrap: balance; margin: 0; }
 .finish__text > p { margin: 20px 0 0; max-width: 44ch; font-size: 18px; line-height: 1.55; text-wrap: pretty; }
 .finish__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 28px; margin-top: 36px; }
@@ -266,6 +280,31 @@
 .ex__chip--in { background: #e3f4ea; color: #146c35; } .ex__chip--late { background: #fdf0dc; color: #8f4a0a; }
 .ex__chip--check { background: #fdf0dc; color: #8f4a0a; } .ex__chip--off { background: #fbe6e6; color: #9b1c1c; }
 @media (max-width: 799px) { .ex { grid-template-columns: minmax(0, 1fr); gap: 14px; } .ex__arrow { transform: rotate(90deg); } }
+
+/* ---- who it is for, and the data promise ---- */
+#who, #data { min-height: 0; height: auto; }
+#who > .wrap, #data > .wrap { height: auto; }
+#who .section-head, #data .section-head { max-width: 760px; margin-bottom: clamp(32px, 4vw, 56px); }
+#who h2, #data h2 { text-wrap: balance; }
+.whogrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-top: 1px solid rgb(15 23 42 / .12); }
+.who { padding: 28px 24px 8px 0; }
+.who + .who { padding-left: 24px; border-left: 1px solid rgb(15 23 42 / .12); }
+.who h3 { margin: 0 0 12px; font-size: 22px; letter-spacing: -0.02em; }
+.who p { margin: 0; font-size: 16px; line-height: 1.55; color: #465267; text-wrap: pretty; }
+.datagrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.dat { padding: 28px 28px 32px; border-radius: 20px; background: var(--p-inv-surface); border: 1px solid rgb(255 255 255 / .08); }
+.dat h3 { margin: 0 0 10px; font-size: 22px; line-height: 1.25; letter-spacing: -0.02em; text-wrap: balance; }
+.dat p { margin: 0; font-size: 16px; line-height: 1.55; color: #c3c9d6; max-width: 48ch; text-wrap: pretty; }
+@media (max-width: 1023px) { .whogrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .who:nth-child(odd) { padding-left: 0; border-left: 0; } .who:nth-child(n+3) { border-top: 1px solid rgb(15 23 42 / .12); margin-top: 20px; padding-top: 28px; } }
+@media (max-width: 639px) { .whogrid, .datagrid { grid-template-columns: minmax(0, 1fr); } .who, .who + .who { padding: 24px 0; border-left: 0; } .who + .who { border-top: 1px solid rgb(15 23 42 / .12); margin-top: 0; } .who:nth-child(n+3) { margin-top: 0; } }
+
+/* ---- floating WhatsApp button: hidden until a number is set in CONTACT below ---- */
+.wa { position: fixed; z-index: 40; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px 0 16px; border-radius: 99px; background: #128c4a; color: #fff; font: 500 15px/1 var(--font-text); box-shadow: 0 10px 28px -8px rgb(15 23 42 / .45); transition: transform 200ms ease, box-shadow 200ms ease; }
+.wa[hidden] { display: none; }
+.wa:hover { transform: translateY(-2px); box-shadow: 0 14px 32px -8px rgb(15 23 42 / .5); }
+.wa:focus-visible { outline: 3px solid #0f172a; outline-offset: 3px; }
+@media (max-width: 639px) { .wa span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .wa { width: 56px; height: 56px; padding: 0; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .wa { transition: none; } }
 </style>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
@@ -287,7 +326,7 @@
       <div class="nav__item"><a class="nav__link" href="#faq">Questions</a></div>
     </nav>
     <div class="nav__actions">
-      <a class="btn btn--primary" href="/login">Sign in</a>
+      <a class="top-signin" href="/login">Sign in</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
   </div>
@@ -300,11 +339,12 @@
         <a class="pill" href="#gate"><span>One tablet at the entrance</span><span class="muted">See a check-in</span></a>
         <h1 id="hero-h">Attendance and payroll for factories</h1>
         <p class="hero__lead">Workers check in by face at a tablet at the entrance. FAMS counts hours, overtime and advances, and gives you the amount to pay at month end.</p>
-        <div class="btn-row"><a class="btn btn--primary" href="/login">Sign in</a><a class="btn btn--secondary" href="#pay">See the pay screen</a></div>
+        <div class="btn-row"><a class="btn btn--primary" href="#contact" data-todo="pilot-contact">Request a pilot</a><a class="btn btn--secondary" href="/login">Sign in</a></div>
+        <p class="hero__proof">In daily use for about 45 workers at a packaging plant in Bengaluru, since May 2026.</p>
       </div>
       <div class="hero__window" role="img" aria-label="The FAMS Today screen: workers checked in at the entrance this morning, with one new check-in arriving">
         <div class="ly-piece fw fw-today" aria-hidden="true">
-          <div class="fw-bar"><span class="fw-dots"><i></i><i></i><i></i></span><span><b>Today</b> · Thursday 11 December</span><span class="sp"></span><span>Morning shift · 8:00 am</span></div>
+          <div class="fw-bar"><span class="fw-dots"><i></i><i></i><i></i></span><span><b>Today</b> · Friday 11 December</span><span class="sp"></span><span>Morning shift · 8:00 am</span></div>
           <div class="fw-sum"><b>42</b> on site · <b>3</b> late · <b>3</b> not in yet · <b>1</b> to check</div>
           <div class="queue" data-queue><div class="queue__track">
             <div class="fw-row"><span class="fw-av" style="background:#c7d7fe">RK</span><span class="fw-who"><b>Ravi Kumar</b><span>W01 · Packing line 2</span></span><span class="fw-time">8:58 am</span><span class="fw-chip fw-chip--late">Late 58 min</span></div>
@@ -350,7 +390,7 @@
               <div class="fw-line fw-line--minus"><span>Advance taken back, from salary</span><b>−₹2,000</b></div>
             </div>
             <div class="fw-adv">
-              <h4>Advance</h4>
+              <p class="fw-adv__label">Advance</p>
               <div class="fw-line"><span>Taken 4 November</span><b>₹6,000</b></div>
               <div class="fw-line"><span>₹2,000 a month, from salary</span><b>₹2,000 left</b></div>
             </div>
@@ -369,8 +409,8 @@
           <h2 id="gate-h">The entrance tablet, in 3 steps</h2>
           <div class="rt-steps">
         <button type="button" class="rt-step" data-to><b>1. The worker looks at the tablet</b><span>A double tap wakes the screen. No cards or fingerprints, and nothing to touch after that.</span></button>
-        <button type="button" class="rt-step" data-to><b>2. Two blinks and a head turn</b><span>A printed photo or a phone held up to the camera does not pass the check.</span></button>
-        <button type="button" class="rt-step" data-to><b>3. The punch is saved with its shift</b><span>It shows on your Today screen at once, in India time. Doubtful ones keep their photo for review.</span></button>
+        <button type="button" class="rt-step" data-to><b>2. Two blinks and a head turn</b><span>This checks for a live face, which stops a printed photo or a phone held up to the camera. Anything unsure goes to your supervisor.</span></button>
+        <button type="button" class="rt-step" data-to><b>3. The punch is saved with its shift</b><span>It shows on your Today screen at once, in India time. Unsure ones keep their photo for review.</span></button>
           </div>
         </div>
         <div class="rt-stage span-6 start-7">
@@ -393,20 +433,20 @@
   <section class="section ground-inverse" id="features" aria-labelledby="features-h">
     <div class="wrap">
       <div class="section-head">
-        <h2 id="features-h">Built for how a factory runs. <span class="muted">Night shifts, doubtful punches, advances and patchy internet.</span></h2>
+        <h2 id="features-h">Built for how a factory runs. <span class="muted">Night shifts, uncertain face matches, advances and patchy internet.</span></h2>
       </div>
       <div class="grid feats">
         <article class="feat span-7">
           <div class="feat__text"><h3>Counts night shifts on the right day</h3><p>A shift that ends after midnight stays one working day, with overtime past its end.</p></div>
           <div class="mini" aria-hidden="true">
             <div class="mini__bar"><b>Night shift</b><span>10 December</span></div>
-            <div class="mini__row mini__shift"><div><span>8:00 pm</span><span>5:00 am</span></div><div class="track"><i style="width:88.9%"></i><i class="ot" style="width:11.1%"></i></div></div>
-            <div class="mini__row"><span>Regular hours</span><b>8 h</b></div>
-            <div class="mini__row"><span>Overtime</span><span class="tag tag--warn">1 h</span></div>
+            <div class="mini__row mini__shift"><div><span>8:00 pm</span><span>6:00 am</span></div><div class="track"><i style="width:90%"></i><i class="ot" style="width:10%"></i></div></div>
+            <div class="mini__row"><span>Shift 8 pm–5 am, 1 h break</span><b>8 h</b></div>
+            <div class="mini__row"><span>Overtime, left 6 am</span><span class="tag tag--warn">1 h</span></div>
           </div>
         </article>
         <article class="feat span-5">
-          <div class="feat__text"><h3>Shows the photo of a doubtful punch</h3><p>Your supervisor sees the photo taken at that moment, then accepts or rejects it.</p></div>
+          <div class="feat__text"><h3>Shows the photo when a face match is unsure</h3><p>Your supervisor sees the photo taken at that moment, then accepts or rejects it.</p></div>
           <div class="mini" aria-hidden="true">
             <div class="mini__bar"><b>Check photo</b><span>7:58 am</span></div>
             <div class="mini__row"><span class="mini__who"><i>MP</i><span>Meena P<small>Low light</small></span></span><span class="tag tag--warn">71% match</span></div>
@@ -456,12 +496,12 @@
           <div class="ex__does"><span class="ex__chip ex__chip--check">To check</span><p>Her photo goes to your supervisor, who accepts or rejects the punch.</p></div>
         </li>
         <li class="ex">
-          <div class="ex__what"><span class="ex__time">8:00 pm</span><p>Ravi works the night shift and leaves at 6:00 am</p></div>
+          <div class="ex__what"><span class="ex__time">8:00 pm</span><p>Ravi works the 8 pm–5 am night shift and leaves at 6:00 am</p></div>
           <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <div class="ex__does"><span class="ex__chip ex__chip--in">10 December</span><p>Counted as one working day: 8 hours, plus 1 hour overtime past the shift end.</p></div>
+          <div class="ex__does"><span class="ex__chip ex__chip--in">10 December</span><p>Counted as one working day: 8 hours after the 1-hour break, plus 1 hour overtime past the 5 am shift end.</p></div>
         </li>
         <li class="ex">
-          <div class="ex__what"><span class="ex__time">Month end</span><p>Ravi took ₹4,000 and pays it back ₹2,000 a month</p></div>
+          <div class="ex__what"><span class="ex__time">Month end</span><p>Ravi took ₹6,000 in November and pays it back ₹2,000 a month</p></div>
           <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           <div class="ex__does"><span class="ex__chip ex__chip--out">−₹2,000</span><p>Taken off December pay, from salary. ₹2,000 left to pay back.</p></div>
         </li>
@@ -469,9 +509,39 @@
     </div>
   </section>
 
+  <section class="section" id="who" aria-labelledby="who-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="who-h">Made for factories that run on shifts</h2>
+        <p>Everyone who touches attendance and pay gets the screen they need, and nothing more.</p>
+      </div>
+      <div class="whogrid">
+        <article class="who"><h3>Owners</h3><p>See who is in right now, who is late, and what the month will cost, without waiting for the accounts team.</p></article>
+        <article class="who"><h3>Supervisors</h3><p>Check punches where the face match was unsure and fix a missed check-out, with each worker’s day in front of you.</p></article>
+        <article class="who"><h3>Accountants</h3><p>Open the month, see each worker’s days, overtime and advance, then export it as a CSV file.</p></article>
+        <article class="who"><h3>Workers</h3><p>Look at the camera at the entrance. No card to forget, no friend to clock in for them.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-inverse" id="data" aria-labelledby="data-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="data-h">Your workers’ data stays yours</h2>
+        <p>Face photos and pay are sensitive. FAMS is built to keep them that way.</p>
+      </div>
+      <div class="datagrid">
+        <article class="dat"><h3>Kept apart, factory by factory</h3><p>Each factory sees only its own workers, punches and pay. The database itself enforces it, not just the screens.</p></article>
+        <article class="dat"><h3>Face photos are encrypted</h3><p>Stored face photos are encrypted, and only your admins can see them. Workers are told their face is used for attendance before they are added.</p></article>
+        <article class="dat"><h3>Every change leaves a record</h3><p>Corrections, approvals and advances are logged with who made them and when.</p></article>
+        <article class="dat"><h3>Old face data is cleared</h3><p>Face data of workers who have left is removed after a number of days you set.</p></article>
+      </div>
+    </div>
+  </section>
+
   <section class="section" id="faq" aria-labelledby="faq-h">
     <div class="wrap" data-rotate="3000">
-      <h2 id="faq-h" class="ask" aria-label="Questions about FAMS">Questions about <span class="ask__words" aria-hidden="true"><span data-word>the tablet</span><span data-word>the internet</span><span data-word>photo tricks</span><span data-word>overtime</span><span data-word>your accountant</span></span></h2>
+      <h2 id="faq-h">Questions owners ask</h2>
       <div class="grid ask-grid">
         <div class="ask-list span-5">
           <button type="button" class="rt-q" data-to>Which tablet does FAMS need at the entrance?</button>
@@ -484,7 +554,7 @@
         <div class="ask-answer span-6 start-7">
           <div class="rt-a" data-show><h3>Which tablet does FAMS need at the entrance?</h3><p>Any tablet or phone with a front camera and a web browser, on a stand at the entrance, with Wi-Fi or mobile data.</p></div>
           <div class="rt-a" data-show><h3>Does FAMS work when the internet is down?</h3><p>Yes. The tablet saves each punch and sends it when the connection is back.</p></div>
-          <div class="rt-a" data-show><h3>Can a worker check in with someone’s photo?</h3><p>No. The tablet asks for blinks and a head turn, which a printed photo or a phone screen cannot do.</p></div>
+          <div class="rt-a" data-show><h3>Can a worker check in with someone’s photo?</h3><p>The tablet asks for blinks and a head turn, which stops a printed photo or a photo on a phone. No face check is perfect, so a punch that doesn’t look right keeps its photo and goes to your supervisor to accept or reject.</p></div>
           <div class="rt-a" data-show><h3>How does FAMS pay overtime?</h3><p>Hours past the end of a shift count as overtime, at each worker’s own hourly rate.</p></div>
           <div class="rt-a" data-show><h3>Can my accountant get the monthly pay?</h3><p>Yes. Export any month as a CSV file. Finalising the month locks its figures.</p></div>
         </div>
@@ -492,23 +562,20 @@
     </div>
   </section>
 </main>
+<a class="wa" href="#contact" hidden data-wa aria-label="Chat with FAMS on WhatsApp"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12.04 2a9.9 9.9 0 0 0-8.5 14.96L2 22l5.2-1.5A9.9 9.9 0 1 0 12.04 2Zm5.8 14.1c-.25.7-1.45 1.33-2 1.4-.5.07-1.13.1-1.82-.12a16.6 16.6 0 0 1-1.65-.6c-2.9-1.25-4.78-4.15-4.92-4.35-.14-.2-1.18-1.57-1.18-3s.74-2.13 1-2.42c.26-.3.57-.37.76-.37h.55c.18 0 .42-.07.65.5.25.58.82 2 .9 2.15.07.14.12.32.02.5-.1.2-.15.32-.3.5-.15.17-.31.38-.44.5-.15.15-.3.3-.13.6.17.3.77 1.27 1.65 2.05 1.13 1 2.08 1.3 2.38 1.45.3.14.47.12.64-.08.18-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.72.82 2.02.97.3.15.5.22.57.35.08.12.08.72-.17 1.42Z"/></svg><span>Chat on WhatsApp</span></a>
+
 
 <footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
   <div class="wrap">
     <div class="finish">
       <div class="finish__text">
         <h2 id="close-h">Put FAMS at your factory entrance</h2>
-        <p>Sign in, add your workers and their shifts, and take the first check-in the same day.</p>
+        <p>Tell us about your factory. We help you add your workers and shifts, and you take the first check-in the same day.</p>
         <div class="finish__actions">
-          <a class="btn btn--primary btn--xl" href="/login">Sign in<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-          <a class="finish__link" href="#features">See what it does</a>
+          <a class="btn btn--primary btn--xl" href="#contact" data-todo="pilot-contact">Request a pilot<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+          <a class="btn btn--secondary btn--xl" href="/login">Sign in</a><a class="finish__link" href="#features">See what it does</a>
         </div>
       </div>
-      <ol class="finish__steps" aria-label="Your first day with FAMS">
-        <li><span class="finish__n" aria-hidden="true">1</span><div><b>Add your workers and shifts</b><span>Enter each worker and the shift they work, including night shifts.</span></div></li>
-        <li><span class="finish__n" aria-hidden="true">2</span><div><b>Put a tablet at the entrance</b><span>Any tablet or phone with a front camera and a web browser.</span></div></li>
-        <li><span class="finish__n" aria-hidden="true">3</span><div><b>Take the first check-in</b><span>Workers look at the camera. Hours and overtime count from that moment.</span></div></li>
-      </ol>
     </div>
     <div class="closing__links">
       <div class="footer__grid">
@@ -520,7 +587,7 @@
         <nav class="footer__col" aria-label="Help"><h3>Help</h3><ul><li><a href="#faq">Questions</a></li><li><a href="/privacy">Privacy policy</a></li><li><a href="/login">Sign in</a></li></ul></nav>
       </div>
       <div class="footer__legal">
-        <span>&copy; 2026 <span translate="no">Sri Vigneshwara Packaging</span></span>
+        <span>&copy; 2026 FAMS, by <span translate="no">Sri Vigneshwara Packaging</span></span>
         <span>Made for factories in India</span>
       </div>
     </div>
@@ -531,5 +598,18 @@
 <script type="module" src="/welcome/rotate.js"></script>
 <script type="module" src="/welcome/assets/motion/motion.js"></script>
 <script type="module" src="/welcome/assets/layout/layout.js"></script>
+<script>
+/* Where "Request a pilot" and the WhatsApp button go. Fill in ONE of these, then this page uses it everywhere.
+   whatsapp: digits only with the country code, e.g. "919876543210". email: e.g. "hello@yourdomain.com". */
+var CONTACT = { whatsapp: "", email: "svcartons2015@gmail.com", message: "Hello, I would like a FAMS pilot for our factory." };
+(function (c) {
+  var href = c.whatsapp ? "https://wa.me/" + c.whatsapp.replace(/\D/g, "") + "?text=" + encodeURIComponent(c.message)
+           : c.email ? "mailto:" + c.email + "?subject=" + encodeURIComponent("FAMS pilot") + "&body=" + encodeURIComponent(c.message) : "";
+  if (!href) return;
+  document.querySelectorAll("[data-todo=pilot-contact]").forEach(function (a) { a.href = href; if (c.whatsapp) { a.target = "_blank"; a.rel = "noopener"; } });
+  var wa = document.querySelector("[data-wa]");
+  if (wa && c.whatsapp) { wa.href = href; wa.target = "_blank"; wa.rel = "noopener"; wa.hidden = false; }
+})(CONTACT);
+</script>
 </body>
 </html>
