@@ -72,10 +72,13 @@ dx psql -U postgres -v ON_ERROR_STOP=1 -q -c "CREATE ROLE fams_app LOGIN PASSWOR
 
 # --- 4. copy: read-only dump of the live database, restored as the restricted user ------------------
 docker exec -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE -e PGOPTIONS "$NAME" \
-  pg_dump --no-owner --no-acl -Fc -f /tmp/live.dump
-dx pg_restore -U fams_app -d live --no-owner --no-acl /tmp/live.dump
+  pg_dump --no-owner --no-acl --schema=public -Fc -f /tmp/live.dump
+# FAMS lives in the public schema only (a hosted database such as Supabase keeps its own schemas beside
+# it). The copy already has an empty public schema, so leave out the dump's own create of it.
+dx sh -c 'pg_restore -l /tmp/live.dump | grep -Ev " SCHEMA - public | COMMENT - SCHEMA public " > /tmp/live.list'
+dx pg_restore -U fams_app -d live --no-owner --no-acl --exit-on-error -L /tmp/live.list /tmp/live.dump
 unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGOPTIONS
-dx rm -f /tmp/live.dump
+dx rm -f /tmp/live.dump /tmp/live.list
 
 # --- 5. fingerprints: row count and checksum of each table's rows, ignoring the company number --------
 fingerprint() {
