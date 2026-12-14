@@ -3,9 +3,9 @@
  * in the registry database with several companies, in the main one otherwise.
  */
 import { createHash, randomUUID } from 'crypto';
-import nodemailer from 'nodemailer';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { isMultiCompany } from '../core/tenant';
+import { emailConfigured, sendEmail } from '../utils/email';
 import { logger } from '../utils/logger';
 import { scrub } from './scrub';
 
@@ -95,20 +95,19 @@ let mail = { count: 0, resetAt: 0 };
 
 async function email(id: number, r: NewReport): Promise<void> {
   const to = process.env.OWNER_EMAIL?.trim();
-  const host = process.env.SMTP_HOST?.trim();
-  if (!to || !host) return;
+  if (!to || !emailConfigured()) return;
   if (Date.now() >= mail.resetAt) mail = { count: 0, resetAt: Date.now() + 60 * 60 * 1000 };
   if (++mail.count > MAX_EMAILS_PER_HOUR) return;
-  const port = Number(process.env.SMTP_PORT) || 587;
-  const user = process.env.SMTP_USER?.trim();
-  await nodemailer
-    .createTransport({ host, port, secure: port === 465, auth: user ? { user, pass: process.env.SMTP_PASS } : undefined })
-    .sendMail({
-      from: process.env.SMTP_FROM || user || 'noreply@fams.local',
+  try {
+    await sendEmail({
       to,
       subject: `FAMS HIGH, R-${id}: ${r.message.slice(0, 80)}`,
       text: `${r.message}\n\nWhere: ${r.screen}\nCompany: ${r.company ?? 'unknown'}\nDevice: ${r.device}\nVersion: ${r.version}\n\nOpen your dashboard at /owner for details.`,
     });
+  } catch (err) {
+    // The report is saved; only the email failed
+    logger.warn('owner email not sent', { message: (err as Error)?.message });
+  }
 }
 
 export type ReportRow = {
