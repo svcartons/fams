@@ -107,9 +107,12 @@ echo; echo "1. Applying the shared database update..."
 migrate
 AFTER="$(fingerprint)"
 [ "$AFTER" = "$BEFORE" ] || { diff <(echo "$BEFORE") <(echo "$AFTER") || true; fail "rows changed after the update"; }
-OTHER="$(for t in $(echo "$BEFORE" | awk '{print $1}'); do sql -c "SET app.company_id = 1" -c "SELECT count(*) FROM \"$t\" WHERE company_id <> 1" | tail -1; done | paste -sd+ - | bc)"
+# only the company tables; the owner's own fault reports (error_reports) have no company number on purpose
+CO_TABLES="$(sql -c "SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='company_id' AND table_name NOT IN ('companies','logins') ORDER BY 1")"
+[ -n "$CO_TABLES" ] || fail "no table has a company number after the update"
+OTHER="$(for t in $CO_TABLES; do sql -c "SET app.company_id = 1" -c "SELECT count(*) FROM \"$t\" WHERE company_id <> 1" | tail -1; done | paste -sd+ - | bc)"
 [ "$OTHER" = "0" ] || fail "$OTHER rows are not company 1 after the update"
-HIDDEN="$(for t in $(echo "$BEFORE" | awk '{print $1}'); do sql -c "SELECT count(*) FROM \"$t\"" | tail -1; done | paste -sd+ - | bc)"
+HIDDEN="$(for t in $CO_TABLES; do sql -c "SELECT count(*) FROM \"$t\"" | tail -1; done | paste -sd+ - | bc)"
 [ "$HIDDEN" = "0" ] || fail "with no company chosen, $HIDDEN rows are still visible: row security is not working"
 USERS="$(sql -c "SET app.company_id = 1" -c 'SELECT count(*) FROM "User"' | tail -1)"; LOGINS="$(sql -c 'SELECT count(*) FROM logins')"
 [ "$USERS" = "$LOGINS" ] || fail "$USERS users but $LOGINS sign-in names"
