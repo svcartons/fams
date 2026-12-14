@@ -27,7 +27,7 @@ export function withFacePhotos(client: PrismaClient): PrismaClient {
 }
 
 /** Encrypts photos saved before this was done. */
-export async function encryptStoredFacePhotos(db: PrismaClient): Promise<number> {
+export async function encryptStoredFacePhotos(db: Pick<PrismaClient, 'worker'>): Promise<number> {
   const plain = await db.worker.findMany({
     where: { avatarPhoto: { not: null }, NOT: { avatarPhoto: { startsWith: 'enc:v1:' } } },
     select: { id: true, avatarPhoto: true, updatedAt: true },

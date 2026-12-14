@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../db';
+import prisma, { settingKey, workerCode } from '../db';
 import { getIp } from '../utils/helpers';
 import { authenticateToken } from '../middleware/authMiddleware';
 import { sendWebhookNotification } from '../utils/notifications';
@@ -56,7 +56,7 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
   try {
     const userRole = (req as any).user?.role;
     if (userRole !== 'admin' && userRole !== 'terminal') {
-      const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_worker_view' } });
+      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_worker_view') });
       if (setting?.value === 'false') {
         return res.status(403).json({ error: 'Worker directory access restricted by administrator' });
       }
@@ -95,7 +95,7 @@ router.get('/:id/summary', authenticateToken, async (req: Request, res: Response
       ? monthStr.split('-').map(Number)
       : (await getTodayWorkDate()).split('-').map(Number);
 
-    const worker = await prisma.worker.findUnique({ where: { employeeCode }, include: { shift: true } });
+    const worker = await prisma.worker.findUnique({ where: workerCode(employeeCode), include: { shift: true } });
     if (!worker) return res.status(404).json({ error: 'Worker not found' });
 
     const daysInMonth = new Date(y, m, 0).getDate();
@@ -134,7 +134,7 @@ router.get('/:id/summary', authenticateToken, async (req: Request, res: Response
 router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
   try {
     const worker = await prisma.worker.findUnique({
-      where: { employeeCode: req.params.id as string },
+      where: workerCode(req.params.id as string),
       include: {
         shift: true,
         attendanceEvents: {
@@ -154,7 +154,7 @@ router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
 router.post('/', authenticateToken, async (req: Request, res: Response) => {
   const userRole = (req as any).user?.role;
   if (userRole !== 'admin') {
-    const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_enroll_workers' } });
+    const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_enroll_workers') });
     if (setting?.value !== 'true') {
       return res.status(403).json({ error: 'Worker enrollment restricted to administrators.' });
     }
@@ -216,7 +216,7 @@ router.put('/:id', authenticateToken, async (req: Request, res: Response) => {
   const { name, email, phone, department, role, hourlyRate, shiftId, dailyWage, overtimeRate } = req.body;
   try {
     const existing = await prisma.worker.findUnique({
-      where: { employeeCode: req.params.id as string }
+      where: workerCode(req.params.id as string)
     });
 
     if (!existing) return res.status(404).json({ error: 'Worker not found' });
@@ -234,7 +234,7 @@ router.put('/:id', authenticateToken, async (req: Request, res: Response) => {
     }
 
     const worker = await prisma.worker.update({
-      where: { employeeCode: req.params.id as string },
+      where: workerCode(req.params.id as string),
       data: { 
         name: name !== undefined ? name : undefined,
         email: email !== undefined ? email : undefined,
@@ -283,19 +283,19 @@ router.delete('/:id', authenticateToken, async (req: Request, res: Response) => 
   try {
     const userRole = (req as any).user?.role;
     if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_worker_delete' } });
+      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_worker_delete') });
       if (setting?.value !== 'true') {
         return res.status(403).json({ error: 'Not authorized to delete workers' });
       }
     }
 
-    const worker = await prisma.worker.findUnique({ where: { employeeCode: String(id) } });
+    const worker = await prisma.worker.findUnique({ where: workerCode(String(id)) });
     if (!worker) return res.status(404).json({ error: 'Worker not found' });
 
     // BUG FIX: Use Soft Delete to preserve historical records for reports
     // Biometric signatures are scrubbed immediately to ensure legal GDPR/BIPA compliance
     await prisma.worker.update({ 
-      where: { employeeCode: String(id) },
+      where: workerCode(String(id)),
       data: { 
         isActive: false,
         faceDescriptor: null,
@@ -333,12 +333,12 @@ router.patch('/:id/face', authenticateToken, async (req: Request, res: Response)
     }
 
     const existing = await prisma.worker.findUnique({
-      where: { employeeCode: req.params.id as string }
+      where: workerCode(req.params.id as string)
     });
     if (!existing) return res.status(404).json({ error: 'Worker not found' });
 
     await prisma.worker.update({
-      where: { employeeCode: String(req.params.id) },
+      where: workerCode(String(req.params.id)),
       data: {
         faceDescriptor: serializeFaceDescriptors(descriptors),
         avatarPhoto: avatarPhoto ? encryptPhoto(avatarPhoto) : null

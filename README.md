@@ -177,21 +177,20 @@ All routes are under `/api`. Most require a session or kiosk token.
 
 ## Several companies
 
-One server can serve several companies, each with its own database, users, workers, settings and kiosk. With `REGISTRY_DATABASE_URL` unset, FAMS serves one company as before.
+One server and one database can serve several companies, each with its own users, workers, settings and kiosk. Every row carries its company's number, and PostgreSQL row security shows each request only its own company's rows. With `MULTI_COMPANY` unset, FAMS serves one company, company 1, as before.
 
 **Turning it on** (back up first):
 
-1. Build the backend: `npm run build` in `backend/`.
-2. Set `REGISTRY_DATABASE_URL` to a new database on the same server, and `CORS_ORIGIN` to the address people open FAMS at. Without it, sign-in from the browser is refused. The database user must be allowed to create databases.
-3. Register the company already using FAMS: `npm run company -- init "Company name"`.
-4. Start the server with `node dist/migrate.js && node dist/index.js` (the Docker image already does this).
-5. Check that an existing user can sign in and the kiosk can punch.
+1. Check the database user cannot bypass row security: `SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user;` must show `f | f`. The server refuses to start with several companies otherwise.
+2. Name the company already using FAMS: `npm run company -- name "Company name"` in `backend/` after `npm run build`.
+3. Set `MULTI_COMPANY=true`, and `CORS_ORIGIN` to the address people open FAMS at. Without it, sign-in from the browser is refused.
+4. Restart, and check that an existing user can sign in and the kiosk can punch.
 
-To go back, unset `REGISTRY_DATABASE_URL`. Everyone signs in again.
+To go back, unset `MULTI_COMPANY`. Everyone signs in again, and only company 1 can be used.
 
-With several companies, webhooks must be public `https` addresses, and each company can send 20 alert emails an hour to at most 5 recipients. `MAX_COMPANY_POOLS` (default 5) caps how many company databases are connected at once, at 3 connections each; raise it with the PostgreSQL connection limit.
+With several companies, webhooks must be public `https` addresses, and each company can send 20 alert emails an hour to at most 5 recipients.
 
-**Self sign-up.** With several companies on and the first one registered, the sign-in screen offers "Register your company". A company answers a few questions and gets its own database, shifts and pay rules. `company -- list` shows who to call and `company -- answers <id>` what they answered.
+**Self sign-up.** With several companies on and the first one registered, the sign-in screen offers "Register your company". A company answers a few questions and gets its own shifts and pay rules. `company -- list` shows who to call and `company -- answers <id>` what they answered.
 
 Anyone can reach the sign-up page, so it is limited: `SIGNUP_DAILY_LIMIT` (default 3) per client address per day and `MAX_COMPANIES` (default 50) in all. `SIGNUP=off` closes it. The daily limit depends on the server seeing real client addresses: behind a second proxy (Vercel in front of Render) set `TRUST_PROXY`, or everyone shares one limit.
 

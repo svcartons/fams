@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import prisma from '../db';
+import prisma, { settingKey } from '../db';
 import { verifySession } from '../core/session';
 import { hasDatabase } from '../core/tenant';
 import { getRequestToken, SESSION_COOKIE } from '../utils/requestToken';
@@ -76,7 +76,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
 
   // 1. Browser kiosk credential (`fams-kiosk-*` from Settings → regenerate)
   try {
-    const kioskSetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_kiosk_token' } });
+    const kioskSetting = await prisma.systemSetting.findUnique({ where: settingKey('sec_kiosk_token') });
     if (tokensMatch(token, kioskSetting?.value)) {
       if (terminalScopeDenied(req, res)) return;
       // @ts-ignore
@@ -156,7 +156,7 @@ export const ipWhitelistMiddleware = async (req: Request, res: Response, next: N
   }
 
   try {
-    const activeSetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_ip_whitelist' } });
+    const activeSetting = await prisma.systemSetting.findUnique({ where: settingKey('sec_ip_whitelist') });
     if (activeSetting?.value === 'true') {
       const clientIp = getIp(req);
 
@@ -164,7 +164,7 @@ export const ipWhitelistMiddleware = async (req: Request, res: Response, next: N
         return next();
       }
 
-      const ipListSetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_ip_list' } });
+      const ipListSetting = await prisma.systemSetting.findUnique({ where: settingKey('sec_ip_list') });
       const allowedRanges = (ipListSetting?.value ?? '192.168.1.0/24')
         .split('\n')
         .map(r => r.trim())
@@ -192,7 +192,7 @@ export const ipWhitelistMiddleware = async (req: Request, res: Response, next: N
 export const httpsEnforcementMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   if (!hasDatabase()) return next();
   try {
-    const forceHttpsSetting = await prisma.systemSetting.findUnique({ where: { key: 'sec_force_https' } });
+    const forceHttpsSetting = await prisma.systemSetting.findUnique({ where: settingKey('sec_force_https') });
     
     if (forceHttpsSetting?.value === 'true') {
       // Allow local loopbacks and local LAN IPs (192.168.x.x, 172.x.x.x, 10.x.x.x) without redirection

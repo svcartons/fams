@@ -1,25 +1,26 @@
 /**
- * Enrolment photos are encrypted in the database and plain through the API. Needs PostgreSQL:
+ * Enrolment photos are encrypted in the database and plain through the API. Needs PostgreSQL
+ * reached as a superuser (see scripts/lib/testDatabase.mjs):
  *   TEST_PG=postgresql://postgres:test@127.0.0.1:5440 npm run test:photos
  */
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { asCompany, throwawayDatabase } from './lib/testDatabase.mjs';
 
 const require = createRequire(import.meta.url);
 const jwt = require('jsonwebtoken');
 const { PrismaClient } = require('@prisma/client');
 
-const pg = process.env.TEST_PG || 'postgresql://postgres:test@127.0.0.1:5440';
 const port = 3912;
+const database = await throwawayDatabase('photos');
 const env = {
-  ...process.env, PORT: String(port), JWT_SECRET: 'test-secret-test-secret-test-secret-1234', REGISTRY_DATABASE_URL: '',
-  DATABASE_URL: `${pg}/photos_${Date.now()}`, NODE_ENV: 'development', LOG_LEVEL: 'error',
+  ...process.env, PORT: String(port), JWT_SECRET: 'test-secret-test-secret-test-secret-1234', MULTI_COMPANY: '',
+  DATABASE_URL: database.url, NODE_ENV: 'development', LOG_LEVEL: 'error',
 };
-execFileSync('npx', ['prisma', 'migrate', 'deploy'], { env, stdio: 'ignore' });
 
 // A photo saved by the old code, before the server starts
-const raw = new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } });
+const raw = new PrismaClient({ datasources: { db: { url: asCompany(database.url) } } });
 const oldPhoto = 'data:image/jpeg;base64,T0xE';
 const old = await raw.worker.create({ data: { employeeCode: 'OLD1', name: 'Old', department: 'x', avatarPhoto: oldPhoto } });
 
@@ -38,7 +39,7 @@ try {
     assert.ok(res.ok, `${method} ${path} ${res.status}`);
     return res.json();
   };
-  const stored = async (code) => (await raw.worker.findUnique({ where: { employeeCode: code } }));
+  const stored = async (code) => (await raw.worker.findFirst({ where: { employeeCode: code } }));
 
   const migrated = await stored('OLD1');
   assert.match(migrated.avatarPhoto, /^enc:v1:/, 'old photo is encrypted at start');
@@ -71,4 +72,6 @@ try {
 } finally {
   server.kill();
   await raw.$disconnect();
+  await new Promise((r) => setTimeout(r, 500));
+  await database.drop();
 }

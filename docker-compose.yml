@@ -14,7 +14,7 @@ services:
       - TRUST_PROXY=${TRUST_PROXY:-1}
       - DATABASE_URL=postgresql://fams_user:${POSTGRES_PASSWORD}@postgres:5432/fams_db?schema=public&connection_limit=5&pool_timeout=20
       # Set only to serve several companies; see README "Several companies"
-      - REGISTRY_DATABASE_URL=${REGISTRY_DATABASE_URL:-}
+      - MULTI_COMPANY=${MULTI_COMPANY:-}
       - CORS_ORIGIN=${CORS_ORIGIN:-}
       - OWNER_PASSWORD=${OWNER_PASSWORD:-}
       - OWNER_EMAIL=${OWNER_EMAIL:-}

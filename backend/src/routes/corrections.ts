@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../db';
+import prisma, { workerCode } from '../db';
 import { getIp } from '../utils/helpers';
 import { Prisma } from '@prisma/client';
 import { checkCorrection, checkoutProblem, checkoutState, resolveForgottenFlag, withWorkerLock } from '../modules/punches';
@@ -19,8 +19,8 @@ async function applyCorrection(existing: PendingCorrection, req: Request) {
   if (!place.ok) return { ok: false as const, error: place.error };
 
   // Start a transaction: Update status AND insert attendance event
-  const [, appliedEvent] = await prisma.$transaction([
-    prisma.manualCorrection.update({
+  const appliedEvent = await prisma.$transaction(async (tx) => {
+    await tx.manualCorrection.update({
       where: { id: existing.id },
       data: {
         status: 'approved',
@@ -28,8 +28,8 @@ async function applyCorrection(existing: PendingCorrection, req: Request) {
         decidedAt: new Date(),
         afterSnapshot: JSON.stringify({ correctedTime: eventTimestamp.toISOString(), eventType: existing.eventType }),
       },
-    }),
-    prisma.attendanceEvent.create({
+    });
+    return tx.attendanceEvent.create({
       data: {
         workerId: existing.workerId,
         eventType: existing.eventType,
@@ -44,8 +44,8 @@ async function applyCorrection(existing: PendingCorrection, req: Request) {
         shiftStart: place.shiftStart,
         shiftEnd: place.shiftEnd,
       }
-    })
-  ]);
+    });
+  });
 
   const correction = await prisma.manualCorrection.update({
     where: { id: existing.id },
@@ -103,7 +103,7 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
   }
   if (actor?.role === 'terminal') return res.status(403).json({ error: 'Terminals cannot submit corrections' });
   try {
-    const worker = await prisma.worker.findUnique({ where: { employeeCode } });
+    const worker = await prisma.worker.findUnique({ where: workerCode(employeeCode) });
     if (!worker) return res.status(404).json({ error: 'Worker not found' });
 
     const create = () => prisma.manualCorrection.create({

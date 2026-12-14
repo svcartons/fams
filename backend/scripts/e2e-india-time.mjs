@@ -6,11 +6,13 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { asCompany } from './lib/testDatabase.mjs';
 
 const require = createRequire(import.meta.url);
 const { PrismaClient } = require('@prisma/client');
 const jwt = require('jsonwebtoken');
-const db = new PrismaClient();
+// The test's own setup and checks act as company 1; the server sets the company itself
+const db = new PrismaClient({ datasources: { db: { url: asCompany(process.env.DATABASE_URL) } } });
 const PORT = 3013;
 const U = `http://127.0.0.1:${PORT}/api`;
 

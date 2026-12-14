@@ -1,6 +1,5 @@
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+// Seeds company 1, the only company when several companies is off
+import prisma from './db';
 
 /** Demo data for local development. Deletes workers, shifts, attendance, corrections and audit logs. */
 async function main() {

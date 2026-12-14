@@ -1,6 +1,6 @@
 /** Recording punches, live and from the offline queue. */
 import type { Prisma, Shift, Worker } from '@prisma/client';
-import prisma from '../../db';
+import prisma, { deviceEvent, workerCode } from '../../db';
 import { getSettingsMap } from '../../utils/settingsCache';
 import { sendWebhookNotification } from '../../utils/notifications';
 import { writeAuditLog } from '../../utils/audit';
@@ -218,7 +218,7 @@ export function recentEvents(limit: number) {
 
 /** Today's punches of one worker, or null when the worker is unknown. */
 export async function workerToday(employeeCode: string) {
-  const worker = await prisma.worker.findUnique({ where: { employeeCode } });
+  const worker = await prisma.worker.findUnique({ where: workerCode(employeeCode) });
   if (!worker) return null;
   const todayWorkDate = await getTodayWorkDate();
   return prisma.attendanceEvent.findMany({
@@ -318,12 +318,12 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
   }
 
   if (clientEventId) {
-    const existingEvent = await prisma.attendanceEvent.findUnique({ where: { clientEventId } });
+    const existingEvent = await prisma.attendanceEvent.findUnique({ where: deviceEvent(clientEventId) });
     if (existingEvent) return { status: 200, body: { ...existingEvent, syncStatus: 'duplicate' } };
   }
 
   try {
-    const worker = await prisma.worker.findUnique({ where: { employeeCode }, include: { shift: true } });
+    const worker = await prisma.worker.findUnique({ where: workerCode(employeeCode), include: { shift: true } });
     if (!worker) return await refuse(404, 'Worker not found');
     // Never 403: the kiosk reads that as a revoked token
     if (!worker.isActive) return await refuse(409, 'Worker is deactivated');
@@ -415,7 +415,7 @@ export async function syncPunches(events: any[], actor: PunchActor) {
         continue;
       }
 
-      if (await prisma.attendanceEvent.findUnique({ where: { clientEventId } })) {
+      if (await prisma.attendanceEvent.findUnique({ where: deviceEvent(clientEventId) })) {
         done('skipped', 'Duplicate clientEventId');
         continue;
       }
@@ -435,7 +435,7 @@ export async function syncPunches(events: any[], actor: PunchActor) {
         continue;
       }
 
-      const worker = await prisma.worker.findUnique({ where: { employeeCode }, include: { shift: true } });
+      const worker = await prisma.worker.findUnique({ where: workerCode(employeeCode), include: { shift: true } });
       if (!worker) {
         await reject('Worker not found');
         continue;

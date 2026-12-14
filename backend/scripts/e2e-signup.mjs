@@ -1,5 +1,6 @@
 /**
- * A company signs itself up. Needs a throwaway Postgres whose user may create databases:
+ * A company signs itself up. Needs a throwaway Postgres reached as a superuser, which makes a
+ * database and a user that cannot bypass row security for the server:
  *   TEST_PG=postgresql://postgres:test@127.0.0.1:5440 node scripts/e2e-signup.mjs   (after npm run build)
  */
 import assert from 'node:assert/strict';
@@ -7,13 +8,12 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { throwawayDatabase } from './lib/testDatabase.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const PG = process.env.TEST_PG || 'postgresql://postgres:test@127.0.0.1:5440';
 const PORT = 3998;
 const BASE = `http://127.0.0.1:${PORT}`;
-const stamp = Date.now();
 const env = {
   ...process.env,
   PORT: String(PORT),
@@ -21,11 +21,14 @@ const env = {
   LOG_LEVEL: 'error',
   JWT_SECRET: 'signup-test-secret-signup-test-secret',
   BIOMETRIC_ENCRYPTION_KEY: 'signup-test-biometric-key',
-  DATABASE_URL: `${PG}/su_first_${stamp}`,
   SIGNUP_DAILY_LIMIT: '2',
 };
-delete env.REGISTRY_DATABASE_URL;
-const multi = { ...env, REGISTRY_DATABASE_URL: `${PG}/su_registry_${stamp}` };
+delete env.MULTI_COMPANY;
+
+// Owned by a user that, like the hosted one, cannot bypass row security
+const database = await throwawayDatabase('signup');
+env.DATABASE_URL = database.url;
+const multi = { ...env, MULTI_COMPANY: 'true' };
 const node = (args, e) => execFileSync(process.execPath, args, { cwd: root, env: e, encoding: 'utf8', stdio: 'pipe' });
 
 let server;
@@ -60,7 +63,6 @@ const form = (username, extra = {}) => ({
 const signUp = (body) => call('POST', '/api/signup', { body });
 
 try {
-  node([require.resolve('prisma/build/index.js'), 'migrate', 'deploy'], env);
 
   // One company: there is no sign-up
   await start(env);
@@ -69,11 +71,7 @@ try {
   await call('POST', '/api/auth/setup', { body: { username: 'boss', password: 'boss-password-1', name: 'Boss' } });
   await stop();
 
-  // Several companies, but the first is not set up yet
-  await start(multi);
-  assert.notEqual((await signUp(form('early.bird'))).status, 201);
-  await stop();
-  node(['dist/cli/company.js', 'init', 'First Co'], multi);
+  node(['dist/cli/company.js', 'name', 'First Co'], multi);
 
   await start(multi);
   assert.equal((await call('GET', '/api/auth/config')).body.signupOpen, true);
@@ -124,4 +122,6 @@ try {
   console.log('sign-up end to end checks passed');
 } finally {
   server?.kill('SIGKILL');
+  await new Promise((r) => setTimeout(r, 500));
+  await database.drop();
 }

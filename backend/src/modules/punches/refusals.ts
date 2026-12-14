@@ -1,5 +1,5 @@
 /** A live check the kiosk gave up on: keep the photo, log it and alert. */
-import prisma from '../../db';
+import prisma, { workerCode } from '../../db';
 import { companyKey } from '../../core/tenant';
 import { writeAuditLog } from '../../utils/audit';
 import { sendWebhookNotification } from '../../utils/notifications';
@@ -17,7 +17,7 @@ export async function recordRefusedPunch(p: {
   actor: string;
   ipAddress: string;
 }): Promise<boolean> {
-  const worker = await prisma.worker.findUnique({ where: { employeeCode: p.employeeCode } });
+  const worker = await prisma.worker.findUnique({ where: workerCode(p.employeeCode) });
   if (!worker) return false;
   const snapshotId = await savePunchPhoto({
     workerId: worker.id, eventId: null, kind: 'refused', snapshot: p.snapshot, takenAt: p.occurredAt, deviceIp: p.ipAddress,

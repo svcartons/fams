@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../db';
+import prisma, { settingKey } from '../db';
 
 const router = Router();
 
@@ -8,7 +8,7 @@ router.get('/', async (req: Request, res: Response) => {
   try {
     const userRole = (req as any).user?.role;
     if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: { key: 'perm_supervisor_view_audit' } });
+      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_view_audit') });
       if (setting?.value !== 'true') {
         return res.status(403).json({ error: 'Audit logs restricted to administrators.' });
       }
