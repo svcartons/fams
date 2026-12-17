@@ -15,6 +15,17 @@ import {
 
 const router = Router();
 
+/** Admins always; others only while Settings lets supervisors enroll workers. */
+async function canManageWorkers(req: Request, res: Response): Promise<boolean> {
+  if ((req as any).user?.role === 'admin') return true;
+  const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_enroll_workers') });
+  if (setting?.value === 'false') {
+    res.status(403).json({ error: 'Worker changes restricted to administrators.' });
+    return false;
+  }
+  return true;
+}
+
 
 // GET /api/workers/faces - get all registered face descriptors
 router.get('/faces', authenticateToken, async (req: Request, res: Response) => {
@@ -214,12 +225,22 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
 // PUT /api/workers/:id - update worker info
 router.put('/:id', authenticateToken, async (req: Request, res: Response) => {
   const { name, email, phone, department, role, hourlyRate, shiftId, dailyWage, overtimeRate } = req.body;
+  if (!(await canManageWorkers(req, res))) return;
   try {
     const existing = await prisma.worker.findUnique({
       where: workerCode(req.params.id as string)
     });
 
     if (!existing) return res.status(404).json({ error: 'Worker not found' });
+
+    // Pay is the owner's call: the edit form resends wages, so only a changed value counts
+    const changes = (sent: unknown, saved: unknown) =>
+      sent !== undefined && sent !== null && sent !== '' && Number(sent) !== Number(saved ?? 0);
+    const ex = existing as any;
+    if ((req as any).user?.role !== 'admin' &&
+        (changes(dailyWage, ex.dailyWage) || changes(overtimeRate, ex.overtimeRate) || changes(hourlyRate, ex.hourlyRate))) {
+      return res.status(403).json({ error: 'Only administrators can change wages.' });
+    }
 
     // Wage changes affect current work date pay — block if that day is in a finalized period
     if (dailyWage !== undefined || overtimeRate !== undefined) {
@@ -324,6 +345,7 @@ router.delete('/:id', authenticateToken, async (req: Request, res: Response) => 
 // PATCH /api/workers/:id/face - update worker face descriptor(s) and photo
 router.patch('/:id/face', authenticateToken, async (req: Request, res: Response) => {
   const { faceDescriptor, avatarPhoto } = req.body;
+  if (!(await canManageWorkers(req, res))) return;
   try {
     let descriptors: number[][];
     try {
