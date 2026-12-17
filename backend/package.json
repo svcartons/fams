@@ -18,7 +18,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsc && node dist/seed.js",
     "db:studio": "prisma studio",
-    "test": "tsc && node scripts/test-client-ip.mjs && node scripts/test-punch-rules.mjs && node scripts/test-terminal-scope.mjs && node scripts/test-login-lockout.mjs && node scripts/test-salary-workdate.mjs && node scripts/test-punch-review.mjs && node scripts/test-day-work.mjs && node scripts/test-session-cookie.mjs && node scripts/test-biometric-key.mjs && node scripts/test-india-time.mjs && node scripts/test-signup-input.mjs && node scripts/test-advances.mjs && node scripts/test-email.mjs",
+    "test": "tsc && node scripts/test-client-ip.mjs && node scripts/test-punch-rules.mjs && node scripts/test-terminal-scope.mjs && node scripts/test-login-lockout.mjs && node scripts/test-salary-workdate.mjs && node scripts/test-punch-review.mjs && node scripts/test-day-work.mjs && node scripts/test-session-cookie.mjs && node scripts/test-session-secret.mjs && node scripts/test-biometric-key.mjs && node scripts/test-india-time.mjs && node scripts/test-signup-input.mjs && node scripts/test-advances.mjs && node scripts/test-email.mjs",
     "test:advances": "tsc && node scripts/e2e-advances.mjs"
   },
   "dependencies": {
@@ -32,7 +32,7 @@
     "google-auth-library": "^9.15.1",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
-    "nodemailer": "^9.0.5",
+    "nodemailer": "^10.6.7",
     "prisma": "^5.22.0",
     "socket.io": "^4.8.3"
   },
@@ -43,6 +43,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.15.3",
     "@types/nodemailer": "^8.0.1",
+    "socket.io-client": "^4.8.4",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.8.3"
   }

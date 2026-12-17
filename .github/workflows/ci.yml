@@ -11,6 +11,21 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # Same major version as the live database (PostgreSQL 18)
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_PG: postgresql://postgres:test@127.0.0.1:5432
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,6 +37,9 @@ jobs:
       - run: npx prisma generate
       # Type-checks, builds, then runs the regression scripts
       - run: npm test
+      # Multi-company checks: each creates its own throwaway database through TEST_PG
+      - run: npm run test:isolation
+      - run: npm run test:shared
 
   frontend:
     runs-on: ubuntu-latest
