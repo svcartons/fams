@@ -544,6 +544,12 @@ router.post('/mfa/disable', authenticateToken, async (req: Request, res: Respons
     const authUser = (req as any).user;
     // Users may disable their own MFA; admins may disable any (currently self-only endpoint).
     if (!authUser?.id) return res.status(401).json({ error: 'Access token required' });
+    // A stolen session alone must not strip two-step sign-in: ask for a current code
+    const user = await prisma.user.findUnique({ where: { id: String(authUser.id) } });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.mfaEnabled && user.mfaSecret && !verifyTotp(user.mfaSecret, String(req.body?.otp ?? ''))) {
+      return res.status(401).json({ error: 'Invalid authenticator code', code: 'MFA_INVALID' });
+    }
     await prisma.user.update({ where: { id: authUser.id }, data: { mfaEnabled: false, mfaSecret: null } });
     res.json({ message: 'MFA disabled' });
   } catch (err) {

@@ -187,8 +187,8 @@ export const enableMfa = (otp: string) =>
     body: JSON.stringify({ otp }),
   });
 
-export const disableMfa = () =>
-  fetchJson<{ message: string }>('/auth/mfa/disable', { method: 'POST' });
+export const disableMfa = (otp: string) =>
+  fetchJson<{ message: string }>('/auth/mfa/disable', { method: 'POST', body: JSON.stringify({ otp }) });
 
 // --- Workers ---
 export interface Shift {
