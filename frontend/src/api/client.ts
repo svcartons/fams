@@ -175,8 +175,12 @@ export const updateUser = (id: string, data: any) =>
 export const deleteUser = (id: string) =>
   fetchJson<any>(`/auth/users/${id}`, { method: 'DELETE' });
 
-export const changePassword = (data: any) =>
-  fetchJson<any>('/auth/change-password', { method: 'POST', body: JSON.stringify(data) });
+export const changePassword = async (data: any) => {
+  const res = await fetchJson<any>('/auth/change-password', { method: 'POST', body: JSON.stringify(data) });
+  // The old session ends with the old password: keep the fresh one the server sent
+  if (res?.token) setStoredSessionToken(res.token);
+  return res;
+};
 
 export const setupMfa = () =>
   fetchJson<{ secret: string; otpauthUrl: string }>('/auth/mfa/setup', { method: 'POST' });

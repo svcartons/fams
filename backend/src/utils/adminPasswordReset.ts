@@ -39,6 +39,7 @@ export async function applyAdminPasswordResetFromEnv(): Promise<void> {
         authProvider: 'local',
         mfaEnabled: false,
         mfaSecret: null,
+        sessionVersion: { increment: 1 },
       },
     });
     await prisma.auditLog.create({

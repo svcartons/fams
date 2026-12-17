@@ -5,7 +5,8 @@ import { releaseUsername, reserveUsername } from '../core/registry';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
-import { authenticateToken, clearSessionCookie, setSessionCookie } from '../middleware/authMiddleware';
+import { authenticateToken, clearSessionCookie, endAllSessions, getRequestToken, sessionIsCurrent, setSessionCookie } from '../middleware/authMiddleware';
+import { verifySession } from '../core/session';
 import { getIp } from '../utils/helpers';
 import { LoginLockout } from '../utils/loginLockout';
 import { getSettingsMap } from '../utils/settingsCache';
@@ -36,6 +37,7 @@ type AuthUserPayload = {
   authProvider?: string | null;
   mfaEnabled?: boolean;
   mfaSecret?: string | null;
+  sessionVersion?: number;
 };
 
 async function isOrgMfaEnabled(): Promise<boolean> {
@@ -69,7 +71,8 @@ function enforceEnrolledMfa(
   return false;
 }
 
-async function issueAuthResponse(res: Response, user: AuthUserPayload) {
+/** Signs a session for the user and sets its cookie. */
+async function startSession(res: Response, user: AuthUserPayload): Promise<string> {
   const jwtExpirySetting = await prisma.systemSetting.findUnique({ where: settingKey('sec_jwt_expiry') });
   // An admin types this: anything unusable means the default, and 30 days is the most
   const configured = Math.floor(Number(jwtExpirySetting?.value));
@@ -78,6 +81,7 @@ async function issueAuthResponse(res: Response, user: AuthUserPayload) {
   const token = jwt.sign(
     {
       id: user.id, username: user.username, role: user.role, type: 'user',
+      sv: user.sessionVersion ?? 0,
       ...(currentCompany() && { company: currentCompany()!.id }),
     },
     sessionSecret(),
@@ -85,6 +89,11 @@ async function issueAuthResponse(res: Response, user: AuthUserPayload) {
   );
 
   setSessionCookie(res, token);
+  return token;
+}
+
+async function issueAuthResponse(res: Response, user: AuthUserPayload) {
+  const token = await startSession(res, user);
 
   const orgMfa = await isOrgMfaEnabled();
   const privileged = ['admin', 'hr', 'supervisor'].includes(user.role);
@@ -462,7 +471,17 @@ router.post('/kiosk-google', async (req: Request, res: Response) => {
   }
 });
 
-router.post('/logout', (_req: Request, res: Response) => {
+router.post('/logout', async (req: Request, res: Response) => {
+  // Ends this user's sessions everywhere, so a copied token stops working too
+  const token = getRequestToken(req);
+  if (token && hasDatabase()) {
+    try {
+      const claims = verifySession(token);
+      if (typeof claims.id === 'string' && (await sessionIsCurrent(claims as { id?: unknown; sv?: unknown }))) await endAllSessions(claims.id);
+    } catch {
+      /* expired or not a user session: nothing to end */
+    }
+  }
   clearSessionCookie(res);
   res.json({ message: 'Signed out' });
 });
@@ -603,8 +622,12 @@ router.post('/change-password', authenticateToken, async (req: Request, res: Res
         passwordHash,
         // Once a local password exists, prefer authProvider local (Google stays linked via googleId)
         ...(isSettingInitialPassword ? { authProvider: 'local' } : {}),
+        // Other sessions end; this device gets a fresh one below
+        sessionVersion: { increment: 1 },
       },
     });
+    const updated = await prisma.user.findUnique({ where: { id: userId } });
+    const token = updated ? await startSession(res, updated) : undefined;
 
     // Audit Log
     await prisma.auditLog.create({
@@ -624,6 +647,7 @@ router.post('/change-password', authenticateToken, async (req: Request, res: Res
         ? 'Password set successfully. You can now sign in with username and password.'
         : 'Password updated successfully',
       hasPassword: true,
+      token,
     });
   } catch (err) {
     console.error('[change-password]', err);
@@ -790,6 +814,11 @@ router.put('/users/:id', authenticateToken, async (req: Request, res: Response) 
     if (password && password.trim() !== '') {
       const salt = await bcrypt.genSalt(10);
       updateData.passwordHash = await bcrypt.hash(password, salt);
+    }
+    // A new password or role ends the sessions made under the old one
+    const before = await prisma.user.findUnique({ where: { id: String(req.params.id) }, select: { role: true } });
+    if (updateData.passwordHash || (role !== undefined && before && role !== before.role)) {
+      updateData.sessionVersion = { increment: 1 };
     }
 
     const user = await prisma.user.update({

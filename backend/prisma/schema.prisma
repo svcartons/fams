@@ -33,6 +33,8 @@ model User {
   hasSeenOnboarding  Boolean   @default(false)
   mfaEnabled         Boolean   @default(false)
   mfaSecret          String?
+  /// Raised to end every session this user holds (logout, password or role change)
+  sessionVersion     Int       @default(0)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @default(now()) @updatedAt
   worker             Worker?   @relation(fields: [workerId], references: [id])

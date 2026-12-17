@@ -69,13 +69,26 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
     return res.status(403).json({ error: 'Invalid or expired token' });
   }
 
-  // 1. A signed session proves itself, so a person's request does not wait on the database for this
+  // 1. A signed session proves itself; only its session number is looked up, and that is cached
+  let claims: AuthUser | null = null;
   try {
-    // @ts-ignore
-    req.user = { ...(verifySession(token) as unknown as AuthUser), authType: 'user' } as AuthUser;
-    return next();
+    claims = verifySession(token) as unknown as AuthUser;
   } catch {
     /* not a session: it may be the kiosk's token */
+  }
+  if (claims) {
+    // A session ends when its user is gone or has signed out, changed password or role since
+    try {
+      if (!(await sessionIsCurrent(claims as unknown as { id?: unknown; sv?: unknown }))) {
+        return res.status(401).json({ error: 'Session ended. Please sign in again.' });
+      }
+    } catch (err) {
+      console.error('[Session Check Error]', err);
+      return res.status(503).json({ error: 'Temporarily unavailable. Try again shortly.' });
+    }
+    // @ts-ignore
+    req.user = { ...claims, authType: 'user' } as AuthUser;
+    return next();
   }
 
   // 2. Browser kiosk credential (`fams-kiosk-*` from Settings → regenerate)
@@ -93,6 +106,42 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
 
   return res.status(403).json({ error: 'Invalid or expired token' });
 };
+
+/**
+ * Session numbers, held briefly in memory so a far-away database is not asked on every request.
+ * Ending a session here clears the entry at once; another server copy follows within the window.
+ */
+const SESSION_NUMBER_MS = 30_000;
+const sessionNumbers = new Map<string, { version: number; until: number }>();
+
+/** True while the user still exists and the session carries their current session number. */
+export async function sessionIsCurrent(claims: { id?: unknown; sv?: unknown }): Promise<boolean> {
+  if (typeof claims.id !== 'string') return false;
+  // Sessions made before session numbers existed count as number 0
+  const carried = typeof claims.sv === 'number' ? claims.sv : 0;
+  const known = sessionNumbers.get(claims.id);
+  if (known && Date.now() < known.until) return known.version === carried;
+
+  const row = await prisma.user.findUnique({ where: { id: claims.id }, select: { sessionVersion: true } });
+  if (!row) {
+    sessionNumbers.delete(claims.id);
+    return false;
+  }
+  if (sessionNumbers.size > 5000) sessionNumbers.clear();
+  sessionNumbers.set(claims.id, { version: row.sessionVersion, until: Date.now() + SESSION_NUMBER_MS });
+  return row.sessionVersion === carried;
+}
+
+/** Ends every session the user holds. */
+export async function endAllSessions(userId: string): Promise<void> {
+  await prisma.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } });
+  sessionNumbers.delete(userId);
+}
+
+/** Called wherever a user's password or role changes outside endAllSessions. */
+export function forgetSessionNumber(userId: string): void {
+  sessionNumbers.delete(userId);
+}
 
 export const authorizeRoles = (...roles: string[]) => (req: Request, res: Response, next: NextFunction) => {
   // @ts-ignore

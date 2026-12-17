@@ -61,7 +61,7 @@ async function resetPassword(username: string) {
   await runAsCompany(company, async () => {
     const user = await prisma.user.findFirst({ where: { username: { equals: username, mode: 'insensitive' } } });
     if (!user) throw new Error(`"${username}" is not one of that company's users`);
-    await prisma.user.update({ where: { id: user.id }, data: { passwordHash, mfaEnabled: false, mfaSecret: null } });
+    await prisma.user.update({ where: { id: user.id }, data: { passwordHash, mfaEnabled: false, mfaSecret: null, sessionVersion: { increment: 1 } } });
     await prisma.auditLog.create({
       data: { actor: 'System', action: 'Password Reset (command)', target: user.username, details: 'Set by the FAMS owner', ipAddress: 'System' },
     });
