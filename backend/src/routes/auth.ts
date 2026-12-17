@@ -12,10 +12,10 @@ import { getSettingsMap } from '../utils/settingsCache';
 import { sendWebhookNotification } from '../utils/notifications';
 import { generateTotpSecret, verifyTotp } from '../utils/totp';
 import { ensureKioskTokenSetting } from '../utils/ensureKioskToken';
+import { sessionSecret } from '../core/session';
 
 import { signupOpen } from './signup';
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'fams-development-only-secret-change-me';
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
 const ADMIN_GOOGLE_EMAILS = new Set(
   (process.env.ADMIN_GOOGLE_EMAIL || 'cvjayanth005@gmail.com')
@@ -80,7 +80,7 @@ async function issueAuthResponse(res: Response, user: AuthUserPayload) {
       id: user.id, username: user.username, role: user.role, type: 'user',
       ...(currentCompany() && { company: currentCompany()!.id }),
     },
-    JWT_SECRET,
+    sessionSecret(),
     { expiresIn: `${jwtExpiryMins}m` }
   );
 
