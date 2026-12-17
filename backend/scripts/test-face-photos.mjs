@@ -15,7 +15,7 @@ const { PrismaClient } = require('@prisma/client');
 const port = 3912;
 const database = await throwawayDatabase('photos');
 const env = {
-  ...process.env, PORT: String(port), JWT_SECRET: 'test-secret-test-secret-test-secret-1234', MULTI_COMPANY: '',
+  ...process.env, PORT: String(port), JWT_SECRET: 'test-secret-test-secret-test-secret-1234', BIOMETRIC_ENCRYPTION_KEY: 'test-biometric-key-for-face-photos', MULTI_COMPANY: '',
   DATABASE_URL: database.url, NODE_ENV: 'development', LOG_LEVEL: 'error',
 };
 
@@ -60,6 +60,7 @@ try {
   // Reads that reach the worker through another record
   const { withFacePhotos } = require('../dist/utils/facePhotos.js');
   process.env.JWT_SECRET = env.JWT_SECRET;
+  process.env.BIOMETRIC_ENCRYPTION_KEY = env.BIOMETRIC_ENCRYPTION_KEY;
   const app = withFacePhotos(raw);
   const worker = await stored('NEW1');
   await raw.attendanceEvent.create({ data: { workerId: worker.id, eventType: 'CHECK_IN', workDate: '2026-12-10' } });
