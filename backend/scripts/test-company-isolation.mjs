@@ -15,7 +15,7 @@ import { throwawayDatabase } from './lib/testDatabase.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const { io } = createRequire(path.join(root, '..', 'frontend', 'package.json'))('socket.io-client');
+const { io } = require('socket.io-client');
 const jwt = require('jsonwebtoken');
 
 const PORT = 3999;
