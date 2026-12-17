@@ -1,15 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import prisma, { settingKey } from '../db';
-import { verifySession } from '../core/session';
+import { sessionSecret, verifySession } from '../core/session';
 import { hasDatabase } from '../core/tenant';
 import { getRequestToken, SESSION_COOKIE } from '../utils/requestToken';
 import { getIp, isPrivateIp } from '../utils/helpers';
 import crypto from 'crypto';
-
-const configuredSecret = process.env.JWT_SECRET;
-if (process.env.NODE_ENV === 'production' && (!configuredSecret || configuredSecret.length < 32)) {
-  throw new Error('JWT_SECRET must be configured with at least 32 characters in production');
-}
 
 export interface AuthUser {
   id: string;

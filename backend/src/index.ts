@@ -24,11 +24,15 @@ import { isAllowedOrigin } from './utils/allowedOrigins';
 import { applyAdminPasswordResetFromEnv } from './utils/adminPasswordReset';
 import { getLogLevel, logger } from './utils/logger';
 import { configureTrustProxy } from './utils/helpers';
+import { sessionSecret } from './core/session';
 import { resolveCompany } from './core/resolveCompany';
 import { captureFailures, intake, owner, reportServerFault } from './owner/routes';
 import { firstCompany } from './core/registry';
 import { runAsCompany } from './core/tenant';
 import { checkRowSecurity } from './db';
+
+// Fail at startup, not on the first sign-in, when the signing secret is missing or short
+sessionSecret();
 
 const app = express();
 configureTrustProxy(app);
