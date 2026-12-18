@@ -2,12 +2,14 @@ import crypto from 'crypto';
 
 const VERSION = 'enc:v1';
 
+/**
+ * Face data uses its own key, separate from the login secret, so rotating JWT_SECRET does not
+ * touch enrolled faces. There is no fallback: without the key, face data cannot be stored or read.
+ */
 function getKey(): Buffer {
-  const configured = process.env.BIOMETRIC_ENCRYPTION_KEY || process.env.JWT_SECRET;
-  if (process.env.NODE_ENV === 'production' && !process.env.BIOMETRIC_ENCRYPTION_KEY) {
-    throw new Error('BIOMETRIC_ENCRYPTION_KEY must be configured in production');
-  }
-  return crypto.scryptSync(configured || 'fams-development-only-biometric-key', 'fams-biometric', 32);
+  const configured = process.env.BIOMETRIC_ENCRYPTION_KEY?.trim() ?? '';
+  if (!configured) throw new Error('BIOMETRIC_ENCRYPTION_KEY must be set');
+  return crypto.scryptSync(configured, 'fams-biometric', 32);
 }
 
 export function encryptBiometric(value: string): string {
