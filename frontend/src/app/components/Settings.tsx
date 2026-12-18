@@ -651,10 +651,25 @@ function OperationalSection({
               set: (v: string) => onSettingChange("breakOvertimeAlert", v),
               suffix: "mins",
             },
-          ].map(({ label, value, set, suffix }) => (
+            {
+              label: "Late after the shift starts by",
+              value: settings.gracePeriod ?? "10",
+              set: (v: string) => onSettingChange("gracePeriod", v),
+              suffix: "mins",
+              hint: "Checking in within this counts from the shift start, with no pay cut. Later is marked Late.",
+            },
+            {
+              label: "Left early if out before the end by",
+              value: settings.earlyCheckout ?? "15",
+              set: (v: string) => onSettingChange("earlyCheckout", v),
+              suffix: "mins",
+              hint: "Checking out within this before the shift ends counts as a full shift. Earlier is marked Left early.",
+            },
+          ].map(({ label, value, set, suffix, hint }) => (
             <div key={label} className="space-y-1.5">
               <label className="fams-settings-label">{label}</label>
               <NumberInput value={value} onChange={set} suffix={suffix} />
+              {hint && <p className="text-xs text-[var(--muted)]">{hint}</p>}
             </div>
           ))}
         </div>

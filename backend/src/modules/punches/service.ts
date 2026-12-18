@@ -230,6 +230,7 @@ export async function workerToday(employeeCode: string) {
 /** Today's status per worker (resets each work day). */
 export async function liveStatus(now: Date = new Date()) {
   const todayWorkDate = await getTodayWorkDate();
+  const payroll = buildPayrollSettings(await getSettingsMap());
 
   const workers = await prisma.worker.findMany({
     where: { isActive: true },
@@ -263,6 +264,7 @@ export async function liveStatus(now: Date = new Date()) {
     } else if (status === 'checked-out') {
       duration = 'Out';
     }
+    const today = computeDayWork(w.attendanceEvents.filter((e: any) => e.workDate === todayWorkDate), dayRules(payroll, w.shift), now);
 
     return {
       id: w.employeeCode,
@@ -276,6 +278,10 @@ export async function liveStatus(now: Date = new Date()) {
       durationMins,
       avatarPhoto: w.avatarPhoto,
       workDate: todayWorkDate,
+      late: today.late,
+      lateMinutes: today.lateMinutes,
+      leftEarly: today.leftEarly,
+      earlyMinutes: today.earlyMinutes,
     };
   });
 }

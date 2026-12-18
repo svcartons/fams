@@ -1,7 +1,10 @@
 import { Router, Request, Response } from 'express';
 import prisma, { settingKey, workerCode } from '../db';
 import { getIp } from '../utils/helpers';
-import { getTodayWorkDate, openShift } from '../modules/punches';
+import { calendarDate, getTodayWorkDate, openShift } from '../modules/punches';
+import { fullShiftHours, readBulkPresent } from '../utils/bulkPresent';
+import { countWorkingDays } from '../utils/workingDays';
+import { writeAuditLog } from '../utils/audit';
 import { getSettingsMap } from '../utils/settingsCache';
 import { buildPayrollSettings, dayRules, type PayrollSettings } from '../utils/payrollRules';
 import { computeDayWork, type DayEvent } from '../utils/attendanceCalc';
@@ -19,8 +22,9 @@ async function getPayrollSettings() {
   return buildPayrollSettings(settings);
 }
 
+/** `marked`: an administrator set the day's hours (for example, marked present after a power cut). */
 function buildDaySummaryForWorkers(
-  workers: Array<{ attendanceEvents: DayEvent[] }>,
+  workers: Array<{ attendanceEvents: DayEvent[]; marked?: boolean }>,
   ps: PayrollSettings,
 ) {
   let complete = 0;
@@ -30,7 +34,10 @@ function buildDaySummaryForWorkers(
 
   for (const w of workers) {
     const day = computeDayWork(w.attendanceEvents, dayRules(ps));
-    if (day.status === 'absent') absent += 1;
+    if (day.status === 'absent' && w.marked) {
+      complete += 1;
+      present += 1;
+    } else if (day.status === 'absent') absent += 1;
     else if (day.status === 'complete') {
       complete += 1;
       present += 1;
@@ -69,6 +76,7 @@ router.get('/daily', async (req: Request, res: Response) => {
           where: { workDate: workDateStr },
           orderBy: { timestamp: 'asc' },
         },
+        dailyOverrides: { where: { date: workDateStr } },
       },
       orderBy: { employeeCode: 'asc' },
     });
@@ -124,10 +132,19 @@ router.get('/daily', async (req: Request, res: Response) => {
         netWork: netWorkMs > 0 ? durationStr(netWorkMs) : '0h 0m',
         status: dayWork.status,
         isActive: w.isActive,
+        /** Hours an administrator set for the day, which pay uses instead of the punches */
+        overrideHours: w.dailyOverrides[0]?.hours ?? null,
+        late: dayWork.late,
+        lateMinutes: dayWork.lateMinutes,
+        leftEarly: dayWork.leftEarly,
+        earlyMinutes: dayWork.earlyMinutes,
       };
     });
 
-    const summary = buildDaySummaryForWorkers(workers, ps);
+    const summary = buildDaySummaryForWorkers(
+      workers.map((w) => ({ attendanceEvents: w.attendanceEvents, marked: w.dailyOverrides.length > 0 })),
+      ps,
+    );
 
     res.json({ date: workDateStr, summary, records });
   } catch (err) {
@@ -158,6 +175,15 @@ router.get('/month-summary', async (req: Request, res: Response) => {
           },
           orderBy: { timestamp: 'asc' },
         },
+        dailyOverrides: {
+          where: {
+            date: {
+              gte: `${y}-${String(m).padStart(2, '0')}-01`,
+              lte: `${y}-${String(m).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`,
+            },
+          },
+          select: { date: true },
+        },
       },
     });
 
@@ -175,6 +201,7 @@ router.get('/month-summary', async (req: Request, res: Response) => {
       const date = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       const dayWorkers = workers.map((w) => ({
         attendanceEvents: w.attendanceEvents.filter((e) => e.workDate === date),
+        marked: w.dailyOverrides.some((o) => o.date === date),
       }));
       const summary = buildDaySummaryForWorkers(dayWorkers, ps);
       days.push({ date, ...summary });
@@ -223,8 +250,12 @@ router.get('/salary', async (req: Request, res: Response) => {
       orderBy: { generatedAt: 'desc' },
     });
 
+    const ps = await getPayrollSettings();
+    const workingDays = countWorkingDays(bounds.from, bounds.to, ps.weeklyOffDays, ps.holidays, calendarDate(new Date()));
+
     res.json({
       month: bounds.label,
+      workingDays,
       from: report.from,
       to: report.to,
       currency: report.currency,
@@ -309,6 +340,58 @@ router.post('/salary/override', async (req: Request, res: Response) => {
       return res.status(409).json({ error: err.message, code: 'PAYROLL_FINALIZED' });
     }
     res.status(500).json({ error: 'Failed to save override' });
+  }
+});
+
+// POST /api/report/salary/override/bulk — mark many workers present for a full shift on one day
+router.post('/salary/override/bulk', async (req: Request, res: Response) => {
+  if ((req as any).user?.role !== 'admin') {
+    return res.status(403).json({ error: 'Only administrators can mark workers present.' });
+  }
+  const request = readBulkPresent(req.body, calendarDate(new Date()));
+  if (!request.ok) return res.status(400).json({ error: request.error });
+  const { date, employeeCodes, reason } = request;
+
+  try {
+    await assertWorkDateEditable(date);
+
+    const workers = await prisma.worker.findMany({
+      where: { employeeCode: { in: employeeCodes } },
+      include: { shift: true },
+    });
+    const found = new Set(workers.map((w) => w.employeeCode));
+    const missing = employeeCodes.filter((code) => !found.has(code));
+    if (missing.length) {
+      return res.status(404).json({ error: `Workers not found: ${missing.slice(0, 10).join(', ')}` });
+    }
+
+    // All or nothing: a half-marked day is harder to fix than one that failed
+    await prisma.$transaction(async (tx) => {
+      for (const w of workers) {
+        const day = fullShiftHours(w.shift);
+        await tx.dailyOverride.upsert({
+          where: { workerId_date: { workerId: w.id, date } },
+          update: { ...day, reason },
+          create: { workerId: w.id, date, ...day, reason },
+        });
+      }
+    }, { timeout: 30_000 });
+
+    const names = workers.map((w) => `${w.name} (${w.employeeCode})`);
+    await writeAuditLog({
+      actor: (req as any).user?.username || 'Admin',
+      action: 'Marked Present',
+      target: `${workers.length} worker${workers.length === 1 ? '' : 's'} on ${date}`,
+      details: `Full shift, no overtime, for ${date}. Reason: ${reason}. Workers: ${names.join(', ')}`.slice(0, 4000),
+      ipAddress: getIp(req),
+    });
+
+    res.json({ date, marked: workers.length });
+  } catch (err: any) {
+    if (err?.status === 409 || err?.code === 'PAYROLL_FINALIZED') {
+      return res.status(409).json({ error: err.message, code: 'PAYROLL_FINALIZED' });
+    }
+    res.status(500).json({ error: 'Failed to mark workers present' });
   }
 });
 

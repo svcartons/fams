@@ -86,6 +86,31 @@ assert.deepEqual(hours([into('09:00')], on, at('+07:00')), [0, 0]);
 assert.deepEqual(hours([into('09:00'), lunch('13:00')], on, at('15:00')), [4, 0]);
 assert.deepEqual(hours([into('09:00'), lunch('13:00')], allPaid, at('15:00')), [6, 0]);
 
+// Grace: a little late in or a little early out still counts from the shift start or to its end
+const graced = { ...on, lateGraceMs: 10 * 60000, earlyLeaveGraceMs: 15 * 60000 };
+const day$ = (events, rules = graced, now) => computeDayWork(events, rules, now);
+assert.deepEqual(hours([into('09:10'), out('17:00')], graced), [8, 0]);
+assert.equal(day$([into('09:10'), out('17:00')]).late, false);
+assert.deepEqual(hours([into('09:11'), out('17:00')], graced), [7.82, 0]);
+assert.equal(day$([into('09:11'), out('17:00')]).late, true);
+assert.equal(day$([into('09:11'), out('17:00')]).lateMinutes, 11);
+assert.deepEqual(hours([into('09:00'), out('16:45')], graced), [8, 0]);
+assert.equal(day$([into('09:00'), out('16:45')]).leftEarly, false);
+assert.equal(day$([into('09:00'), out('16:40')]).leftEarly, true);
+assert.equal(day$([into('09:00'), out('16:40')]).earlyMinutes, 20);
+assert.deepEqual(hours([into('09:00'), out('16:40')], graced), [7.67, 0]);
+// Early arrival and overtime are untouched; a day still running is never "left early"
+assert.deepEqual(hours([into('08:30'), out('18:00')], graced), [8, 1.5]);
+assert.equal(day$([into('09:00')], graced, at('12:00')).leftEarly, false);
+// Lunch out and back is not the day's end
+assert.deepEqual(hours([into('09:05'), lunch('13:00'), into('13:30'), out('16:50')], graced), [8, 0]);
+// Night shift: 20:08 counts from 20:00, leaving at 05:50 counts to 06:00
+assert.deepEqual(hours([n[0]('20:08'), n[1]('+05:50')], { ...graced, shift: night }), [10, 0]);
+// Without grace nothing changes
+assert.deepEqual(hours([into('09:10'), out('17:00')]), [7.83, 0]);
+assert.equal(computeDayWork([into('09:10'), out('17:00')], on).late, true);
+assert.equal(computeDayWork([], graced).late, false);
+
 // Hours entered as a single total split at the shift length
 assert.deepEqual(splitRegularAndOvertime(11, 8), { regularHours: 8, overtimeHours: 3 });
 assert.deepEqual(splitRegularAndOvertime(5, 8), { regularHours: 5, overtimeHours: 0 });
