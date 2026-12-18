@@ -14,6 +14,7 @@
     "test:isolation": "tsc && node scripts/test-company-isolation.mjs",
     "test:signup": "tsc && node scripts/e2e-signup.mjs",
     "test:shared": "tsc && node scripts/test-shared-database.mjs",
+    "test:wages": "tsc && node scripts/test-wage-records.mjs",
     "test:night": "tsc && node scripts/test-night-shift-live.mjs",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
