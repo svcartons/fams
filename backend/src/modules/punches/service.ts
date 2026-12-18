@@ -7,7 +7,8 @@ import { writeAuditLog } from '../../utils/audit';
 import { computeDayWork } from '../../utils/attendanceCalc';
 import { checkoutDeadline, eventShiftTimes, shiftDateFor, shiftEndAt } from '../../utils/shiftTimes';
 import { buildPayrollSettings, dayRules } from '../../utils/payrollRules';
-import { AUTO_PUNCH_COOLDOWN_MS, currentStatus, decidePunch, openShift, placeCorrection, shiftForNewDay, type PunchDecision, type PunchType } from './punchRules';
+import { AUTO_PUNCH_COOLDOWN_MS, currentStatus, decidePunch, liveWorkDate, openShift, placeCorrection, shiftForNewDay, type PunchDecision, type PunchType } from './punchRules';
+import { calendarDate } from './workDate';
 import { getTodayWorkDate, statusEventsWhere } from './rollover';
 import { mergeReview, oldPunchFlags, reviewFields, withoutReason } from './rules';
 import { savePunchPhoto } from './photos';
@@ -229,7 +230,7 @@ export async function workerToday(employeeCode: string) {
 
 /** Today's status per worker (resets each work day). */
 export async function liveStatus(now: Date = new Date()) {
-  const todayWorkDate = await getTodayWorkDate();
+  const todayWorkDate = calendarDate(now);
   const payroll = buildPayrollSettings(await getSettingsMap());
 
   const workers = await prisma.worker.findMany({
@@ -245,10 +246,11 @@ export async function liveStatus(now: Date = new Date()) {
 
   return workers.map((w: any) => {
     const status = currentStatus(w.attendanceEvents, now, todayWorkDate, w.shift);
-    // Yesterday's finished punches are not today's last event
-    const shown = status === 'absent' || status === 'checked-out'
-      ? w.attendanceEvents.filter((e: any) => e.workDate === todayWorkDate)
-      : w.attendanceEvents;
+    // The worker's own work day: a night that began yesterday evening is still theirs after midnight
+    const workDate = liveWorkDate(w.attendanceEvents, now, todayWorkDate, w.shift);
+    const dayEvents = w.attendanceEvents.filter((e: any) => e.workDate === workDate);
+    // An earlier day's finished punches are not this day's last event
+    const shown = status === 'absent' || status === 'checked-out' ? dayEvents : w.attendanceEvents;
     const latest = shown[shown.length - 1];
 
     let duration = '-';
@@ -264,7 +266,7 @@ export async function liveStatus(now: Date = new Date()) {
     } else if (status === 'checked-out') {
       duration = 'Out';
     }
-    const today = computeDayWork(w.attendanceEvents.filter((e: any) => e.workDate === todayWorkDate), dayRules(payroll, w.shift), now);
+    const today = computeDayWork(dayEvents, dayRules(payroll, w.shift), now);
 
     return {
       id: w.employeeCode,
@@ -277,7 +279,7 @@ export async function liveStatus(now: Date = new Date()) {
       duration,
       durationMins,
       avatarPhoto: w.avatarPhoto,
-      workDate: todayWorkDate,
+      workDate,
       late: today.late,
       lateMinutes: today.lateMinutes,
       leftEarly: today.leftEarly,

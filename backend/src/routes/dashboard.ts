@@ -1,8 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
-import { currentStatus, getTodayWorkDate, statusEventsWhere } from '../modules/punches';
-import { computeDayWork } from '../utils/attendanceCalc';
-import { buildPayrollSettings, dayRules } from '../utils/payrollRules';
+import { currentStatus, getTodayWorkDate, pastShiftEnd, statusEventsWhere } from '../modules/punches';
 import { sendWebhookNotification } from '../utils/notifications';
 import { indiaClock12, trendPeriods } from '../utils/indiaTime';
 
@@ -59,9 +57,6 @@ router.get('/', async (_req: Request, res: Response) => {
       absent: 0,
     };
 
-    const payrollSettings = buildPayrollSettings(
-      Object.fromEntries(settingRows.map((r: any) => [r.key, r.value])),
-    );
     const missedPunchWorkers: Array<{ employeeCode: string; name: string }> = [];
 
     const settingsMap = Object.fromEntries(settingRows.map((r: any) => [r.key, r.value]));
@@ -72,11 +67,10 @@ router.get('/', async (_req: Request, res: Response) => {
 
     for (const w of workers) {
       const status = currentStatus(w.attendanceEvents, now, todayWorkDate, w.shift);
-      const todayEvents = w.attendanceEvents.filter((e) => e.workDate === todayWorkDate);
       statusMap[status] = (statusMap[status] ?? 0) + 1;
 
-      const dayWork = computeDayWork(todayEvents, dayRules(payrollSettings, w.shift));
-      if (dayWork.status === 'incomplete') {
+      // Still checked in after the shift ended, including a night shift that ended this morning
+      if (pastShiftEnd(w.attendanceEvents, now, w.shift)) {
         missedPunchWorkers.push({ employeeCode: w.employeeCode, name: w.name });
       }
 

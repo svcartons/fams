@@ -1,5 +1,5 @@
 /** What a punch means. No database access. */
-import { ShiftTimes, checkoutDeadline, eventShiftTimes, nextEarlyAt, shiftDateFor, shiftStartAt, shiftTimes } from '../../utils/shiftTimes';
+import { ShiftTimes, checkoutDeadline, eventShiftTimes, nextEarlyAt, shiftDateFor, shiftEndAt, shiftStartAt, shiftTimes } from '../../utils/shiftTimes';
 import { AttendanceEventLite, calendarDate, statusFromTodayEvents } from './workDate';
 
 export const AUTO_PUNCH_COOLDOWN_MS = 3 * 60 * 1000;
@@ -109,12 +109,34 @@ export function decidePunch(input: {
 
 export type DayStatus = ReturnType<typeof statusFromTodayEvents>;
 
+/**
+ * The work day a worker's live status is read from: the shift still open; otherwise their last shift,
+ * until their next one could begin (so a night that ended at 06:00 still shows as checked out at noon);
+ * otherwise today. `events` are one worker's, oldest first.
+ */
+export function liveWorkDate(events: AttendanceEventLite[], now: Date, todayWorkDate: string, shift?: Hours): string {
+  const open = openShift(events, now, shift);
+  if (open) return open.workDate;
+  const last = events[events.length - 1];
+  if (last?.workDate && now < nextEarlyAt(last.workDate, eventShiftTimes(last, shift))) return last.workDate;
+  return todayWorkDate;
+}
+
 /** Where a worker stands now: a shift still open wins, even if it began before midnight. */
 export function currentStatus(events: AttendanceEventLite[], now: Date, todayWorkDate: string, shift?: Hours): DayStatus {
   const open = openShift(events, now, shift);
-  if (!open) return statusFromTodayEvents(events.filter((e) => e.workDate === todayWorkDate));
+  if (!open) {
+    const workDate = liveWorkDate(events, now, todayWorkDate, shift);
+    return statusFromTodayEvents(events.filter((e) => e.workDate === workDate));
+  }
   if (open.lunchStartedAt) return 'lunch-break';
   return open.last.eventType === 'tea-break' ? 'tea-break' : 'checked-in';
+}
+
+/** Still checked in after the shift ended: a missed check-out, while it can still be made. */
+export function pastShiftEnd(events: AttendanceEventLite[], now: Date, shift?: Hours): boolean {
+  const open = openShift(events, now, shift);
+  return !!open && now > shiftEndAt(open.workDate, open.times);
 }
 
 /** The opening check-in of every shift that was not checked out in time. One worker's events, oldest first. */

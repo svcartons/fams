@@ -40,6 +40,7 @@ jobs:
       # Multi-company checks: each creates its own throwaway database through TEST_PG
       - run: npm run test:isolation
       - run: npm run test:shared
+      - run: npm run test:night
 
   frontend:
     runs-on: ubuntu-latest
