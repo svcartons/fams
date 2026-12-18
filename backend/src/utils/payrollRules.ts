@@ -21,6 +21,10 @@ export type PayrollSettings = {
   holidayPay: boolean;
   nightDiff: boolean;
   holidays: string[];
+  /** Minutes after the shift start a check-in still counts as on time */
+  gracePeriodMs: number;
+  /** Minutes before the shift end a final check-out still counts as a full shift */
+  earlyCheckoutMs: number;
 };
 
 export function parseHolidayCalendar(raw: string | undefined): string[] {
@@ -52,13 +56,21 @@ export function buildPayrollSettings(settings: Record<string, string>): PayrollS
     holidayPay: settingBool(settings, 'holidayPay', true),
     nightDiff: settingBool(settings, 'nightDiff', false),
     holidays: parseHolidayCalendar(settings.holiday_calendar),
+    gracePeriodMs: Math.max(0, settingNum(settings, 'gracePeriod', 10)) * 60000,
+    earlyCheckoutMs: Math.max(0, settingNum(settings, 'earlyCheckout', 15)) * 60000,
   };
 }
 
 /** How one worker's day is read from the punches. */
 export function dayRules(ps: PayrollSettings, shift?: ShiftTimes | null): DayRules {
   // Operational deductBreaks is the single source of truth (payroll_deduct_breaks aliases it).
-  return { deductBreaks: ps.deductBreaks, paidLunchMs: ps.lunchBreakDurationMs, shift };
+  return {
+    deductBreaks: ps.deductBreaks,
+    paidLunchMs: ps.lunchBreakDurationMs,
+    shift,
+    lateGraceMs: ps.gracePeriodMs,
+    earlyLeaveGraceMs: ps.earlyCheckoutMs,
+  };
 }
 
 /** Round worked hours per payroll_rounding setting. */

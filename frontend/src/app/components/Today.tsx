@@ -33,8 +33,11 @@ function getWorkerFlags(worker: LiveWorker, missedPunchIds: Set<string>): Worker
   if (worker.durationMins > 20 && worker.status.includes('break')) {
     flags.push({ kind: 'warning', label: 'Long break' });
   }
-  if (worker.status === 'checked-out' && worker.durationMins > 0) {
-    flags.push({ kind: 'warning', label: 'Left early' });
+  if (worker.late) {
+    flags.push({ kind: 'warning', label: `Late ${worker.lateMinutes}m` });
+  }
+  if (worker.leftEarly) {
+    flags.push({ kind: 'warning', label: `Left early ${worker.earlyMinutes}m` });
   }
   return flags;
 }

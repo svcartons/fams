@@ -1,4 +1,4 @@
-import { Download } from 'lucide-react';
+import { Download, UserCheck } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import { getDailyReport, type DailyRecord } from '../../api/client';
 import { Person } from './ui/PersonAvatar';
@@ -6,6 +6,8 @@ import { PageShell, DataPanel } from './layout/PageShell';
 import { DataTable, type DataTableColumn } from './ui/DataTable';
 import { downloadCsv } from './ui/csv';
 import { PrintButton } from './ui/PrintButton';
+import { useAuth } from '../hooks/useAuth';
+import { MarkPresentDialog, markable } from './MarkPresentDialog';
 
 export function DailyReport({ embedded = false }: { embedded?: boolean }) {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
@@ -15,6 +17,9 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [marking, setMarking] = useState(false);
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
 
   const fetchData = async (date: string) => {
     try {
@@ -67,17 +72,27 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
       header: 'Status',
       sortable: true,
       sortValue: row => row.status,
-      render: row => <span className={`fams-chip capitalize is-${row.status === 'complete' ? 'in' : row.status === 'absent' ? 'check' : 'late'}`}>{row.status}</span>,
+      render: row => (
+        <span className="inline-flex flex-wrap gap-1">
+          {row.overrideHours != null && row.status === 'absent'
+            ? <span className="fams-chip is-in" title="Hours set by an administrator">Marked {row.overrideHours}h</span>
+            : <span className={`fams-chip capitalize is-${row.status === 'complete' ? 'in' : row.status === 'absent' ? 'check' : 'late'}`}>{row.status}</span>}
+          {row.overrideHours != null && row.status !== 'absent' && <span className="fams-chip is-in" title="Hours set by an administrator">Set {row.overrideHours}h</span>}
+          {row.late && <span className="fams-chip is-late">Late {row.lateMinutes}m</span>}
+          {row.leftEarly && <span className="fams-chip is-late">Left early {row.earlyMinutes}m</span>}
+        </span>
+      ),
     },
   ], []);
 
   const handleExportCSV = () => {
     downloadCsv(
       `attendance-report-${selectedDate}.csv`,
-      ['Worker ID', 'Name', 'Department', 'Check In', 'Tea Break', 'Lunch Break', 'Check Out', 'Total Presence', 'Net Work', 'Status'],
+      ['Worker ID', 'Name', 'Department', 'Check In', 'Tea Break', 'Lunch Break', 'Check Out', 'Total Presence', 'Net Work', 'Status', 'Late (min)', 'Left Early (min)'],
       records.map(r => [
         r.employeeCode, r.name, r.department, r.checkIn, r.teaBreak,
         r.lunchBreak, r.checkOut, r.totalPresence, r.netWork, r.status,
+        r.late ? r.lateMinutes ?? 0 : '', r.leftEarly ? r.earlyMinutes ?? 0 : '',
       ]),
     );
   };
@@ -94,6 +109,17 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
         />
       </div>
       <div className="flex flex-wrap gap-2">
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setMarking(true)}
+            disabled={loading || markable(records).length === 0}
+            title={markable(records).length === 0 ? 'No absent workers to mark for this day' : undefined}
+            className="fams-btn fams-btn-outline"
+          >
+            <UserCheck className="w-3.5 h-3.5" /> Mark present
+          </button>
+        )}
         <button
           type="button"
           id="btn-download-csv"
@@ -116,6 +142,14 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
   ) : (
     <>
       {toolbar}
+      {marking && (
+        <MarkPresentDialog
+          date={selectedDate}
+          records={records}
+          onClose={() => setMarking(false)}
+          onDone={() => { setMarking(false); void fetchData(selectedDate); }}
+        />
+      )}
 
       <div data-tour="report-summary" className="fams-stat-bar mb-4">
         <div className="fams-stat-cell">

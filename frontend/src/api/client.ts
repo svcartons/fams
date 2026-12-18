@@ -306,6 +306,12 @@ export interface LiveWorker {
   duration: string;
   durationMins: number;
   avatarPhoto?: string | null;
+  /** Checked in after the shift start plus the grace minutes */
+  late?: boolean;
+  lateMinutes?: number;
+  /** Checked out before the shift end minus the early-checkout minutes */
+  leftEarly?: boolean;
+  earlyMinutes?: number;
 }
 
 export const getLiveStatus = () => fetchJson<LiveWorker[]>('/attendance/live');
@@ -402,6 +408,12 @@ export interface DailyRecord {
   netWork: string;
   status: 'complete' | 'incomplete' | 'absent';
   isActive: boolean;
+  /** Hours an administrator set for the day; pay uses these instead of the punches */
+  overrideHours?: number | null;
+  late?: boolean;
+  lateMinutes?: number;
+  leftEarly?: boolean;
+  earlyMinutes?: number;
 }
 
 export interface DailyReportData {
@@ -527,6 +539,8 @@ export interface SalaryReportData {
   totalAdvance?: number;
   totalFinal?: number;
   incompleteDayCount?: number;
+  /** Days in the period, up to today, that are not a weekly off or holiday */
+  workingDays?: number;
   finalized?: boolean;
   finalizedAt?: string | null;
   finalizedExportId?: string | null;
@@ -545,6 +559,13 @@ export const saveSalaryOverride = (data: {
   reason?: string;
 }) =>
   fetchJson<any>('/report/salary/override', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+
+/** Marks workers present for a full shift with no overtime on one day (admin only). */
+export const markWorkersPresent = (data: { date: string; employeeCodes: string[]; reason: string }) =>
+  fetchJson<{ date: string; marked: number }>('/report/salary/override/bulk', {
     method: 'POST',
     body: JSON.stringify(data),
   });

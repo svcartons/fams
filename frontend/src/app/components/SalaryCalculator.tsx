@@ -16,6 +16,8 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { PageShell, DataPanel, EmptyState } from './layout/PageShell';
 import { PrintButton } from './ui/PrintButton';
+import { downloadCsv } from './ui/csv';
+import { HR_SUMMARY_HEADERS, hrSummaryRows } from '../utils/hrSummary';
 import { AdvancesPanel } from './AdvancesPanel';
 import { Link } from 'react-router';
 import { incompleteDays } from '../../modules/review';
@@ -42,6 +44,7 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
   const [totalTax, setTotalTax] = useState(0);
   const [totalNet, setTotalNet] = useState(0);
   const [incompleteDayCount, setIncompleteDayCount] = useState(0);
+  const [period, setPeriod] = useState<{ from: string; to: string; workingDays: number } | null>(null);
   const [currency, setCurrency] = useState('INR');
   const [finalized, setFinalized] = useState(false);
   const [finalizedExportId, setFinalizedExportId] = useState<string | null>(null);
@@ -90,6 +93,7 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
       setTotalTax(data.totalTax ?? data.records.reduce((s, r) => s + (r.tax ?? 0), 0));
       setTotalNet(data.totalNet ?? data.records.reduce((s, r) => s + (r.net ?? r.salary), 0));
       setIncompleteDayCount(data.incompleteDayCount ?? 0);
+      setPeriod(data.from && data.to ? { from: data.from, to: data.to, workingDays: data.workingDays ?? 0 } : null);
       setFinalized(!!data.finalized);
       setFinalizedExportId(data.finalizedExportId ?? null);
       if (data.currency) setCurrency(data.currency);
@@ -282,6 +286,25 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
           className="fams-btn fams-btn-primary"
         >
           <Download className="w-3.5 h-3.5" /> {exporting ? 'Exporting…' : 'Export & finalize CSV'}
+        </button>
+      )}
+      {canExport && period && (
+        <button
+          type="button"
+          onClick={() => downloadCsv(
+            `fams-attendance-summary-${selectedMonth}.csv`,
+            HR_SUMMARY_HEADERS,
+            hrSummaryRows(records.map(r => ({
+              ...r,
+              incompleteDays: r.incompleteDays ?? 0,
+              totalRegularHours: r.totalRegularHours ?? 0,
+            })), period),
+          )}
+          disabled={loading || records.length === 0}
+          title="One row per worker: days present, days absent and overtime hours, for importing into HR or payroll software"
+          className="fams-btn fams-btn-outline"
+        >
+          <Download className="w-3.5 h-3.5" /> HR summary CSV
         </button>
       )}
       {finalized && user?.role === 'admin' && finalizedExportId && (
