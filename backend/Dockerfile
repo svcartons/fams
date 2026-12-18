@@ -52,6 +52,10 @@ COPY --from=builder /app/node_modules/@prisma/client ./node_modules/@prisma/clie
 ENV NODE_OPTIONS="--max-old-space-size=256 --max-semi-space-size=16"
 ENV PORT=3001
 
+# Run as the image's unprivileged `node` user. Only the exports folder is writable.
+RUN mkdir -p /app/exports && chown node:node /app/exports
+USER node
+
 EXPOSE 3001
 
 ENTRYPOINT ["dumb-init", "--"]
