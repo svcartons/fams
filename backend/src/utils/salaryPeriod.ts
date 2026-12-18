@@ -158,6 +158,8 @@ export async function buildSalaryPeriodReport(opts: {
     where: {
       OR: [
         { isActive: true },
+        // A removed worker is still paid for days set by hand, not only days they punched
+        { dailyOverrides: { some: { date: { gte: opts.from, lte: opts.to } } } },
         {
           attendanceEvents: {
             some: {
