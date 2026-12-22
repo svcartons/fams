@@ -372,6 +372,17 @@
 .mini__foot { background: #f5f7fb; font-size: 12px; } .mini__foot > span:last-child { color: #8f4a0a !important; }
 @media (max-width: 639px) { .ksk-bar, .ksk-date, .ksk-hint { display: none; } .fw-kiosk__scr { padding-top: 16px; } .ksk-clock { font-size: 32px !important; } .nshift__ticks span:nth-child(3) { display: none; } }
 @media (max-width: 639px) { .rt-steps::before { left: 31px; } .rt-step { column-gap: 12px; padding-left: 16px; } .feat { padding: 24px 20px 0; } .mini__foot > span:last-child { display: none; } }
+.swipe-dots { display: none; }
+@media (max-width: 639px) {
+  #features .feats { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none;
+    margin-inline: calc(-1 * var(--page-x, 20px)); padding-inline: var(--page-x, 20px); scroll-padding-inline: var(--page-x, 20px); }
+  #features .feats::-webkit-scrollbar { display: none; }
+  #features .feat { flex: 0 0 86%; scroll-snap-align: start; }
+  #features .mini { font-size: 12px; } #features .mini__bar, #features .mini__row { padding-inline: 12px; gap: 8px; } #features .tag { padding: 0 8px; font-size: 11px; }
+  .swipe-dots { display: flex; justify-content: center; gap: 8px; margin-top: 20px; }
+  .swipe-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgb(255 255 255 / .25); transition: background-color .2s, width .2s; }
+  .swipe-dots i.is-on { width: 20px; border-radius: 4px; background: #fff; }
+}
 </style>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
@@ -503,7 +514,7 @@
       <div class="section-head">
         <h2 id="features-h">Built for how a factory runs. <span class="muted">Night shifts, uncertain face matches, advances and patchy internet.</span></h2>
       </div>
-      <div class="grid feats">
+      <div class="grid feats" data-swipe aria-label="What FAMS handles, swipe for more">
         <article class="feat span-7">
           <div class="feat__text"><h3>Counts night shifts on the right day</h3><p>A shift that ends after midnight stays one working day, with overtime past its end.</p></div>
           <div class="mini" aria-hidden="true">
@@ -540,6 +551,7 @@
           </div>
         </article>
       </div>
+      <div class="swipe-dots" aria-hidden="true"><i class="is-on"></i><i></i><i></i><i></i></div>
     </div>
   </section>
 
@@ -687,6 +699,17 @@ var CONTACT = { whatsapp: "", email: "svcartons2015@gmail.com", message: "Hello,
     setTimeout(tick, 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
   }
   tick();
+})();
+</script>
+<script>
+/* features on phones: a swipe row, the dots follow the card in view */
+(function () {
+  var row = document.querySelector('[data-swipe]'); if (!row) return;
+  var dots = row.parentNode.querySelectorAll('.swipe-dots i'), cards = row.children;
+  row.addEventListener('scroll', function () {
+    var w = cards[0].getBoundingClientRect().width + 12, n = Math.round(row.scrollLeft / w);
+    dots.forEach(function (d, i) { d.classList.toggle('is-on', i === Math.min(n, dots.length - 1)); });
+  }, { passive: true });
 })();
 </script>
 </body>
