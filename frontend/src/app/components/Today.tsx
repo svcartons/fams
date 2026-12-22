@@ -9,7 +9,7 @@ import {
 } from '../../api/client';
 import { PageShell, DataPanel, ErrorState, EmptyState } from './layout/PageShell';
 import { SetupChecklist } from './SetupChecklist';
-import { StatusBadge } from './StatusBadge';
+import { StatusBadge, shownStatus } from './StatusBadge';
 import { Avatar, Person } from './ui/PersonAvatar';
 import { DataTable, type DataTableColumn } from './ui/DataTable';
 import { downloadCsv } from './ui/csv';
@@ -18,13 +18,13 @@ import { connectSocket, subscribeSocket, subscribeSocketConnection } from '../ut
 import { useAuth } from '../hooks/useAuth';
 
 type DashboardData = Awaited<ReturnType<typeof getDashboard>>;
-type StatusFilter = 'all' | LiveWorker['status'] | 'on-break' | 'missed-punch';
+type StatusFilter = 'all' | LiveWorker['status'] | 'not-in-yet' | 'on-break' | 'missed-punch';
 
 type WorkerFlag = { kind: 'danger' | 'warning'; label: string };
 
 function getWorkerFlags(worker: LiveWorker, missedPunchIds: Set<string>): WorkerFlag[] {
   const flags: WorkerFlag[] = [];
-  if (worker.status === 'absent') {
+  if (shownStatus(worker) === 'absent') {
     flags.push({ kind: 'danger', label: 'Absent' });
   }
   if (missedPunchIds.has(worker.id)) {
@@ -71,7 +71,7 @@ function exportRosterCsv(workers: LiveWorker[], missedPunchIds: Set<string>) {
       const lastEvent = w.lastEvent
         ? new Date(w.lastEvent).toLocaleString('en-IN', { hour12: false })
         : '';
-      return [w.id, w.name, w.department, w.status, lastEvent, w.duration, flags];
+      return [w.id, w.name, w.department, shownStatus(w), lastEvent, w.duration, flags];
     }),
   );
 }
@@ -177,7 +177,17 @@ export function Today() {
   const exceptions = useMemo(() => {
     const items: { id: string; type: 'danger' | 'warning'; text: string; action?: () => void }[] = [];
 
-    const absent = workers.filter(w => w.status === 'absent');
+    const notInYet = workers.filter(w => w.notInYet);
+    if (notInYet.length > 0) {
+      items.push({
+        id: 'not-in-yet',
+        type: 'warning',
+        text: `${notInYet.length} worker${notInYet.length > 1 ? 's' : ''} not in yet`,
+        action: () => setStatusFilter('not-in-yet'),
+      });
+    }
+
+    const absent = workers.filter(w => shownStatus(w) === 'absent');
     if (absent.length > 0) {
       items.push({
         id: 'absent',
@@ -229,7 +239,13 @@ export function Today() {
       });
     }
 
-    alerts.forEach((a: any, i: number) => {
+    // The server sends some of the same things as alerts; say each one once
+    const alreadySaid = [
+      missedPunch.length > 0 && /missed punch out/,
+      longBreaks.length > 0 && /on break >/,
+      pendingCorrections > 0 && /correction\(s\) pending/,
+    ].filter((r): r is RegExp => Boolean(r));
+    alerts.filter(a => !alreadySaid.some(r => r.test(a.message))).forEach((a, i) => {
       items.push({ id: `alert-${i}`, type: a.type === 'warning' ? 'warning' : 'danger', text: a.message });
     });
 
@@ -241,7 +257,7 @@ export function Today() {
     return workers.filter(w => {
       const match = w.name.toLowerCase().includes(q) || w.id.toLowerCase().includes(q) || w.department.toLowerCase().includes(q);
       const statusMatch = statusFilter === 'all'
-        || (statusFilter === 'on-break' ? w.status.includes('break') : statusFilter === 'missed-punch' ? missedPunchIds.has(w.id) : w.status === statusFilter);
+        || (statusFilter === 'on-break' ? w.status.includes('break') : statusFilter === 'missed-punch' ? missedPunchIds.has(w.id) : shownStatus(w) === statusFilter);
       return match && statusMatch;
     });
   }, [workers, search, statusFilter, missedPunchIds]);
@@ -286,7 +302,7 @@ export function Today() {
       id: 'status',
       header: 'Status',
       sortable: true,
-      sortValue: row => row.status,
+      sortValue: row => shownStatus(row),
       className: '!text-right',
       cellClassName: 'text-right',
       render: row => {
@@ -297,7 +313,7 @@ export function Today() {
             {flags.map(f => (
               <span key={f.label} className="fams-chip is-late">{f.label}</span>
             ))}
-            <StatusBadge status={row.status as any} />
+            <StatusBadge status={shownStatus(row)} />
           </div>
         );
       },
@@ -320,10 +336,14 @@ export function Today() {
     ? ((kpi.present / kpi.total) * 100).toFixed(1)
     : '—';
 
+  const notInYetCount = workers.filter(w => w.notInYet).length;
+  const absentCount = workers.filter(w => shownStatus(w) === 'absent').length;
+
   const statFilters: { label: string; value: StatusFilter; count: string | number; accent?: string }[] = [
     { label: 'Expected', value: 'all', count: kpi?.total ?? '—' },
     { label: 'Present', value: 'checked-in', count: kpi?.present ?? '—' },
-    { label: 'Absent', value: 'absent', count: kpi?.absent ?? '—', accent: kpi?.absent ? 'var(--danger)' : undefined },
+    ...(notInYetCount > 0 ? [{ label: 'Not in yet', value: 'not-in-yet' as const, count: notInYetCount, accent: 'var(--warning)' }] : []),
+    ...(absentCount > 0 || notInYetCount === 0 ? [{ label: 'Absent', value: 'absent' as const, count: kpi ? absentCount : '—', accent: absentCount ? 'var(--danger)' : undefined }] : []),
     { label: 'On break', value: 'on-break', count: kpi?.onBreak ?? '—' },
     { label: 'Attendance', value: 'all', count: `${presentPct}%` },
   ];
@@ -410,6 +430,7 @@ export function Today() {
                 <option value="tea-break">Tea break</option>
                 <option value="lunch-break">Lunch break</option>
                 <option value="checked-out">Checked out</option>
+                <option value="not-in-yet">Not in yet</option>
                 <option value="absent">Absent</option>
               </select>
               {(search || statusFilter !== 'all') && (

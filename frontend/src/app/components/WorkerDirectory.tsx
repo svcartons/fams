@@ -1,7 +1,7 @@
 import { Search, Grid, List, UserPlus, Edit2, Trash2, Mail, Phone, Clock, Camera, Key, ShieldCheck, Eye, EyeOff, ChevronDown, ChevronUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { Link } from 'react-router';
-import { StatusBadge } from './StatusBadge';
+import { StatusBadge, shownStatus } from './StatusBadge';
 import { useState, useEffect, useCallback, Fragment } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { getWorkers, getLiveStatus, createWorker, updateWorker, deleteWorker, getShifts, getSettings, createUser, getWorkerSummary, type Worker, type LiveWorker, type Shift, type WorkerSummary } from '../../api/client';
@@ -10,7 +10,7 @@ import { Person } from './ui/PersonAvatar';
 import { PageShell, DataPanel, ErrorState, SkeletonRows } from './layout/PageShell';
 import { FormField, FormInput, FormSelect, Modal } from './ui/FormField';
 
-type WorkerWithStatus = Worker & { status: LiveWorker['status'] };
+type WorkerWithStatus = Worker & { status: ReturnType<typeof shownStatus> };
 
 export function WorkerDirectory() {
   const { isAdmin } = useAuth();
@@ -85,7 +85,7 @@ export function WorkerDirectory() {
             </div>
             <div>
               <p className="text-[11px] text-[var(--muted)] uppercase">Today status</p>
-              <StatusBadge status={summary.liveStatus as LiveWorker['status']} size="sm" />
+              <StatusBadge status={workers.find(w => w.employeeCode === employeeCode)?.status ?? summary.liveStatus as LiveWorker['status']} size="sm" />
             </div>
             <div className="col-span-2 sm:col-span-4">
               <Link
@@ -117,7 +117,7 @@ export function WorkerDirectory() {
       setHasPermission(true);
 
       const [workerList, liveList, shiftList] = await Promise.all([getWorkers(), getLiveStatus(), getShifts()]);
-      const liveMap = new Map(liveList.map(w => [w.id, w.status]));
+      const liveMap = new Map<string, WorkerWithStatus['status']>(liveList.map(w => [w.id, shownStatus(w)]));
       const merged: WorkerWithStatus[] = workerList.map(w => ({
         ...w,
         status: liveMap.get(w.employeeCode) ?? 'absent',
