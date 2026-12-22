@@ -8,6 +8,8 @@ import { NextFunction, Request, Response, Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { sessionSecret, verifySession } from '../core/session';
 import { getBearerToken, getRequestToken } from '../utils/requestToken';
+import { limiter } from './limiter';
+import { listPilots, markCalled } from './pilots';
 import { normalisePath } from './scrub';
 import { listReports, saveReport, Severity, STATUSES, updateReport } from './store';
 
@@ -27,24 +29,6 @@ export function sender(req: Request): { company: number | null; user: string; si
     }
   }
   return { company: null, user: 'not signed in', signedIn: false };
-}
-
-/** Counts per address in a time window. */
-function limiter(max: number, windowMs: number) {
-  const seen = new Map<string, { count: number; resetAt: number }>();
-  return {
-    blocked: (ip: string) => {
-      const w = seen.get(ip);
-      return !!w && Date.now() < w.resetAt && w.count >= max;
-    },
-    hit: (ip: string) => {
-      const now = Date.now();
-      if (seen.size > 5000) seen.clear();
-      const w = seen.get(ip);
-      if (!w || now >= w.resetAt) seen.set(ip, { count: 1, resetAt: now + windowMs });
-      else w.count += 1;
-    },
-  };
 }
 
 const reportsPerIp = limiter(60, 10 * 60 * 1000);
@@ -163,6 +147,25 @@ owner.patch('/reports/:id', async (req: Request, res: Response) => {
   }
   try {
     const found = await updateReport(id, status, typeof ownerNote === 'string' ? ownerNote.slice(0, 1000) : undefined);
+    res.status(found ? 200 : 404).json({ ok: found });
+  } catch {
+    res.status(500).json({ error: 'Could not save' });
+  }
+});
+
+owner.get('/pilots', async (_req: Request, res: Response) => {
+  try {
+    res.json({ pilots: await listPilots() });
+  } catch {
+    res.status(500).json({ error: 'Could not load pilot requests' });
+  }
+});
+
+owner.patch('/pilots/:id', async (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || typeof req.body?.called !== 'boolean') return res.status(400).json({ error: 'Bad request' });
+  try {
+    const found = await markCalled(id, req.body.called);
     res.status(found ? 200 : 404).json({ ok: found });
   } catch {
     res.status(500).json({ error: 'Could not save' });

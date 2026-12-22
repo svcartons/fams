@@ -7,9 +7,12 @@ import { useAuth } from '../../hooks/useAuth';
 export function Landing() {
   const { isAuthenticated, authReady } = useAuth();
 
+  // Nobody has signed in on this device: go at once, without waiting for the server, which may be asleep
+  const known = localStorage.getItem('fams_user') !== null;
+
   useEffect(() => {
-    if (authReady && !isAuthenticated) window.location.replace(import.meta.env.DEV ? '/welcome/index.html' : '/welcome/');
-  }, [authReady, isAuthenticated]);
+    if ((authReady || !known) && !isAuthenticated) window.location.replace(import.meta.env.DEV ? '/welcome/index.html' : '/welcome/');
+  }, [authReady, isAuthenticated, known]);
 
   if (authReady && isAuthenticated) return <Navigate to="/today" replace />;
   return null;

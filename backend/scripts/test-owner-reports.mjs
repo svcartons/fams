@@ -11,12 +11,24 @@ import { throwawayDatabase } from './lib/testDatabase.mjs';
 const require = createRequire(import.meta.url);
 const jwt = require('jsonwebtoken');
 const { scrub, normalisePath } = require('../dist/owner/scrub.js');
+const { readPilot, pilotEmail } = require('../dist/owner/pilots.js');
 
 const secrets = 'Bearer abc.def password=hunter2 fams-kiosk-2.ff00 ravi@x.com data:image/png;base64,AAAA /api/x?otp=123456 9876543210 postgres://u:p@h/db';
 for (const leak of ['abc.def', 'hunter2', 'ff00', 'ravi@x.com', 'AAAA', '123456', '9876543210', 'u:p@h']) {
   assert.ok(!scrub(secrets).includes(leak), `scrub keeps ${leak}`);
 }
 assert.equal(normalisePath('/api/workers/EMP042/face?x=1'), '/api/workers/:id/face');
+
+// The pilot form's answers
+const pilot = { key: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'Meena', mobile: '+91 98765 43210', factory: 'Test Cartons\nBcc: x@y.z', city: 'Hosur', workers: '26 to 50', note: '' };
+assert.equal(readPilot(pilot).value.mobile, '9876543210');
+for (const mobile of ['919876543210', '09876543210', '98765-43210']) assert.equal(readPilot({ ...pilot, mobile }).value.mobile, '9876543210');
+assert.equal(readPilot({ ...pilot, mobile: '9187654321' }).value.mobile, '9187654321', 'a number that starts with 91 keeps it');
+assert.ok(!pilotEmail(readPilot(pilot).value).subject.includes('\n'), 'a name cannot add email headers');
+assert.equal(readPilot({ ...pilot, shifts: '2', pay: 'Daily wage', start: 'nonsense' }).value.extras, 'Shifts a day: 2\nPay: Daily wage');
+assert.match(pilotEmail(readPilot({ ...pilot, callTime: 'Evening' }).value).text, /Best time to call: Evening/);
+assert.deepEqual(Object.keys(readPilot({}).fields).sort(), ['city', 'factory', 'key', 'mobile', 'name', 'workers']);
+assert.deepEqual(Object.keys(readPilot({ ...pilot, mobile: '12345', workers: 'lots', note: 'x'.repeat(1001) }).fields).sort(), ['mobile', 'note', 'workers']);
 
 const database = await throwawayDatabase('reports');
 const secret = 'test-secret-test-secret-test-secret-1234';
@@ -81,6 +93,21 @@ try {
   await settle();
   ({ body } = await call('GET', '/api/owner/reports', { token }));
   assert.ok(body.reports.some((r) => r.source === 'person' && r.user === 'admin u1' && r.severity === 'medium'));
+
+  // A factory asks for a pilot: saved once however often it is sent, and only the owner reads it
+  assert.equal((await call('POST', '/api/pilot', { body: { name: 'x' } })).body.fields.mobile, 'Enter a 10 digit mobile number.');
+  assert.equal((await call('POST', '/api/pilot', { body: { ...pilot, website: 'spam' } })).status, 201);
+  for (let i = 0; i < 2; i++) assert.equal((await call('POST', '/api/pilot', { body: { ...pilot, shifts: '2' } })).status, 201);
+  assert.equal((await call('GET', '/api/owner/pilots', { token: companyAdmin })).status, 401);
+  ({ body } = await call('GET', '/api/owner/pilots', { token }));
+  assert.equal(body.pilots.length, 1);
+  assert.equal(body.pilots[0].extras, 'Shifts a day: 2');
+  assert.equal(body.pilots[0].mobile, '9876543210');
+  assert.equal((await call('PATCH', `/api/owner/pilots/${body.pilots[0].id}`, { token, body: { called: true } })).status, 200);
+  assert.equal((await call('GET', '/api/owner/pilots', { token })).body.pilots[0].called, true);
+  let flood;
+  for (let i = 0; i < 21; i++) flood = await call('POST', '/api/pilot', { body: { ...pilot, key: `flood-flood-flood-${i}` } });
+  assert.equal(flood.status, 429);
 
   let last;
   for (let i = 0; i < 7; i++) last = await call('POST', '/api/owner/login', { body: { password: 'wrong' } });

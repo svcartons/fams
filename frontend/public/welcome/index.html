@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FAMS: attendance and payroll for factories</title>
+<title>FAMS: face attendance and payroll software for factories</title>
 <meta name="description" content="Workers check in by face at a tablet at the factory entrance. FAMS counts their hours, overtime and advances and gives you the amount to pay at month end.">
 <meta name="theme-color" content="#ffffff">
 <link rel="canonical" href="https://fams-azure.vercel.app/welcome/">
@@ -16,16 +16,22 @@
 <link rel="icon" type="image/png" href="/welcome/images/favicon.png">
 <link rel="preload" href="/welcome/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+/* Hallmark · checked: 2026-12-22 · genre: modern-minimal (inferred)
+ * structural: 2 printed (44c, 59) · kept: light page, glass on a blue band, Anek Latin, the try-it demo
+ * built: the project · redesign: polish · v2.0.0 */
+/* Hallmark · waive 44c · the moving sheet runs past the fold on purpose, so the page invites a scroll */
+/* Hallmark · reworded "12 hours" to "20 hours" · the calculator no longer repeats the salary sheet above it */
+/* Hallmark · dropped "Sign in" from the close · it stays in the bar and the footer */
 /* Anek Latin, by Ek Type: wide in the headings to sit with the FAMS logo; its sister fonts cover Tamil, Kannada and Hindi */
 @font-face { font-family: "Anek Latin"; src: url("/welcome/fonts/anek-latin-ext.woff2") format("woff2"); font-weight: 400 800; font-stretch: 75% 125%; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: "Anek Latin"; src: url("/welcome/fonts/anek-latin.woff2") format("woff2"); font-weight: 400 800; font-stretch: 75% 125%; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 :root {
-  --bg: #fff; --soft: #f5f5f7; --ink: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea; --track: #e3e3e8;
+  --bg: #fff; --soft: #f5f5f7; --ink: #1d1d1f; --muted: #5f5f66; --line: #e5e5ea; --track: #e3e3e8; --line-strong: #d2d2d7;
   --blue: #1d4ed8; --blue-hi: #1e40af; --blue-soft: #e8efff; --green: #15703a; --green-soft: #e4f5ea;
   --amber: #96490a; --amber-mid: #d97706; --amber-soft: #fdf0dc; --red: #b42318; --red-soft: #fdeaea; --night: #111c38;
   --shadow: 0 2px 6px rgb(0 0 0 / .05), 0 40px 80px -40px rgb(15 23 42 / .35);
   --font: "Anek Latin", system-ui, sans-serif;
-  --ease: cubic-bezier(.16, 1, .3, 1); --bar: 56px;
+  --ease: cubic-bezier(.16, 1, .3, 1); --glide: cubic-bezier(.45, 0, .15, 1); --bar: 56px;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { overflow-x: clip; }
@@ -34,8 +40,9 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.5 v
 h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
 ul { list-style: none; }
 h1, h2, h3 { font-stretch: 112%; }
+h1, h2, h3 { overflow-wrap: break-word; min-width: 0; }
 h1, h2 { font-weight: 600; letter-spacing: -.025em; text-wrap: balance; }
-h1 { font-size: clamp(44px, 7.2vw, 104px); line-height: 1.02; }
+h1 { font-size: clamp(44px, 7.2vw, 98px); line-height: 1.02; }
 h2 { font-size: clamp(38px, 5.4vw, 76px); line-height: 1.05; }
 h3 { font-size: clamp(22px, 2vw, 28px); font-weight: 600; line-height: 1.2; letter-spacing: -.02em; }
 a { color: inherit; }
@@ -88,7 +95,7 @@ button { font: inherit; }
 .hero .sub { max-width: 30em; margin-inline: auto; }
 .rise { animation: rise .9s var(--ease) calc(var(--i, 0) * 110ms) backwards; }
 @keyframes rise { from { opacity: 0; transform: translateY(32px); } }
-.stage { padding-block: clamp(36px, 5vh, 64px) clamp(64px, 10vh, 120px); perspective: 1600px; }
+.stage { padding-block: clamp(32px, 4.5vh, 56px) clamp(72px, 9vh, 104px); perspective: 1600px; }
 .stage .sheet { max-width: 960px; margin-inline: auto; transform: rotateX(var(--tilt, 0deg)) scale(var(--size, 1)); transform-origin: 50% 0; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
 .stats div { padding: 14px 24px; }
@@ -97,7 +104,7 @@ button { font: inherit; }
 .stats b.bump { animation: bump .6s var(--ease); }
 .stats span { font-size: 14px; color: var(--muted); }
 @keyframes bump { 30% { transform: translateY(-7px); color: var(--blue); } }
-.stage .queue { height: 340px; }
+.stage .queue { height: 272px; }
 .row.is-new { animation: arrive 1.7s ease-out; }
 .row.is-new .chip { animation: pop .6s var(--ease) .4s backwards; }
 @keyframes arrive { 0%, 50% { background: var(--blue-soft); } }
@@ -107,7 +114,7 @@ button { font: inherit; }
 .tablet { display: grid; gap: 12px; justify-self: center; width: min(380px, 100%); padding: 14px; border-radius: 44px; background: var(--ink); box-shadow: 0 60px 100px -50px rgb(0 0 0 / .55); }
 .screen { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 280px; padding: 24px; border-radius: 32px; background: var(--night); color: var(--bg); text-align: center; }
 .screen__big { font-size: clamp(24px, 2.6vw, 34px); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
-.screen__dim { color: #c3cce6; }
+.screen__dim { color: #dbe2f4; }
 .face { width: 52%; max-width: 190px; stroke-width: 3; }
 .face .amber { stroke: #f5b942; }
 .face .oval { stroke-dasharray: 14 10; animation: march 1.2s linear infinite; }
@@ -147,14 +154,15 @@ button { font: inherit; }
 .try__acts input { width: 100%; min-height: 48px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--bg); color: var(--ink); font: inherit; text-align: center; }
 .try :focus-visible { outline-color: #f5b942; }
 .btn { border: 0; cursor: pointer; }
-.btn--dim, .btn--dim:hover { background: rgb(255 255 255 / .16); }
+.btn--dim { background: rgb(255 255 255 / .14); }
+.btn--dim:hover { background: rgb(255 255 255 / .24); }
 .btn--light, .btn--light:hover { background: var(--bg); color: var(--ink); }
 .try__queue { height: 340px; }
 .is-you { background: var(--blue-soft); animation: join .8s var(--ease); }
 .row__av canvas { width: 100%; height: 100%; border-radius: 50%; }
 .is-you .row__av { background: var(--blue); color: var(--bg); }
 @keyframes join { from { height: 0; opacity: 0; transform: translateX(-60px); } }
-.try__note { text-align: left; }
+.try__note { margin-top: 16px; padding: 14px 20px; border-radius: 18px; text-align: left; }
 .calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-radius: 28px; background: var(--bg); box-shadow: var(--shadow); overflow: hidden; }
 .calc__in { display: grid; gap: 28px; padding: 40px; }
 .calc__out { display: flex; flex-direction: column; padding: 40px; border-left: 1px solid var(--line); }
@@ -172,6 +180,8 @@ button { font: inherit; }
 
 /* ---- pay ---- */
 .section header { margin-bottom: clamp(40px, 6vh, 72px); text-align: center; }
+.section--left header { text-align: left; }
+.section--left h2 { max-width: 12em; }
 .soft { background: var(--soft); }
 .pay { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
 .pay__list { border-right: 1px solid var(--line); }
@@ -192,7 +202,7 @@ button { font: inherit; }
 
 /* ---- features: each card shows it happening ---- */
 .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; }
-.card { grid-column: span 5; display: flex; flex-direction: column; min-height: 420px; padding: 36px; border-radius: 28px; background: var(--bg); }
+.card { grid-column: span 5; display: flex; flex-direction: column; min-height: 380px; padding: 36px; border-radius: 28px; background: var(--bg); }
 .card--wide { grid-column: span 7; }
 .card p { margin-top: 10px; color: var(--muted); max-width: 26em; }
 .demo { margin-top: auto; padding-top: 32px; }
@@ -240,27 +250,32 @@ button { font: inherit; }
 .is-sent .punch span { color: var(--green); }
 
 /* ---- data, roles, questions ---- */
-.statement { max-width: 13em; margin-inline: auto; }
+.section--left .statement { max-width: 14em; }
 .statement span { transition: opacity .4s; }
 .js .statement span:not(.is-lit) { opacity: .15; }
 .points { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; margin: 0 0 56px; }
 .points dt { font-weight: 600; font-size: 21px; letter-spacing: -.01em; }
 .points dd { margin-top: 6px; color: var(--muted); font-size: 16px; }
-.who { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
-.who li { padding: 32px 28px; border-radius: 28px; background: var(--bg); }
-.who svg { width: 48px; height: 48px; margin-bottom: 56px; color: var(--blue); stroke-width: 1.6; }
-.who p { margin-top: 8px; color: var(--muted); font-size: 16px; }
-.faq { max-width: 800px; margin-inline: auto; border-top: 1px solid var(--line); }
+.who { border-top: 1px solid var(--line-strong); }
+.who li { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 4px 48px; align-items: baseline; padding-block: 26px; border-bottom: 1px solid var(--line-strong); }
+.who h3 { font-size: clamp(28px, 3.4vw, 44px); transition: color .3s, translate .5s var(--ease); }
+.who li:hover h3 { color: var(--blue); translate: 12px 0; }
+.who p { color: var(--muted); font-size: clamp(17px, 1.5vw, 20px); }
+.faq-wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px 48px; }
+.faq { border-top: 1px solid var(--line); }
 .faq details { border-bottom: 1px solid var(--line); }
 .faq summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 76px; font-size: 20px; font-weight: 600; cursor: pointer; list-style: none; }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: "+"; font-size: 32px; font-weight: 400; color: var(--blue); transition: transform .4s var(--ease); }
-.faq details[open] summary::after { transform: rotate(45deg); }
+.faq summary::after { content: "+"; font-size: 32px; font-weight: 400; color: var(--blue); transition: transform .55s var(--glide); }
+.faq details[open]:not(.is-closing) summary::after { transform: rotate(45deg); }
+.faq summary { transition: color .3s; }
 .faq summary:hover { color: var(--blue); }
-.faq p { padding-bottom: 24px; color: var(--muted); max-width: 38em; animation: rise .5s var(--ease); }
+.faq p { padding-bottom: 24px; color: var(--muted); max-width: 38em; }
 
 /* ---- close and foot ---- */
-.close { padding-block: clamp(120px, 18vh, 200px); text-align: center; background: var(--soft); }
+.close { padding-block: clamp(120px, 18vh, 200px); text-align: center; position: relative; z-index: 0; }
+.close .wash { inset-block: 0; opacity: .6; }
+.proof { max-width: 24em; margin: 40px auto 0; font-size: clamp(19px, 1.8vw, 24px); line-height: 1.4; font-weight: 500; text-wrap: balance; }
 .close h2 { max-width: 11em; margin-inline: auto; font-size: clamp(44px, 7vw, 100px); }
 .foot { padding-block: 32px 72px; font-size: 14px; color: var(--muted); }
 .foot .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 32px; }
@@ -273,8 +288,28 @@ html:not(.js) .toggle { display: none; }
 /* ---- scroll reveals: big enough to notice; the wrapper moves, cards lift on hover with translate ---- */
 .js [data-reveal] { opacity: 0; transform: translateY(72px) scale(.96); transition: opacity .9s var(--ease) var(--d, 0s), transform 1.1s var(--ease) var(--d, 0s), translate .5s var(--ease), box-shadow .5s var(--ease); }
 .js [data-reveal].is-in { opacity: 1; transform: none; }
-.card:hover, .who li:hover { translate: 0 -8px; box-shadow: var(--shadow); }
+.card:hover { translate: 0 -8px; box-shadow: var(--shadow); }
 .paused *, .paused *::before, .paused *::after { animation-play-state: paused !important; }
+
+/* ---- glass: clear panes over a band of light; without something behind it, glass is only grey ---- */
+.glass { --muted: #45454d; --line: rgb(30 50 110 / .13); --soft: rgb(255 255 255 / .6); background: linear-gradient(135deg, rgb(255 255 255 / .72), rgb(255 255 255 / .5)); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); border: 1px solid rgb(255 255 255 / .85); box-shadow: inset 0 1px 0 #fff, inset 0 0 28px rgb(255 255 255 / .4), 0 40px 80px -36px rgb(15 35 95 / .45); }
+.stage, .try, .calc-wrap { position: relative; }
+.stage, .try, .calc-wrap { z-index: 0; }
+.glass .is-you { background: rgb(29 78 216 / .14); }
+.glass .btn--quiet, .glass .btn--quiet:hover { background: rgb(255 255 255 / .75); }
+.glass .slide input::-webkit-slider-runnable-track { background-color: rgb(30 50 110 / .18); }
+.glass .slide input::-moz-range-track { background-color: rgb(30 50 110 / .18); }
+/* one calm band of light behind the panes, edge to edge, fading out above and below */
+.wash { position: absolute; z-index: -1; left: 50%; width: 100vw; inset-block: -6% 0; transform: translateX(-50%); pointer-events: none; background: linear-gradient(100deg, #dbe8ff 0%, #a9c6ff 28%, #6f9bfa 52%, #a5cdfb 76%, #e0effe 100%); -webkit-mask-image: linear-gradient(transparent, #000 34%, #000 58%, transparent); mask-image: linear-gradient(transparent, #000 34%, #000 58%, transparent); }
+.nav { background: rgb(255 255 255 / .62); }
+.try__note.glass { color: var(--ink); background: rgb(255 255 255 / .72); box-shadow: inset 0 1px 0 #fff; }
+.toggle { background: rgb(255 255 255 / .6); -webkit-backdrop-filter: blur(16px) saturate(1.7); backdrop-filter: blur(16px) saturate(1.7); border-color: rgb(255 255 255 / .9); }
+.try__screen { padding: 14px; background: radial-gradient(circle at 75% 12%, #4a7bff, transparent 46%), radial-gradient(circle at 12% 38%, #1f9fd6, transparent 38%), var(--night); }
+.try__screen::before { display: none; }
+.try__pane { display: grid; justify-items: center; gap: 14px; width: 100%; padding: 20px 18px 18px; border-radius: 24px; background: rgb(17 28 56 / .74); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); border: 1px solid rgb(255 255 255 / .24); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35); }
+.try__screen:has(.try__tick:not([hidden])) .try__pane { background: rgb(0 50 22 / .35); }
+@media (prefers-reduced-transparency: reduce) { .glass, .nav, .toggle { background: #fff; } .try__pane { background: var(--night); } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: rgb(255 255 255 / .92); } .try__pane { background: rgb(17 28 56 / .92); } }
 
 @media (max-width: 960px) {
   .nav ul { display: none; }
@@ -282,11 +317,11 @@ html:not(.js) .toggle { display: none; }
   .pay__list { border-right: 0; border-bottom: 1px solid var(--line); }
   .pay__list .queue { height: 204px; }
   .card, .card--wide { grid-column: 1 / -1; min-height: 380px; }
-  .try, .calc { grid-template-columns: minmax(0, 1fr); }
+  .try, .calc, .faq-wrap { grid-template-columns: minmax(0, 1fr); }
   .try { gap: 40px; }
   .try .tablet { max-width: 420px; }
   .calc__out { border-left: 0; border-top: 1px solid var(--line); }
-  .points, .who { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .points { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
   .nav img { height: 24px; }
@@ -301,9 +336,8 @@ html:not(.js) .toggle { display: none; }
   .stage .row__time, .try .row__time { display: none; }
   .month, .card, .calc__in, .calc__out { padding: 24px; }
   .month__total { padding-top: 24px; }
-  .who, .points { grid-template-columns: minmax(0, 1fr); }
+  .points, .who li { grid-template-columns: minmax(0, 1fr); }
   .points { gap: 24px; }
-  .who svg { margin-bottom: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -313,6 +347,7 @@ html:not(.js) .toggle { display: none; }
 }
 </style>
 <script>document.documentElement.classList.add('js');</script>
+<script type="speculationrules">{"prefetch": [{"where": {"href_matches": "/welcome/pilot/"}, "eagerness": "moderate"}]}</script>
 </head>
 <body>
 <a class="skip" href="#top">Skip to content</a>
@@ -327,7 +362,7 @@ html:not(.js) .toggle { display: none; }
     </ul></nav>
     <div class="nav__end">
       <a href="/login">Sign in</a>
-      <a class="btn" data-pilot href="mailto:svcartons2015@gmail.com?subject=FAMS%20pilot">Request a pilot</a>
+      <a class="btn" href="/welcome/pilot/">Request a pilot</a>
     </div>
   </div>
 </header>
@@ -338,11 +373,12 @@ html:not(.js) .toggle { display: none; }
       <h1 id="hero-h" class="rise">Attendance and payroll for factories.</h1>
       <p class="sub rise" style="--i:1">Workers check in by face. FAMS counts the hours and works out the pay.</p>
       <div class="actions rise" style="--i:2">
-        <a class="btn" data-pilot href="mailto:svcartons2015@gmail.com?subject=FAMS%20pilot">Request a pilot</a>
+        <a class="btn" href="/welcome/pilot/">Request a pilot</a>
         <a class="more" href="#try">Try a check-in</a>
       </div>
       <div class="stage rise" style="--i:3">
-        <div class="sheet" data-today role="img" aria-label="The FAMS attendance sheet, with workers checking in one after another in the morning">
+        <div class="wash" aria-hidden="true"></div>
+        <div class="sheet glass" data-today role="img" aria-label="The FAMS attendance sheet, with workers checking in one after another in the morning">
           <div aria-hidden="true">
             <div class="sheet__head"><b>Today</b><span>Friday 11 December, <span class="num" data-clock>7:55 am</span></span></div>
             <div class="stats num">
@@ -365,6 +401,7 @@ html:not(.js) .toggle { display: none; }
         <p class="sub">Check in right here, the way a worker does. Then find yourself on the sheet.</p>
       </header>
       <div class="try" data-reveal>
+        <div class="wash" aria-hidden="true"></div>
         <div class="tablet" data-try>
           <div class="screen try__screen">
             <video data-try-video data-part="camera" playsinline muted aria-label="Your camera" hidden></video>
@@ -372,6 +409,7 @@ html:not(.js) .toggle { display: none; }
             <span class="try__spin" data-part="wait" hidden></span>
             <svg class="face try__face" data-part="hand" data-try-face viewBox="0 0 100 120" aria-hidden="true" hidden><ellipse class="amber oval" cx="50" cy="60" rx="42" ry="54"/><g class="look"><path class="eye" d="M35 46v8"/><path class="eye" d="M65 46v8"/><path d="M36 80q14 12 28 0"/></g></svg>
             <svg class="tick try__tick" data-part="done" viewBox="0 0 100 100" aria-hidden="true" hidden><circle cx="50" cy="50" r="44"/><path d="m31 52 13 13 27-29"/></svg>
+            <div class="try__pane">
             <div class="try__words" role="status"><p class="screen__big" data-try-title>Your turn</p><p class="screen__dim" data-try-line>Type a name, then check in.</p></div>
             <div class="try__dots" aria-hidden="true"><i></i><i></i><i></i></div>
             <div class="try__acts" data-part="start">
@@ -385,14 +423,15 @@ html:not(.js) .toggle { display: none; }
             <div class="try__acts" data-part="hand" hidden><button class="btn" type="button" data-try-tap>Blink</button></div>
             <div class="try__acts" data-part="fail" hidden><button class="btn" type="button" data-try-retry>Try again</button><button class="btn btn--dim" type="button" data-try-hand>Try without a camera</button></div>
             <div class="try__acts" data-part="done" hidden><a class="btn btn--light" href="#calc">Work out the pay</a><button class="btn btn--dim" type="button" data-try-again>Start again</button></div>
+            </div>
           </div>
         </div>
         <div>
-          <div class="sheet">
+          <div class="sheet glass">
             <div class="sheet__head"><b>Today</b><span class="num"><span data-try-site>41</span> of 45 on site</span></div>
             <div class="queue try__queue" data-try-rows><div class="row"><span class="row__av" style="background:#dbe6ff">LS</span><span><b>Lakshmi S</b><small>W07, Printing</small></span><span class="row__time num">7:51 am</span><span class="chip chip--in">In</span></div><div class="row"><span class="row__av" style="background:#d3f5e0">MA</span><span><b>Murugan A</b><small>W12, Corrugation</small></span><span class="row__time num">7:52 am</span><span class="chip chip--in">In</span></div><div class="row"><span class="row__av" style="background:#fdecb0">SV</span><span><b>Selvam V</b><small>W21, Dispatch</small></span><span class="row__time num">7:53 am</span><span class="chip chip--in">In</span></div><div class="row"><span class="row__av" style="background:#ffd9d9">KR</span><span><b>Kavitha R</b><small>W24, Pasting</small></span><span class="row__time num">7:54 am</span><span class="chip chip--in">In</span></div><div class="row"><span class="row__av" style="background:#efe0d0">AN</span><span><b>Anand N</b><small>W28, Die cutting</small></span><span class="row__time num">7:55 am</span><span class="chip chip--in">In</span></div></div>
           </div>
-          <p class="note try__note">Your camera picture stays on this device. Nothing is sent or saved. This demo checks for a live face; at your factory, FAMS also matches it to a registered worker.</p>
+          <p class="note try__note glass">Your camera picture stays on this device. Nothing is sent or saved. This demo checks for a live face; at your factory, FAMS also matches it to a registered worker.</p>
         </div>
       </div>
       <template data-try-row><div class="row is-you"><span class="row__av"></span><span><b></b><small>That’s you</small></span><span class="row__time num"></span><span class="chip chip--in">In</span></div></template>
@@ -431,26 +470,29 @@ html:not(.js) .toggle { display: none; }
         <h2 id="calc-h">Work out a month.</h2>
         <p class="sub">Drag the numbers. FAMS does this for every worker, from their punches.</p>
       </header>
-      <form class="calc" data-calc data-reveal>
+      <div class="calc-wrap" data-reveal>
+      <div class="wash" aria-hidden="true"></div>
+      <form class="calc glass" data-calc>
         <div class="calc__in">
           <div class="slide"><label for="c-wage">Daily wage</label><output for="c-wage"></output><input id="c-wage" name="wage" type="range" min="300" max="1500" step="50" value="600" data-money></div>
-          <div class="slide"><label for="c-days">Days worked</label><output for="c-days"></output><input id="c-days" name="days" type="range" min="0" max="31" value="26" data-unit="days"></div>
-          <div class="slide"><label for="c-hours">Overtime</label><output for="c-hours"></output><input id="c-hours" name="hours" type="range" min="0" max="60" value="12" data-unit="hours"></div>
+          <div class="slide"><label for="c-days">Days worked</label><output for="c-days"></output><input id="c-days" name="days" type="range" min="0" max="31" value="25" data-unit="days"></div>
+          <div class="slide"><label for="c-hours">Overtime</label><output for="c-hours"></output><input id="c-hours" name="hours" type="range" min="0" max="60" value="20" data-unit="hours"></div>
           <div class="slide"><label for="c-rate">Overtime pay per hour</label><output for="c-rate"></output><input id="c-rate" name="rate" type="range" min="50" max="300" step="10" value="100" data-money></div>
-          <div class="slide"><label for="c-advance">Advance to take back</label><output for="c-advance"></output><input id="c-advance" name="advance" type="range" min="0" max="10000" step="500" value="2000" data-money></div>
+          <div class="slide"><label for="c-advance">Advance to take back</label><output for="c-advance"></output><input id="c-advance" name="advance" type="range" min="0" max="10000" step="500" value="1500" data-money></div>
         </div>
         <div class="calc__out">
           <div class="month__line"><span>Days</span><b class="num" data-calc-base></b></div>
           <div class="month__line"><span>Overtime</span><b class="num" data-calc-over></b></div>
           <div class="month__line"><span>Advance taken back</span><b class="num" data-calc-back></b></div>
           <div class="month__total"><span data-calc-name>You take home</span><b class="num" data-calc-total></b></div>
-          <div class="calc__acts"><a class="btn" data-pilot href="mailto:svcartons2015@gmail.com?subject=FAMS%20pilot">Request a pilot</a><button class="btn btn--quiet" type="submit">Export as CSV</button></div>
+          <div class="calc__acts"><a class="btn" href="/welcome/pilot/">Request a pilot</a><button class="btn btn--quiet" type="submit">Export as CSV</button></div>
         </div>
       </form>
+      </div>
     </div>
   </section>
 
-  <section class="section soft" id="features" aria-labelledby="features-h">
+  <section class="section soft section--left" id="features" aria-labelledby="features-h">
     <div class="wrap">
       <header data-reveal><h2 id="features-h">Built for how factories run.</h2></header>
       <div class="bento">
@@ -494,7 +536,7 @@ html:not(.js) .toggle { display: none; }
     </div>
   </section>
 
-  <section class="section" id="data" aria-labelledby="data-h">
+  <section class="section section--left" id="data" aria-labelledby="data-h">
     <div class="wrap">
       <header><h2 id="data-h" class="statement">Face photos and pay are private. FAMS keeps them that way.</h2></header>
       <dl class="points">
@@ -512,20 +554,20 @@ html:not(.js) .toggle { display: none; }
     </div>
   </section>
 
-  <section class="section soft" aria-labelledby="who-h">
+  <section class="section soft section--left" aria-labelledby="who-h">
     <div class="wrap">
       <header data-reveal><h2 id="who-h">A screen for everyone.</h2></header>
       <ul class="who">
-        <li data-reveal><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20v-8l5 3v-3l5 3V6h4v14"/></svg><h3>Owners</h3><p>Who is in, who is late, and what the month costs.</p></li>
-        <li data-reveal style="--d:.1s"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><h3>Supervisors</h3><p>Check unsure matches and fix missed check-outs.</p></li>
-        <li data-reveal style="--d:.2s"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg><h3>Accountants</h3><p>Days, overtime and advances, exported as CSV.</p></li>
-        <li data-reveal style="--d:.3s"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg><h3>Workers</h3><p>Look at the camera. No card to forget.</p></li>
+        <li data-reveal><h3>Owners</h3><p>Who is in, who is late, and what the month costs.</p></li>
+        <li data-reveal style="--d:.1s"><h3>Supervisors</h3><p>Check unsure matches and fix missed check-outs.</p></li>
+        <li data-reveal style="--d:.2s"><h3>Accountants</h3><p>Days, overtime and advances, exported as CSV.</p></li>
+        <li data-reveal style="--d:.3s"><h3>Workers</h3><p>Look at the camera. No card to forget.</p></li>
       </ul>
     </div>
   </section>
 
-  <section class="section" id="faq" aria-labelledby="faq-h">
-    <div class="wrap">
+  <section class="section section--left" id="faq" aria-labelledby="faq-h">
+    <div class="wrap faq-wrap">
       <header data-reveal><h2 id="faq-h">Questions owners ask.</h2></header>
       <div class="faq" data-reveal>
         <details name="faq"><summary>Which tablet do we need?</summary><p>Any tablet or phone with a front camera and a web browser, on a stand at the entrance.</p></details>
@@ -538,13 +580,13 @@ html:not(.js) .toggle { display: none; }
   </section>
 
   <section class="close" id="contact" aria-labelledby="close-h">
+    <div class="wash" aria-hidden="true"></div>
     <div class="wrap">
       <h2 id="close-h" data-reveal>Put FAMS at your factory entrance.</h2>
       <div class="actions" data-reveal style="--d:.12s">
-        <a class="btn" data-pilot href="mailto:svcartons2015@gmail.com?subject=FAMS%20pilot">Request a pilot</a>
-        <a class="more" href="/login">Sign in</a>
+        <a class="btn" href="/welcome/pilot/">Request a pilot</a>
       </div>
-      <p class="note">In daily use for about 45 workers at a packaging plant in Bengaluru, since May 2026.</p>
+      <p class="proof">In daily use for about 45 workers at a packaging plant in Bengaluru, since May 2026.</p>
     </div>
   </section>
 </main>
@@ -565,18 +607,48 @@ html:not(.js) .toggle { display: none; }
 <button class="toggle" type="button" aria-label="Pause motion">Pause</button>
 
 <script type="module">
-/* Where "Request a pilot" goes. Put a WhatsApp number (digits with country code, e.g. "919876543210")
-   in whatsapp to use WhatsApp instead of email. */
-const CONTACT = {whatsapp: '', email: 'svcartons2015@gmail.com', message: 'Hello, I would like a FAMS pilot for our factory.'};
-for (const link of document.querySelectorAll('[data-pilot]')) {
-  link.href = CONTACT.whatsapp
-    ? `https://wa.me/${CONTACT.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(CONTACT.message)}`
-    : `mailto:${CONTACT.email}?subject=${encodeURIComponent('FAMS pilot')}&body=${encodeURIComponent(CONTACT.message)}`;
+/* The server sleeps when nobody uses it. Reaching for "Sign in" wakes it, so the sign-in page is ready sooner. */
+for (const link of document.querySelectorAll('a[href="/login"]')) {
+  for (const sign of ['pointerenter', 'touchstart', 'focus']) link.addEventListener(sign, () => fetch('/api/health').catch(() => {}), {once: true, passive: true});
 }
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Questions: the space glides open and closed. Without this script, or with reduced motion, they still open. */
+if (!still) {
+  const items = [...document.querySelectorAll('.faq details')];
+  const glide = (item, open) => {
+    const answer = item.querySelector('p');
+    const from = item.open ? answer.getBoundingClientRect().height : 0;
+    const faded = item.open ? getComputedStyle(answer).opacity : 0;
+    item.motion?.cancel();
+    item.classList.toggle('is-closing', !open);
+    item.open = true;
+    const full = answer.getBoundingClientRect().height;
+    const pad = parseFloat(getComputedStyle(answer).paddingBottom);
+    const at = height => ({height: `${height}px`, paddingBottom: `${Math.min(pad, height)}px`, overflow: 'clip'});
+    item.motion = answer.animate(
+      [{...at(from), opacity: faded}, {...at(open ? full : 0), opacity: open ? 1 : 0}],
+      {duration: 550, easing: 'cubic-bezier(.45, 0, .15, 1)', fill: 'forwards'},
+    );
+    item.motion.onfinish = () => {
+      item.open = open;
+      item.classList.remove('is-closing');
+      item.motion.cancel();
+    };
+  };
+  for (const item of items) {
+    item.removeAttribute('name'); // the browser would shut the other one at once; here it glides
+    item.querySelector('summary').addEventListener('click', event => {
+      event.preventDefault();
+      const open = !item.open || item.classList.contains('is-closing');
+      for (const other of items) if (other !== item && other.open && !other.classList.contains('is-closing')) glide(other, false);
+      glide(item, open);
+    });
+  }
+}
 const clamp = v => Math.min(1, Math.max(0, v));
 const rupees = n => `₹${n.toLocaleString('en-IN')}`;
 
@@ -643,7 +715,7 @@ const showStats = () => {
     el.classList.add('bump');
   }
 };
-for (let n = 0; n < 5; n++) sheetRows.append(arrival(n));
+for (let n = 1; n < 5; n++) sheetRows.append(arrival(n));
 let coming = 5;
 loop(today, 1700, () => {
   const [, , time, kind] = arrivals[coming % 12];

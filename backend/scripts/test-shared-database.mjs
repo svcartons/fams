@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const { Prisma, PrismaClient } = require('@prisma/client');
 
 /** Tables outside row security: the company list, the username list, the owner's error reports. */
-const OWNER_TABLES = ['companies', 'logins', 'error_reports', '_prisma_migrations'];
+const OWNER_TABLES = ['companies', 'logins', 'error_reports', 'pilot_requests', '_prisma_migrations'];
 const OWNER_MODELS = ['Company', 'Login'];
 /** Links Prisma cannot declare, kept in SQL (see schema.prisma). */
 const SQL_ONLY_LINKS = [
