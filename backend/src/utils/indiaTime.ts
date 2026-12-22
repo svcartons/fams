@@ -19,6 +19,21 @@ export function indiaMinutes(date: Date): number {
   return hours * 60 + minutes;
 }
 
+/**
+ * A date and time someone typed, such as "2026-12-21T17:00". It is the time at the factory, whatever
+ * clock the server runs on. A time that names its own zone keeps it. Null when it is not a real time.
+ */
+export function typedTime(value: unknown): Date | null {
+  if (typeof value !== 'string') return null;
+  const typed = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:\d{2})?$/.exec(value.trim());
+  if (!typed) return null;
+  const [, day, clock, zone] = typed;
+  const at = new Date(`${day}T${clock}${zone ?? '+05:30'}`);
+  if (Number.isNaN(at.getTime())) return null;
+  // JavaScript turns 31 February into 3 March
+  return new Date(`${day}T00:00:00Z`).toISOString().startsWith(day) ? at : null;
+}
+
 /** A stretch of work dates for the attendance trend, with the number of days it averages over. */
 export type TrendPeriod = { label: string; from: string; to: string; days: number };
 
