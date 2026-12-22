@@ -27,13 +27,7 @@
 <meta name="page-type" content="software">
 <link rel="preload" href="/welcome/fonts/geist-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/welcome/fonts/geist-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/welcome/assets/system.css">
-<link rel="stylesheet" href="/welcome/assets/ui/cards.css">
-<link rel="stylesheet" href="/welcome/assets/motion/motion.css">
-<link rel="stylesheet" href="/welcome/assets/backgrounds/backgrounds.css">
-<link rel="stylesheet" href="/welcome/assets/layout/layout.css">
-<link rel="stylesheet" href="/welcome/assets/icons/icon.css">
-<link rel="stylesheet" href="/welcome/assets/ui/base.css">
+<link rel="stylesheet" href="/welcome/assets/welcome.min.css">
 <style>
 /* Geist, the font files from the client's own laptop (Resolva zip), served from this site */
 @font-face { font-family: "Geist"; src: url("/welcome/fonts/geist-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
@@ -258,12 +252,6 @@
 .finish__link { font-weight: 500; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; border-radius: 4px; }
 .finish__link:hover { text-decoration-thickness: 2px; }
 .finish__link:focus-visible, #contact a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-.finish__steps { list-style: none; margin: 0; padding: 8px 0; border-radius: 20px; background: rgb(255 255 255 / .62); border: 1px solid rgb(15 23 42 / .08); box-shadow: 0 20px 40px -24px rgb(15 23 42 / .25); }
-.finish__steps li { display: flex; gap: 16px; align-items: flex-start; padding: 20px 24px; }
-.finish__steps li + li { border-top: 1px solid rgb(15 23 42 / .08); }
-.finish__n { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #1d4ed8; color: #fff; font: 500 14px/32px var(--font-text); text-align: center; font-variant-numeric: tabular-nums; }
-.finish__steps b { display: block; font-weight: 500; font-size: 17px; line-height: 1.3; color: #0f172a; }
-.finish__steps span:not(.finish__n) { display: block; margin-top: 4px; font-size: 15px; line-height: 1.5; color: #465267; }
 .footer__grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 3fr) minmax(0, 3fr); gap: 40px; }
 .footer__brand .brand { height: 36px; width: auto; }
 .footer__brand .footer__lede { margin-top: 20px; font-size: 18px; max-width: 28ch; }
@@ -272,8 +260,7 @@
 #contact .footer__col a:hover { text-decoration: underline; text-underline-offset: 3px; }
 #contact .footer__legal { margin-top: clamp(40px, 5vw, 64px); padding-top: 24px; border-top: 1px solid var(--line); font-size: 14px; color: #465267; }
 @media (max-width: 899px) { .finish { grid-template-columns: minmax(0, 1fr); } .finish h2 { max-width: 16ch; } .footer__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .footer__brand { grid-column: 1 / -1; } }
-@media (max-width: 639px) { .finish__steps li { padding: 16px 18px; } .finish__actions .btn { width: 100%; } }
-
+@media (max-width: 639px) { .finish__actions .btn { width: 100%; } }
 /* ---- examples: a situation on the floor, then what FAMS does ---- */
 #examples { min-height: 0; height: auto; }
 #examples > .wrap { height: auto; }
@@ -400,6 +387,15 @@
   .day__item::before { left: 0; top: 30px; }
   .day__time { text-align: left; padding-top: 0; }
 }
+
+/* ---- closing: the call to action beside the tablet that ends the day's first check-in ---- */
+@media (min-width: 900px) { .finish { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } }
+.finish__kiosk { position: relative; height: clamp(320px, 34vw, 440px); border-radius: 20px; background: rgb(255 255 255 / .35); box-shadow: inset 0 0 0 1px rgb(15 23 42 / .06); overflow: hidden; }
+.finish__kiosk .fw-kiosk { min-height: 0; height: 100%; background: linear-gradient(to bottom, transparent 80%, rgb(15 23 42 / .06) 80%); }
+.finish__kiosk .fw-kiosk__dev { width: min(56%, 240px); max-height: 78%; }
+.finish__kiosk .fw-kiosk__dev::after { content: ""; position: absolute; left: 50%; top: 100%; width: 18px; height: 80px; transform: translateX(-50%); background: linear-gradient(to right, #3b4456, #1f2633); border-radius: 0 0 4px 4px; z-index: -1; }
+@media (max-width: 899px) { .finish__kiosk { height: 300px; } }
+@media (max-width: 639px) { .finish__kiosk { height: 260px; } .finish__kiosk .fw-kiosk__dev { width: 46%; } }
 </style>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
@@ -413,7 +409,7 @@
 <header class="nav nav--centre">
   <div class="wrap nav__bar">
     <a class="skip-link" href="#top">Skip to content</a>
-    <a class="nav__logo" href="#top"><img class="brand" src="/images/fams-logo.png" width="720" height="183" alt="FAMS"></a>
+    <a class="nav__logo" href="#top"><img class="brand" src="/images/fams-logo-sm.png" width="288" height="73" alt="FAMS"></a>
     <nav class="nav__links" aria-label="Main">
       <div class="nav__item"><a class="nav__link" href="#gate">Entrance check-in</a></div>
       <div class="nav__item"><a class="nav__link" href="#pay">Pay</a></div>
@@ -654,11 +650,17 @@
           <a class="btn btn--secondary btn--xl" href="/login">Sign in</a><a class="finish__link" href="#features">See what it does</a>
         </div>
       </div>
+      <div class="finish__kiosk" role="img" aria-label="The entrance tablet on its stand, showing Ravi checked in at 8:58 am">
+        <div class="fw-kiosk" aria-hidden="true"><div class="fw-kiosk__dev"><div class="fw-kiosk__scr fw-kiosk__scr--done"><span class="ksk-bar"><span>Main entrance</span><span>8:58 am</span></span>
+          <svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><circle cx="50" cy="50" r="40"/><path d="M32 51l12 12 24-26"/></svg>
+          <b>Checked in, Ravi</b><span>8:58 am · Morning shift</span><span class="ksk-hint">W01 · Packing line 2</span>
+        </div></div></div>
+      </div>
     </div>
     <div class="closing__links">
       <div class="footer__grid">
         <div class="footer__brand">
-          <a class="nav__logo" href="#top" aria-label="FAMS, back to the top"><img class="brand" src="/images/fams-logo.png" width="720" height="183" alt="FAMS"></a>
+          <a class="nav__logo" href="#top" aria-label="FAMS, back to the top"><img class="brand" src="/images/fams-logo-sm.png" width="288" height="73" alt="FAMS"></a>
           <p class="footer__lede">Face check-in, attendance and payroll for factories.</p>
         </div>
         <nav class="footer__col" aria-label="Product"><h3>Product</h3><ul><li><a href="#gate">Entrance check-in</a></li><li><a href="#pay">Pay</a></li><li><a href="#features">Features</a></li></ul></nav>
