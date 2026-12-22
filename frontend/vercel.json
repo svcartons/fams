@@ -21,6 +21,14 @@
       "destination": "/welcome/index.html"
     },
     {
+      "source": "/welcome-next",
+      "destination": "/welcome-next/index.html"
+    },
+    {
+      "source": "/welcome-next/",
+      "destination": "/welcome-next/index.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
