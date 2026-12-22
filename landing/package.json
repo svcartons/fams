@@ -4,13 +4,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "node build.mjs"
   },
   "devDependencies": {
     "@astryxdesign/cli": "^0.7.32",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "purgecss": "^9.1.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
   },

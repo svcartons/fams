@@ -5,3 +5,11 @@ html { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .wrap-row { flex-wrap: wrap; }
 @media (max-width: 899px) { .nav-links { display: none !important; } }
 @media (max-width: 639px) { .nav-clock { display: none !important; } }
+[hidden] { display: none !important; }
+/* the header lines up with the 1200px column under it */
+.page-nav { padding-inline: max(var(--spacing-6, 24px), calc((100% - 1200px) / 2)) !important; }
+@media (max-width: 639px) {
+  .hero-panel { padding: 8px !important; }
+  .tablet-bar > :first-child { display: none; }
+  .tablet-bar { justify-content: center !important; }
+}

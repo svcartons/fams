@@ -1,1 +1,0 @@
-import{Tt as e,r as t}from"./index-Beasc9RW.js";var n=e();function r({content:e,children:r}){return n.jsx(t,{content:e,placement:`above`,focusTrigger:`always`,children:r})}export{r as default};

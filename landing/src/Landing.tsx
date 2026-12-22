@@ -1,7 +1,9 @@
 // The FAMS landing page, built from the Astryx centered-hero template and Astryx components.
 // Content matches the current /welcome/ page; only the build and the design system change.
+// It is rendered to plain HTML when it is built (build.mjs), so no React reaches the visitor. Anything that
+// moves is done by src/page.ts through the data- attributes here; hooks and event handlers would do nothing.
 
-import {useEffect, useState, type CSSProperties, type ReactNode} from 'react';
+import type {CSSProperties, ReactNode} from 'react';
 import {VStack, HStack, Layout, LayoutContent} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -55,36 +57,13 @@ function PilotButton({size = 'lg'}: {size?: 'md' | 'lg'}) {
   );
 }
 
-/* India time and the shift running now: Morning 8 am to 5 pm, Night 8 pm to 5 am */
-function useShiftClock() {
-  const read = () => {
-    const now = new Date();
-    const [h, m] = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false})
-      .format(now)
-      .split(':')
-      .map(Number);
-    const mins = (h % 24) * 60 + m;
-    const shift = mins >= 480 && mins < 1020 ? 'Morning shift' : mins >= 1200 || mins < 300 ? 'Night shift' : 'Between shifts';
-    const time = new Intl.DateTimeFormat('en-IN', {timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true})
-      .format(now)
-      .replace(/\s?(am|pm)$/i, x => ' ' + x.trim().toLowerCase());
-    return {time, shift, isOn: shift !== 'Between shifts'};
-  };
-  const [state, set] = useState(read);
-  useEffect(() => {
-    const id = window.setInterval(() => set(read()), 30_000);
-    return () => window.clearInterval(id);
-  }, []);
-  return state;
-}
-
 /* ------------------------------------------------------------------ header */
 
 function Header() {
-  const clock = useShiftClock();
   return (
     <TopNav
       label="Main"
+      className="page-nav"
       heading={
         <Link href="#top" label="FAMS, back to the top">
           <img src="/images/fams-logo-sm.png" width={110} height={28} alt="FAMS" style={{display: 'block'}} />
@@ -100,10 +79,12 @@ function Header() {
       }
       endContent={
         <HStack gap={4} vAlign="center">
-          <HStack gap={2} vAlign="center" className="nav-clock" aria-label="Time in India now and the shift running">
-            <StatusDot variant={clock.isOn ? 'success' : 'neutral'} label={clock.shift} />
-            <Text type="supporting" color="secondary" style={figures}>
-              {clock.time} · {clock.shift}
+          {/* India time and the shift running: page.ts fills it in and shows it */}
+          <HStack gap={2} vAlign="center" className="nav-clock" data-clock hidden>
+            <StatusDot variant="success" label="A shift is running" data-clock-on hidden />
+            <StatusDot variant="neutral" label="No shift is running" data-clock-off />
+            <Text type="supporting" color="secondary" style={figures} data-clock-text>
+              {' '}
             </Text>
           </HStack>
           <Link href="/login" hasUnderline>
@@ -183,11 +164,11 @@ function Hero() {
           In daily use for about 45 workers at a packaging plant in Bengaluru, since May 2026.
         </Text>
       </VStack>
-      <Section variant="muted" padding={6} style={{borderRadius: 'var(--radius-page)'}}>
+      <Card variant="muted" padding={6} className="hero-panel" style={{borderRadius: 'var(--radius-page)'}}>
         <VStack style={{maxWidth: 880, marginInline: 'auto'}}>
           <TodayScreen />
         </VStack>
-      </Section>
+      </Card>
     </VStack>
   );
 }
@@ -300,21 +281,20 @@ function TabletScreen({step}: {step: number}) {
     height: '100%',
     borderRadius: 16,
     padding: 'var(--spacing-4, 16px)',
-    background: done ? '#15803d' : '#111c38',
+    background: done ? '#166534' : '#111c38',
     color: '#fff',
-    transition: 'background-color .35s ease',
   };
   return (
     <VStack style={tabletFrame} role="img" aria-label={['The tablet asking the worker to look at the screen', 'The tablet asking the worker to blink twice', 'The tablet showing Ravi checked in at 8:58 am'][step]}>
       <VStack style={screen} gap={3} hAlign="center" vAlign="center">
-        <HStack hAlign="between" style={{width: '100%', opacity: 0.7}}>
+        <HStack hAlign="between" gap={2} className="tablet-bar" style={{width: '100%', opacity: 0.85}}>
           <Text type="code" color="inherit" size="2xs">Main entrance</Text>
           <Text type="code" color="inherit" size="2xs">8:58 am</Text>
         </HStack>
         <VStack gap={3} hAlign="center" vAlign="center" style={{flex: 1}}>
           {step === 0 && (
             <>
-              <Text color="inherit" size="sm" style={{opacity: 0.6}}>Friday 11 December</Text>
+              <Text color="inherit" size="sm" style={{opacity: 0.8}}>Friday 11 December</Text>
               <Text type="code" color="inherit" style={{fontSize: 56, lineHeight: 1, ...figures}}>8:58</Text>
               <Text color="inherit" size="sm" justify="center">Look at the screen to check in</Text>
             </>
@@ -335,7 +315,7 @@ function TabletScreen({step}: {step: number}) {
             <>
               <Icon icon={CheckCircleIcon} color="inherit" style={{width: 72, height: 72}} />
               <Text color="inherit" weight="medium" size="lg">Checked in, Ravi</Text>
-              <Text color="inherit" size="sm" style={{opacity: 0.85}}>8:58 am · Morning shift</Text>
+              <Text color="inherit" size="sm" style={{opacity: 0.95}}>8:58 am · Morning shift</Text>
             </>
           )}
         </VStack>
@@ -350,34 +330,29 @@ const steps = [
   {label: 'The punch is saved with its shift', description: 'It shows on your Today screen at once, in India time. Unsure ones keep their photo for review.'},
 ];
 
+// Every step is drawn, one shown at a time: page.ts plays them through once and answers clicks.
 function Gate() {
-  const [active, setActive] = useState(0);
-  const [paused, setPaused] = useState(false);
-  useEffect(() => {
-    if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const id = window.setInterval(() => setActive(a => (a + 1) % steps.length), 4000);
-    return () => window.clearInterval(id);
-  }, [paused]);
   return (
-    <Grid columns={{minWidth: 340, max: 2}} gap={10} id="gate" aria-labelledby="gate-h">
+    <Grid columns={{minWidth: 320, max: 2}} gap={10} id="gate" aria-labelledby="gate-h" data-steps>
       <VStack gap={6} vAlign="center">
         <Head id="gate-h" title="The entrance tablet, in 3 steps" />
-        <Stepper
-          activeStep={active}
-          orientation="vertical"
-          label="How a worker checks in"
-          onStepClick={i => {
-            setActive(i);
-            setPaused(true);
-          }}>
-          {steps.map((s, i) => (
-            <Step key={s.label} step={i} label={s.label} description={s.description} />
-          ))}
-        </Stepper>
+        {steps.map((_, active) => (
+          <VStack key={active} data-step={active} hidden={active !== 0}>
+            <Stepper activeStep={active} orientation="vertical" label="How a worker checks in" onStepClick={() => {}}>
+              {steps.map((s, i) => (
+                <Step key={s.label} step={i} label={s.label} description={s.description} />
+              ))}
+            </Stepper>
+          </VStack>
+        ))}
       </VStack>
-      <Section variant="muted" padding={10} style={{borderRadius: 'var(--radius-page)'}}>
-        <TabletScreen step={active} />
-      </Section>
+      <Card variant="muted" padding={10} style={{borderRadius: 'var(--radius-page)'}}>
+        {steps.map((_, active) => (
+          <VStack key={active} data-step={active} hidden={active !== 0}>
+            <TabletScreen step={active} />
+          </VStack>
+        ))}
+      </Card>
     </Grid>
   );
 }
@@ -392,7 +367,7 @@ function Feature({title, text, children}: {title: string; text: string; children
           <Heading level={3}>{title}</Heading>
           <Text color="secondary" textWrap="pretty">{text}</Text>
         </VStack>
-        <Card variant="muted" padding={4}>
+        <Card variant="muted" padding={4} inert>
           {children}
         </Card>
       </VStack>
@@ -556,12 +531,12 @@ function Who() {
 function Data() {
   const points = [
     ['Kept apart, factory by factory', 'Each factory sees only its own workers, punches and pay. The database itself enforces it, not just the screens.'],
-    ['Face photos are encrypted', 'Stored face photos are encrypted, and only your admins can see them. Workers are told their face is used for attendance before they are added.'],
+    ['Face photos are encrypted', 'Stored face photos are encrypted. Only the people you give a FAMS login can open them, such as the supervisor who checks a punch.'],
     ['Every change leaves a record', 'Corrections, approvals and advances are logged with who made them and when.'],
     ['Old face data is cleared', 'Face data of workers who have left is removed after a number of days you set.'],
   ];
   return (
-    <Section variant="muted" padding={10} style={{borderRadius: 'var(--radius-page)'}} aria-labelledby="data-h">
+    <Card variant="muted" padding={10} style={{borderRadius: 'var(--radius-page)'}} aria-labelledby="data-h">
       <VStack gap={8}>
         <Head id="data-h" title="Your workers’ data stays yours" lead="Face photos and pay are sensitive. FAMS is built to keep them that way." />
         <Grid columns={{minWidth: 300, max: 2}} gap={6}>
@@ -573,7 +548,7 @@ function Data() {
           ))}
         </Grid>
       </VStack>
-    </Section>
+    </Card>
   );
 }
 
