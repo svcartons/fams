@@ -139,6 +139,11 @@ export function pastShiftEnd(events: AttendanceEventLite[], now: Date, shift?: H
   return !!open && now > shiftEndAt(open.workDate, open.times);
 }
 
+/** Whether a worker with no punch on `workDate` can still come in: their shift that day is not over. */
+export function canStillArrive(workDate: string, now: Date, shift?: Hours): boolean {
+  return now <= shiftEndAt(workDate, shiftTimes(shift));
+}
+
 /** The opening check-in of every shift that was not checked out in time. One worker's events, oldest first. */
 export function forgottenShifts<E extends AttendanceEventLite>(events: E[], now: Date, shift?: Hours): E[] {
   const forgotten: E[] = [];

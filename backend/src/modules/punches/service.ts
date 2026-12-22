@@ -7,7 +7,7 @@ import { writeAuditLog } from '../../utils/audit';
 import { computeDayWork } from '../../utils/attendanceCalc';
 import { checkoutDeadline, eventShiftTimes, shiftDateFor, shiftEndAt } from '../../utils/shiftTimes';
 import { buildPayrollSettings, dayRules } from '../../utils/payrollRules';
-import { AUTO_PUNCH_COOLDOWN_MS, currentStatus, decidePunch, liveWorkDate, openShift, placeCorrection, shiftForNewDay, type PunchDecision, type PunchType } from './punchRules';
+import { AUTO_PUNCH_COOLDOWN_MS, canStillArrive, currentStatus, decidePunch, liveWorkDate, openShift, placeCorrection, shiftForNewDay, type PunchDecision, type PunchType } from './punchRules';
 import { calendarDate } from './workDate';
 import { getTodayWorkDate, statusEventsWhere } from './rollover';
 import { mergeReview, oldPunchFlags, reviewFields, withoutReason } from './rules';
@@ -274,6 +274,7 @@ export async function liveStatus(now: Date = new Date()) {
       department: w.department,
       role: w.role,
       status,
+      notInYet: status === 'absent' && canStillArrive(workDate, now, w.shift),
       lastEvent: latest ? new Date(latest.timestamp).toISOString() : null,
       method: latest?.method ?? '-',
       duration,

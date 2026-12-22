@@ -301,6 +301,8 @@ export interface LiveWorker {
   department: string;
   role: string;
   status: 'checked-in' | 'tea-break' | 'lunch-break' | 'checked-out' | 'absent';
+  /** No punch, but the shift is not over: late or still to come, not absent */
+  notInYet?: boolean;
   lastEvent: string | null; // ISO timestamp string
   method: string;
   duration: string;

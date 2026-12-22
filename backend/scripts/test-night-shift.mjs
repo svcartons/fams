@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { decidePunch, currentStatus, forgottenShifts, liveWorkDate, pastShiftEnd } = require('../dist/modules/punches/punchRules.js');
+const { canStillArrive, decidePunch, currentStatus, forgottenShifts, liveWorkDate, pastShiftEnd } = require('../dist/modules/punches/punchRules.js');
 const { computeDayWork } = require('../dist/utils/attendanceCalc.js');
 const { buildPayrollSettings, computeDailyPayFromSplit, dayRules } = require('../dist/utils/payrollRules.js');
 const { shiftHours } = require('../dist/utils/shiftTimes.js');
@@ -46,6 +46,14 @@ const one = (shift, ...scans) => Object.values(days(shift, scan(shift, ...scans)
 // A. On time, a little early in and late out: the whole night is one work day, the day it started
 assert.deepEqual(days(night, scan(night, '2026-12-01 19:50', '2026-12-02 06:10')),
   { '2026-12-01': { reg: 10, ot: 0.25, gross: 1025, status: 'complete', late: 0, early: 0 } });
+
+// No punch: not in yet until that day's own shift ends, absent after it
+const day = { startTime: '08:00', endTime: '17:00' };
+assert.equal(canStillArrive('2026-12-01', t('2026-12-01 09:00'), day), true);
+assert.equal(canStillArrive('2026-12-01', t('2026-12-01 17:01'), day), false);
+assert.equal(canStillArrive('2026-12-01', t('2026-12-01 09:00'), night), true, 'a night shift has not begun');
+assert.equal(canStillArrive('2026-12-01', t('2026-12-02 05:59'), night), true);
+assert.equal(canStillArrive('2026-12-01', t('2026-12-02 06:01'), night), false);
 
 // B. Inside the grace minutes: full night
 assert.deepEqual(one(night, '2026-12-01 20:08', '2026-12-02 06:00'), [{ reg: 10, ot: 0, gross: 1000, status: 'complete', late: 0, early: 0 }]);
