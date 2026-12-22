@@ -35,7 +35,7 @@ const secret = 'test-secret-test-secret-test-secret-1234';
 const port = 3911;
 const env = {
   ...process.env, PORT: String(port), JWT_SECRET: secret, OWNER_PASSWORD: 'owner-password-123',
-  DATABASE_URL: database.url, MULTI_COMPANY: '', NODE_ENV: 'development', LOG_LEVEL: 'error',
+  DATABASE_URL: database.url, MULTI_COMPANY: '', NODE_ENV: 'development', LOG_LEVEL: 'error', OWNER_EMAIL: '',
 };
 const server = spawn('node', ['dist/index.js'], { env, stdio: 'ignore' });
 
@@ -99,10 +99,12 @@ try {
   assert.equal((await call('POST', '/api/pilot', { body: { ...pilot, website: 'spam' } })).status, 201);
   for (let i = 0; i < 2; i++) assert.equal((await call('POST', '/api/pilot', { body: { ...pilot, shifts: '2' } })).status, 201);
   assert.equal((await call('GET', '/api/owner/pilots', { token: companyAdmin })).status, 401);
+  await settle();
   ({ body } = await call('GET', '/api/owner/pilots', { token }));
   assert.equal(body.pilots.length, 1);
   assert.equal(body.pilots[0].extras, 'Shifts a day: 2');
   assert.equal(body.pilots[0].mobile, '9876543210');
+  assert.equal(body.pilots[0].email, 'OWNER_EMAIL is not set on the server', 'the owner sees why no email came');
   assert.equal((await call('PATCH', `/api/owner/pilots/${body.pilots[0].id}`, { token, body: { called: true } })).status, 200);
   assert.equal((await call('GET', '/api/owner/pilots', { token })).body.pilots[0].called, true);
   let flood;

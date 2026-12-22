@@ -7,7 +7,7 @@ type Report = {
   screen: string; message: string; detail: string; ownerNote: string; count: number;
   firstSeen: string; lastSeen: string;
 };
-type Pilot = { id: number; name: string; mobile: string; factory: string; city: string; workers: string; note: string; extras: string; called: boolean; createdAt: string };
+type Pilot = { id: number; name: string; mobile: string; factory: string; city: string; workers: string; note: string; extras: string; called: boolean; email?: string; createdAt: string };
 type Summary = { open: number; high: number; today: number };
 
 const TOKEN_KEY = 'fams_owner_token';
@@ -132,6 +132,9 @@ export function OwnerDashboard() {
               <div className="min-w-0 text-[13px] text-[var(--text)] break-words">
                 <p className="font-medium">{p.factory}, {p.city}</p>
                 <p className="text-[12px] text-[var(--muted)]">{p.name}, {p.workers} workers, {when(p.createdAt)}{p.called && ', called'}</p>
+                {p.email && (p.email === 'sent'
+                  ? <p className="text-[12px] text-[var(--muted)]">Email sent to you</p>
+                  : <p className="text-[12px]" style={{ color: COLOUR.high }}>Email not sent: {p.email}</p>)}
                 {p.extras && <p className="mt-1 text-[12px] whitespace-pre-wrap">{p.extras}</p>}
                 {p.note && <p className="mt-1 whitespace-pre-wrap">{p.note}</p>}
               </div>

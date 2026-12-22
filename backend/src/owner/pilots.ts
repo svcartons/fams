@@ -57,6 +57,8 @@ async function db() {
     id SERIAL PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, name TEXT NOT NULL, mobile TEXT NOT NULL,
     factory TEXT NOT NULL, city TEXT NOT NULL, workers TEXT NOT NULL, note TEXT NOT NULL, extras TEXT NOT NULL,
     called BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`)
+    // Added later: what became of the email about it
+    .then(() => ownerDatabase.$executeRawUnsafe(`ALTER TABLE pilot_requests ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT ''`))
     .catch((err) => {
       ready = null;
       throw err;
@@ -78,8 +80,14 @@ async function savePilot(p: PilotRequest): Promise<boolean> {
 export async function listPilots() {
   const store = await db();
   return store.$queryRaw`
-    SELECT id, name, mobile, factory, city, workers, note, extras, called, created_at AS "createdAt"
+    SELECT id, name, mobile, factory, city, workers, note, extras, called, email, created_at AS "createdAt"
     FROM pilot_requests ORDER BY called, created_at DESC LIMIT 200`;
+}
+
+/** Kept with the request, so the owner sees it without reading the server's logs. */
+async function noteEmail(key: string, result: string): Promise<void> {
+  const store = await db();
+  await store.$executeRaw`UPDATE pilot_requests SET email = ${result.slice(0, 300)} WHERE request_key = ${key}`;
 }
 
 export async function markCalled(id: number, called: boolean): Promise<boolean> {
@@ -130,12 +138,17 @@ pilotIntake.post('/', async (req: Request, res: Response) => {
   if (!added) return;
   everyone.hit('all');
 
-  const to = process.env.OWNER_EMAIL?.trim();
-  if (!to || !emailConfigured()) return logger.warn('pilot request saved, but no email: set OWNER_EMAIL and BREVO_API_KEY');
+  // It is saved and on the dashboard already; from here only the email can fail
+  let result = 'sent';
   try {
+    const to = process.env.OWNER_EMAIL?.trim();
+    if (!to) throw new Error('OWNER_EMAIL is not set on the server');
+    if (!emailConfigured()) throw new Error('BREVO_API_KEY is not set on the server');
     await sendEmail({ to, ...pilotEmail(value) });
+    logger.info('pilot request saved and emailed');
   } catch (err) {
-    // It is saved and on the dashboard; only the email failed
-    logger.error('pilot request email not sent', { message: (err as Error)?.message });
+    result = (err as Error)?.message || 'unknown reason';
+    logger.error('pilot request email not sent', { message: result });
   }
+  await noteEmail(value.key, result).catch((err) => logger.warn('email result not noted', { message: (err as Error)?.message }));
 });
