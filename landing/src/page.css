@@ -1,0 +1,7 @@
+/* The page is light only, like the rest of FAMS. */
+:where(html:not([data-theme])) { color-scheme: light; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.wrap-row { flex-wrap: wrap; }
+@media (max-width: 899px) { .nav-links { display: none !important; } }
+@media (max-width: 639px) { .nav-clock { display: none !important; } }
