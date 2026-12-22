@@ -383,6 +383,23 @@
   .swipe-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgb(255 255 255 / .25); transition: background-color .2s, width .2s; }
   .swipe-dots i.is-on { width: 20px; border-radius: 4px; background: #fff; }
 }
+
+/* ---- the floor: one day down a single line, time on the left ---- */
+.day { list-style: none; margin: 0; padding: 0; position: relative; }
+.day::before { content: ""; position: absolute; left: 119px; top: 12px; bottom: 12px; width: 2px; background: #dfe4ec; }
+.day__item { position: relative; display: grid; grid-template-columns: 96px minmax(0, 5fr) minmax(0, 6fr); column-gap: 48px; align-items: start; padding: 28px 0; }
+.day__item + .day__item { border-top: 1px solid rgb(15 23 42 / .06); }
+.day__item::before { content: ""; position: absolute; left: 114px; top: 36px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid #1d4ed8; }
+.day__time { padding-top: 4px; font: 500 14px/1.4 var(--font-mono); color: #1d4ed8; font-variant-numeric: tabular-nums; text-align: right; }
+.day__what p { margin: 0; font-size: clamp(19px, 1.8vw, 24px); line-height: 1.3; font-weight: 500; letter-spacing: -0.015em; color: #0f172a; text-wrap: balance; }
+.day__does { display: grid; gap: 10px; justify-items: start; }
+.day__does p { margin: 0; font-size: 16px; line-height: 1.5; color: #465267; max-width: 46ch; text-wrap: pretty; }
+@media (max-width: 799px) {
+  .day::before { left: 5px; }
+  .day__item { grid-template-columns: minmax(0, 1fr); row-gap: 10px; padding: 24px 0 24px 32px; }
+  .day__item::before { left: 0; top: 30px; }
+  .day__time { text-align: left; padding-top: 0; }
+}
 </style>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
@@ -560,31 +577,21 @@
       <div class="section-head">
         <h2 id="examples-h">What happens on the floor, and what FAMS does about it</h2>
       </div>
-      <ol class="exlist">
-        <li class="ex">
-          <div class="ex__what"><span class="ex__time">7:55 am</span><p>Wi-Fi drops while Anand checks in</p></div>
-          <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <div class="ex__does"><span class="ex__chip ex__chip--off">Waiting to send</span><p>The tablet keeps the punch and sends it when the connection is back.</p></div>
+      <ol class="day">
+        <li class="day__item">
+          <span class="day__time">7:55 am</span>
+          <div class="day__what"><p>Wi-Fi drops while Anand checks in</p></div>
+          <div class="day__does"><span class="ex__chip ex__chip--off">Waiting to send</span><p>The tablet keeps the punch and sends it when the connection is back.</p></div>
         </li>
-        <li class="ex">
-          <div class="ex__what"><span class="ex__time">8:58 am</span><p>Ravi checks in on the 8:00 am morning shift</p></div>
-          <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <div class="ex__does"><span class="ex__chip ex__chip--late">Late 58 min</span><p>Marked late on the Today screen, with the time he arrived.</p></div>
+        <li class="day__item">
+          <span class="day__time">8:58 am</span>
+          <div class="day__what"><p>Ravi checks in on the 8:00 am morning shift</p></div>
+          <div class="day__does"><span class="ex__chip ex__chip--late">Late 58 min</span><p>Marked late on the Today screen, with the time he arrived.</p></div>
         </li>
-        <li class="ex">
-          <div class="ex__what"><span class="ex__time">7:58 am</span><p>Meena checks in, the light is low and the face match is 71%</p></div>
-          <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <div class="ex__does"><span class="ex__chip ex__chip--check">To check</span><p>Her photo goes to your supervisor, who accepts or rejects the punch.</p></div>
-        </li>
-        <li class="ex">
-          <div class="ex__what"><span class="ex__time">8:00 pm</span><p>Ravi works the 8 pm–5 am night shift and leaves at 6:00 am</p></div>
-          <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <div class="ex__does"><span class="ex__chip ex__chip--in">10 December</span><p>Counted as one working day: 8 hours after the 1-hour break, plus 1 hour overtime past the 5 am shift end.</p></div>
-        </li>
-        <li class="ex">
-          <div class="ex__what"><span class="ex__time">Month end</span><p>Ravi took ₹6,000 in November and pays it back ₹2,000 a month</p></div>
-          <span class="ex__arrow" aria-hidden="true"><svg viewBox="0 0 12 12" width="14" height="14"><path d="M1 6h9M6.5 2.5 10 6 6.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <div class="ex__does"><span class="ex__chip ex__chip--out">−₹2,000</span><p>Taken off December pay, from salary. ₹2,000 left to pay back.</p></div>
+        <li class="day__item">
+          <span class="day__time">Month end</span>
+          <div class="day__what"><p>Ravi took ₹6,000 in November and pays it back ₹2,000 a month</p></div>
+          <div class="day__does"><span class="ex__chip ex__chip--out">−₹2,000</span><p>Taken off December pay, from salary. ₹2,000 left to pay back.</p></div>
         </li>
       </ol>
     </div>
