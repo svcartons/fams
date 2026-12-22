@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { indiaClock, indiaClock12, indiaMinutes, trendPeriods } = require('../dist/utils/indiaTime.js');
+const { indiaClock, indiaClock12, indiaMinutes, trendPeriods, typedTime } = require('../dist/utils/indiaTime.js');
 
 const nine = new Date('2026-12-10T09:00:00+05:30');
 assert.equal(indiaClock(nine), '09:00');
@@ -27,5 +27,12 @@ const years = trendPeriods('year', '2026-02-10');
 assert.equal(years.length, 5);
 assert.deepEqual(years[4], { label: '2026', from: '2026-01-01', to: '2026-12-31', days: 41 });
 assert.deepEqual(years[0], { label: '2022', from: '2022-01-01', to: '2022-12-31', days: 365 });
+
+// A typed time is the time at the factory: 5 pm must not become 10:30 pm on a server set to UTC
+assert.equal(typedTime('2026-12-21T17:00').toISOString(), '2026-12-21T11:30:00.000Z');
+assert.equal(typedTime('2026-12-21T00:15:30').toISOString(), '2026-12-20T18:45:30.000Z');
+assert.equal(typedTime('2026-12-21T17:00:00+05:30').toISOString(), '2026-12-21T11:30:00.000Z');
+assert.equal(typedTime('2026-12-21T11:30:00.000Z').toISOString(), '2026-12-21T11:30:00.000Z');
+for (const bad of ['', '2026-12-21', '202612-12-21T17:00', '2026-02-31T10:00', '2026-12-21T25:00', 'nope', null, undefined, 5]) assert.equal(typedTime(bad), null, String(bad));
 
 console.log('India time checks passed');

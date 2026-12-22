@@ -337,6 +337,7 @@ export function ManualCorrections() {
             <FormField label="Original time">
               <FormInput
                 type="datetime-local"
+                max="9999-12-31T23:59"
                 value={formData.originalTime}
                 onChange={e => setFormData(f => ({ ...f, originalTime: e.target.value }))}
               />
@@ -344,6 +345,7 @@ export function ManualCorrections() {
             <FormField label="Corrected time" required>
               <FormInput
                 type="datetime-local"
+                max="9999-12-31T23:59"
                 value={formData.correctedTime}
                 onChange={e => setFormData(f => ({ ...f, correctedTime: e.target.value }))}
               />

@@ -6,6 +6,8 @@ import { checkCorrection, checkoutProblem, checkoutState, resolveForgottenFlag, 
 import { mayApproveCorrections } from '../utils/correctionPermission';
 import { requireUser } from '../middleware/authMiddleware';
 import { writeAuditLog } from '../utils/audit';
+import { typedTime } from '../utils/indiaTime';
+import { logger } from '../utils/logger';
 
 const router = Router();
 
@@ -101,6 +103,11 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
   if (!employeeCode || !reason || !eventType) {
     return res.status(400).json({ error: 'Missing required fields' });
   }
+  const correctedAt = typedTime(correctedTime);
+  const originalAt = originalTime ? typedTime(originalTime) : null;
+  if (!correctedAt || (originalTime && !originalAt)) {
+    return res.status(400).json({ error: 'Enter a real date and time. Check the year too.' });
+  }
   if (actor?.role === 'terminal') return res.status(403).json({ error: 'Terminals cannot submit corrections' });
   try {
     const worker = await prisma.worker.findUnique({ where: workerCode(employeeCode) });
@@ -113,8 +120,8 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
         requesterId: actor.id,
         reason,
         eventType,
-        originalTime: originalTime ? new Date(originalTime) : null,
-        correctedTime: correctedTime ? new Date(correctedTime) : null,
+        originalTime: originalAt,
+        correctedTime: correctedAt,
         status: 'pending',
         requestedAt: new Date(),
         originalSnapshot: JSON.stringify({ originalTime: originalTime || null, eventType }),
@@ -144,7 +151,7 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
     if (eventType !== 'checked-out' || checkIn?.workerId !== worker.id || checkIn.eventType !== 'checked-in') {
       return res.status(400).json({ error: 'That check-in was not found' });
     }
-    const at = new Date(correctedTime);
+    const at = correctedAt;
 
     // The lock stops two saves of the same card both going through
     const result = await withWorkerLock(worker.id, async () => {
@@ -164,6 +171,7 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
     });
     res.status(result.status).json(result.body);
   } catch (err) {
+    logger.error('correction not submitted', { message: (err as Error)?.message });
     res.status(500).json({ error: 'Failed to submit correction' });
   }
 });
