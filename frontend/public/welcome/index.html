@@ -120,6 +120,11 @@
 .top-signin:hover { text-decoration-thickness: 2px; }
 .top-signin:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .hero__proof { margin: 16px auto 0; font-size: 14px; color: var(--muted); text-align: center; }
+.qa { margin: var(--s-7) 0 0; border-top: 1px solid var(--line); }
+.qa__row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 8px var(--gutter, 32px); padding: 24px 0; border-bottom: 1px solid var(--line); }
+.qa dt { font-size: 18px; font-weight: 500; line-height: 1.4; color: var(--ink); }
+.qa dd { margin: 0; font-size: 17px; line-height: 1.55; color: var(--muted); max-width: 56ch; text-wrap: pretty; }
+@media (max-width: 767px) { .qa__row { grid-template-columns: minmax(0, 1fr); padding: 20px 0; } .qa dt { font-size: 17px; } .qa dd { font-size: 16px; } }
 .fw-adv__label { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--fw-muted); }
 .fw-adv .fw-line { border-bottom-style: solid; }
 
@@ -291,8 +296,8 @@
 .who + .who { padding-left: 24px; border-left: 1px solid rgb(15 23 42 / .12); }
 .who h3 { margin: 0 0 12px; font-size: 22px; letter-spacing: -0.02em; }
 .who p { margin: 0; font-size: 16px; line-height: 1.55; color: #465267; text-wrap: pretty; }
-.datagrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.dat { padding: 28px 28px 32px; border-radius: 20px; background: var(--p-inv-surface); border: 1px solid rgb(255 255 255 / .08); }
+.datagrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gutter, 32px); border-top: 1px solid rgb(255 255 255 / .1); }
+.dat { padding: 28px 0 32px; border-bottom: 1px solid rgb(255 255 255 / .1); }
 .dat h3 { margin: 0 0 10px; font-size: 22px; line-height: 1.25; letter-spacing: -0.02em; text-wrap: balance; }
 .dat p { margin: 0; font-size: 16px; line-height: 1.55; color: #c3c9d6; max-width: 48ch; text-wrap: pretty; }
 @media (max-width: 1023px) { .whogrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .who:nth-child(odd) { padding-left: 0; border-left: 0; } .who:nth-child(n+3) { border-top: 1px solid rgb(15 23 42 / .12); margin-top: 20px; padding-top: 28px; } }
@@ -540,25 +545,15 @@
   </section>
 
   <section class="section" id="faq" aria-labelledby="faq-h">
-    <div class="wrap" data-rotate="3000">
+    <div class="wrap">
       <h2 id="faq-h">Questions owners ask</h2>
-      <div class="grid ask-grid">
-        <div class="ask-list span-5">
-          <button type="button" class="rt-q" data-to>Which tablet does FAMS need at the entrance?</button>
-          <button type="button" class="rt-q" data-to>Does FAMS work when the internet is down?</button>
-          <button type="button" class="rt-q" data-to>Can a worker check in with someone’s photo?</button>
-          <button type="button" class="rt-q" data-to>How does FAMS pay overtime?</button>
-          <button type="button" class="rt-q" data-to>Can my accountant get the monthly pay?</button>
-          <button type="button" class="btn btn--secondary rt-pause" data-pause>Pause</button>
-        </div>
-        <div class="ask-answer span-6 start-7">
-          <div class="rt-a" data-show><h3>Which tablet does FAMS need at the entrance?</h3><p>Any tablet or phone with a front camera and a web browser, on a stand at the entrance, with Wi-Fi or mobile data.</p></div>
-          <div class="rt-a" data-show><h3>Does FAMS work when the internet is down?</h3><p>Yes. The tablet saves each punch and sends it when the connection is back.</p></div>
-          <div class="rt-a" data-show><h3>Can a worker check in with someone’s photo?</h3><p>The tablet asks for blinks and a head turn, which stops a printed photo or a photo on a phone. No face check is perfect, so a punch that doesn’t look right keeps its photo and goes to your supervisor to accept or reject.</p></div>
-          <div class="rt-a" data-show><h3>How does FAMS pay overtime?</h3><p>Hours past the end of a shift count as overtime, at each worker’s own hourly rate.</p></div>
-          <div class="rt-a" data-show><h3>Can my accountant get the monthly pay?</h3><p>Yes. Export any month as a CSV file. Finalising the month locks its figures.</p></div>
-        </div>
-      </div>
+      <dl class="qa">
+        <div class="qa__row"><dt>Which tablet does FAMS need at the entrance?</dt><dd>Any tablet or phone with a front camera and a web browser, on a stand at the entrance, with Wi-Fi or mobile data.</dd></div>
+        <div class="qa__row"><dt>Does FAMS work when the internet is down?</dt><dd>Yes. The tablet saves each punch and sends it when the connection is back.</dd></div>
+        <div class="qa__row"><dt>Can a worker check in with someone’s photo?</dt><dd>The tablet asks for blinks and a head turn, which stops a printed photo or a photo on a phone. No face check is perfect, so a punch that doesn’t look right keeps its photo and goes to your supervisor to accept or reject.</dd></div>
+        <div class="qa__row"><dt>How does FAMS pay overtime?</dt><dd>Hours past the end of a shift count as overtime, at each worker’s own hourly rate.</dd></div>
+        <div class="qa__row"><dt>Can my accountant get the monthly pay?</dt><dd>Yes. Export any month as a CSV file. Finalising the month locks its figures.</dd></div>
+      </dl>
     </div>
   </section>
 </main>
