@@ -23,7 +23,7 @@ export function Page() {
       <a className="skip" href="#form">Skip to the form</a>
       <header className="nav">
         <div className="wrap">
-          <a href="/welcome/" aria-label="FAMS, home"><img src="/welcome/images/logo.webp" alt="FAMS" width="256" height="65" /></a>
+          <a href="/welcome/" aria-label="FAMS, home"><img src="/welcome/images/logo-2.webp" alt="FAMS" width="256" height="65" /></a>
           <a href="/login">Sign in</a>
         </div>
       </header>
