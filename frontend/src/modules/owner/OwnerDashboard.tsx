@@ -7,6 +7,7 @@ type Report = {
   screen: string; message: string; detail: string; ownerNote: string; count: number;
   firstSeen: string; lastSeen: string;
 };
+type Pilot = { id: number; name: string; mobile: string; factory: string; city: string; workers: string; note: string; extras: string; called: boolean; createdAt: string };
 type Summary = { open: number; high: number; today: number };
 
 const TOKEN_KEY = 'fams_owner_token';
@@ -23,11 +24,13 @@ export function OwnerDashboard() {
   const [tab, setTab] = useState<string>('new');
   const [reports, setReports] = useState<Report[] | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [pilots, setPilots] = useState<Pilot[]>([]);
 
   const signOut = useCallback((message = '') => {
     sessionStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setReports(null);
+    setPilots([]);
     setError(message);
   }, []);
 
@@ -49,6 +52,7 @@ export function OwnerDashboard() {
       const body = await call(`/reports${tab ? `?status=${tab}` : ''}`);
       setReports(body.reports);
       setSummary(body.summary);
+      setPilots((await call('/pilots')).pilots);
       setError('');
     } catch (err) {
       setError((err as Error).message);
@@ -84,6 +88,15 @@ export function OwnerDashboard() {
     }
   };
 
+  const markCalled = async (id: number, called: boolean) => {
+    try {
+      await call(`/pilots/${id}`, { method: 'PATCH', body: JSON.stringify({ called }) });
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
   if (!token) {
     return (
       <main className="fams-page flex items-center justify-center min-h-screen p-4">
@@ -102,13 +115,36 @@ export function OwnerDashboard() {
     <main className="fams-page h-screen overflow-y-auto">
       <div className="max-w-4xl mx-auto p-4">
         <header className="flex items-center justify-between gap-2">
-          <h1 className="text-[18px] font-semibold text-[var(--text)]">Problems</h1>
+          <h1 className="text-[18px] font-semibold text-[var(--text)]">Owner dashboard</h1>
           <div className="flex gap-2">
             <button type="button" className="fams-btn" onClick={() => void load()}>Refresh</button>
             <button type="button" className="fams-btn" onClick={() => signOut()}>Sign out</button>
           </div>
         </header>
 
+        {error && <p className="text-[13px] mt-3" style={{ color: COLOUR.high }} role="alert">{error}</p>}
+
+        <h2 className="text-[15px] font-semibold text-[var(--text)] mt-4 mb-2">Pilot requests</h2>
+        {pilots.length === 0 && <p className="text-[13px] text-[var(--muted)]">None yet.</p>}
+        <ul className="space-y-2">
+          {pilots.map((p) => (
+            <li key={p.id} className="rounded-lg bg-[var(--surface)] border border-[var(--border)] p-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 text-[13px] text-[var(--text)] break-words">
+                <p className="font-medium">{p.factory}, {p.city}</p>
+                <p className="text-[12px] text-[var(--muted)]">{p.name}, {p.workers} workers, {when(p.createdAt)}{p.called && ', called'}</p>
+                {p.extras && <p className="mt-1 text-[12px] whitespace-pre-wrap">{p.extras}</p>}
+                {p.note && <p className="mt-1 whitespace-pre-wrap">{p.note}</p>}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <a className="fams-btn" href={`tel:+91${p.mobile}`}>Call {p.mobile}</a>
+                <a className="fams-btn" href={`https://wa.me/91${p.mobile}`} target="_blank" rel="noreferrer">WhatsApp</a>
+                <button type="button" className="fams-btn" onClick={() => void markCalled(p.id, !p.called)}>{p.called ? 'Not called' : 'Mark called'}</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <h2 className="text-[15px] font-semibold text-[var(--text)] mt-6">Problems</h2>
         {summary && (
           <div className="grid grid-cols-3 gap-2 my-3">
             {([['Open', summary.open], ['Open and high', summary.high], ['Seen in 24 hours', summary.today]] as const).map(([label, value]) => (
@@ -126,7 +162,6 @@ export function OwnerDashboard() {
           ))}
         </div>
 
-        {error && <p className="text-[13px] mb-2" style={{ color: COLOUR.high }} role="alert">{error}</p>}
         {reports?.length === 0 && <p className="text-[13px] text-[var(--muted)]">Nothing here.</p>}
 
         <ul className="space-y-2">

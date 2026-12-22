@@ -27,6 +27,7 @@ import { configureTrustProxy } from './utils/helpers';
 import { sessionSecret } from './core/session';
 import { resolveCompany } from './core/resolveCompany';
 import { captureFailures, intake, owner, reportServerFault } from './owner/routes';
+import { pilotIntake } from './owner/pilots';
 import { firstCompany } from './core/registry';
 import { runAsCompany } from './core/tenant';
 import { checkRowSecurity } from './db';
@@ -44,10 +45,11 @@ const PORT = process.env.PORT || 3007;
 app.use(rateLimitMiddleware);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
-// Fault reports and the owner's dashboard need no company, so they come first
+// Fault reports, pilot requests and the owner's dashboard need no company, so they come first
 app.use(captureFailures);
 app.use('/api/reports', intake);
 app.use('/api/owner', owner);
+app.use('/api/pilot', pilotIntake);
 // Everything after this runs against one company's database
 app.use(resolveCompany);
 app.use(httpsEnforcementMiddleware);

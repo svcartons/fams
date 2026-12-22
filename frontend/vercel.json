@@ -1,4 +1,55 @@
 {
+  "redirects": [
+    {
+      "source": "/",
+      "missing": [
+        {
+          "type": "cookie",
+          "key": "fams_session"
+        }
+      ],
+      "destination": "/welcome/",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/welcome/pilot/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/welcome/(fonts|images)/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=2592000"
+        }
+      ]
+    },
+    {
+      "source": "/(login|register|setup|forgot-password|owner)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/:path*",
@@ -21,7 +72,15 @@
       "destination": "/welcome/index.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/welcome/pilot",
+      "destination": "/welcome/pilot/index.html"
+    },
+    {
+      "source": "/welcome/pilot/",
+      "destination": "/welcome/pilot/index.html"
+    },
+    {
+      "source": "/((?!assets/|welcome/pilot/assets/).*)",
       "destination": "/index.html"
     }
   ]

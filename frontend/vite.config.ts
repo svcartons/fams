@@ -30,6 +30,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['vite.svg'],
       workbox: {
+        // The public website is not part of the app, so the app must not answer for its pages
+        navigateFallbackDenylist: [/^\/welcome(?:\/|$)/, /^\/api\//],
         globIgnores: ['**/models/**', '**/mediapipe/**', '**/vendor-faceapi*.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
