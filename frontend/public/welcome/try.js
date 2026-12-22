@@ -15,10 +15,22 @@ const mark = done => dots.forEach((dot, i) => dot.classList.toggle('is-done', i 
 const visitor = () => field.value.trim() || 'You';
 let stream = null, run = 0, model = null, photo = null;
 
+/* the two big files, fetched here so the visitor can see how far along they are */
+const FILES = [['/mediapipe/vision_wasm_internal.wasm', 14665716], ['/models/face_landmarker.task', 3758596]];
+let got = 0;
+const progress = () => Math.min(99, Math.floor(100 * got / (FILES[0][1] + FILES[1][1])));
+const download = async url => {
+  const answer = await fetch(url);
+  if (!answer.ok) throw new Error(`${url} ${answer.status}`);
+  const reader = answer.body.getReader(), pieces = [];
+  for (let step; !(step = await reader.read()).done;) { pieces.push(step.value); got += step.value.length; }
+  return new Blob(pieces, {type: answer.headers.get('content-type')});
+};
 const loadModel = () => model ??= (async () => {
-  const {FaceLandmarker, FilesetResolver} = await import('/welcome/vision.mjs');
-  const made = await FaceLandmarker.createFromOptions(await FilesetResolver.forVisionTasks('/mediapipe'), {
-    baseOptions: {modelAssetPath: '/models/face_landmarker.task', delegate: 'CPU'},
+  got = 0;
+  const [{FaceLandmarker}, wasm, task] = await Promise.all([import('/welcome/vision.mjs'), ...FILES.map(([url]) => download(url))]);
+  const made = await FaceLandmarker.createFromOptions({wasmLoaderPath: '/mediapipe/vision_wasm_internal.js', wasmBinaryPath: URL.createObjectURL(wasm)}, {
+    baseOptions: {modelAssetBuffer: new Uint8Array(await task.arrayBuffer()), delegate: 'CPU'},
     runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true,
   });
   const blank = document.createElement('canvas'); // the first run is slow, so do it before the visitor starts
@@ -54,14 +66,15 @@ async function withCamera() {
   photo = null;
   mark(0);
   show('wait');
-  say('Getting the camera ready', 'The first time takes a few seconds.');
+  say('Allow the camera', 'Your browser will ask you.');
   try {
     const opened = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}}, audio: false});
     if (!current()) return opened.getTracks().forEach(track => track.stop());
     stream = opened;
     video.srcObject = stream;
     await video.play();
-    const eyes = await loadModel();
+    const told = setInterval(() => { if (current()) say('Loading the face check', `${progress()}% done. Only needed the first time.`); }, 200);
+    const eyes = await loadModel().finally(() => clearInterval(told));
     if (!current()) return;
     show('camera');
     say('Look at the camera', 'Keep your face inside the oval.');
