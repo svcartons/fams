@@ -42,6 +42,7 @@ jobs:
       - run: npm run test:security
       - run: npm run test:public
       - run: npm run test:guessing
+      - run: npm run test:corrections
       - run: npm run test:shared
       - run: npm run test:night
       - run: npm run test:wages

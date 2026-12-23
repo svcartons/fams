@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import type { Prisma } from '@prisma/client';
 import prisma from '../db';
 
 export type AuditInput = {
@@ -11,8 +12,8 @@ export type AuditInput = {
 };
 
 /** Append a tamper-evident audit record. The previous hash links the ledger. */
-export async function writeAuditLog(input: AuditInput) {
-  const previous = await prisma.auditLog.findFirst({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
+export async function writeAuditLog(input: AuditInput, db: Prisma.TransactionClient = prisma) {
+  const previous = await db.auditLog.findFirst({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
   const createdAt = new Date();
   const previousHash = previous?.hash || null;
   const id = crypto.randomUUID();
@@ -27,7 +28,7 @@ export async function writeAuditLog(input: AuditInput) {
     ipAddress: input.ipAddress || 'System',
   })).digest('hex');
 
-  return prisma.auditLog.create({
+  return db.auditLog.create({
     data: {
       id,
       actor: input.actor,

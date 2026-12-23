@@ -1,5 +1,5 @@
 /** Tells the owner's dashboard about faults. Reporting must never cause another fault. */
-import { isStaleVersionError, reloadForNewVersion } from './staleVersion';
+import { isReloading, isStaleVersionError, reloadForNewVersion } from './staleVersion';
 declare const __APP_VERSION__: string;
 
 const QUEUE_KEY = 'fams_reports';
@@ -66,8 +66,8 @@ let sentThisLoad = 0;
 
 export function reportError(error: unknown, options: { crash?: boolean; detail?: string } = {}): void {
   try {
-    // An open tab from before an update: reload into the new version instead of reporting
-    if (isStaleVersionError(error) && reloadForNewVersion()) return;
+    // An open tab from before an update, or a download the network dropped: reload into the new version instead of reporting
+    if (isStaleVersionError(error) && (isReloading() || reloadForNewVersion())) return;
     const err = error as (Error & { status?: number }) | undefined;
     // A refused request is not a fault here; the server records its own failures
     if (err?.status || err?.name === 'AbortError') return;

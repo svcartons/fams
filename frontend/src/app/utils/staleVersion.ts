@@ -14,6 +14,10 @@ export function isStaleVersionError(error: unknown): boolean {
   return STALE.test(message);
 }
 
+let reloading = false;
+/** The page is on its way out: what fails on it now is not worth reporting or showing. */
+export const isReloading = () => reloading;
+
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 /** True when it reloaded; false when it already did so in the last minute. */
@@ -29,6 +33,7 @@ export function reloadForNewVersion(
     return false; // storage blocked: cannot guard against a loop, so leave the page alone
   }
   reload();
+  reloading = true;
   return true;
 }
 
