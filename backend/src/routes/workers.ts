@@ -15,12 +15,15 @@ import {
 
 const router = Router();
 
-/** Admins always; others only while Settings lets supervisors enroll workers. */
-async function canManageWorkers(req: Request, res: Response): Promise<boolean> {
+/**
+ * Admins always; others only while Settings says supervisors may enroll workers.
+ * The setting must say so: with no answer saved, only an admin may change a worker.
+ */
+async function canManageWorkers(req: Request, res: Response, refusal: string): Promise<boolean> {
   if ((req as any).user?.role === 'admin') return true;
   const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_enroll_workers') });
-  if (setting?.value === 'false') {
-    res.status(403).json({ error: 'Worker changes restricted to administrators.' });
+  if (setting?.value !== 'true') {
+    res.status(403).json({ error: refusal });
     return false;
   }
   return true;
@@ -163,13 +166,7 @@ router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
 
 // POST /api/workers - create new worker
 router.post('/', authenticateToken, async (req: Request, res: Response) => {
-  const userRole = (req as any).user?.role;
-  if (userRole !== 'admin') {
-    const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_enroll_workers') });
-    if (setting?.value !== 'true') {
-      return res.status(403).json({ error: 'Worker enrollment restricted to administrators.' });
-    }
-  }
+  if (!(await canManageWorkers(req, res, 'Worker enrollment restricted to administrators.'))) return;
 
   // Accept either employeeCode or workerId for maximum compatibility
   let employeeCode = req.body.employeeCode || req.body.workerId;
@@ -225,7 +222,7 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
 // PUT /api/workers/:id - update worker info
 router.put('/:id', authenticateToken, async (req: Request, res: Response) => {
   const { name, email, phone, department, role, hourlyRate, shiftId, dailyWage, overtimeRate } = req.body;
-  if (!(await canManageWorkers(req, res))) return;
+  if (!(await canManageWorkers(req, res, 'Worker changes restricted to administrators.'))) return;
   try {
     const existing = await prisma.worker.findUnique({
       where: workerCode(req.params.id as string)
@@ -345,7 +342,7 @@ router.delete('/:id', authenticateToken, async (req: Request, res: Response) => 
 // PATCH /api/workers/:id/face - update worker face descriptor(s) and photo
 router.patch('/:id/face', authenticateToken, async (req: Request, res: Response) => {
   const { faceDescriptor, avatarPhoto } = req.body;
-  if (!(await canManageWorkers(req, res))) return;
+  if (!(await canManageWorkers(req, res, 'Worker changes restricted to administrators.'))) return;
   try {
     let descriptors: number[][];
     try {

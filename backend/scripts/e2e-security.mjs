@@ -87,14 +87,30 @@ try {
   // 1. Wages: a supervisor edits a name, but cannot change pay
   let sup = await login('sup', 'super-password-1');
   const same = { name: 'Ravi K', department: 'Packing', dailyWage: 600, overtimeRate: 90 };
+  const face = { faceDescriptor: Array.from({ length: 128 }, () => 0.1) };
+
+  // With nothing saved in Settings, only an admin may change a worker
+  assert.equal((await call('PUT', '/api/workers/W1', { token: sup, body: same })).status, 403, 'no answer saved: supervisor edits');
+  assert.equal((await call('PATCH', '/api/workers/W1/face', { token: sup, body: face })).status, 403, 'no answer saved: supervisor face');
+
+  const permit = (value) => call('PUT', '/api/settings', { token: admin, body: { perm_supervisor_enroll_workers: value } });
+  assert.equal((await permit('true')).status, 200);
   assert.equal((await call('PUT', '/api/workers/W1', { token: sup, body: same })).status, 200, 'supervisor edits a name');
+  assert.equal((await call('PATCH', '/api/workers/W1/face', { token: sup, body: face })).status, 200, 'supervisor updates a face');
+
+  // Turned off, the same supervisor is refused again
+  assert.equal((await permit('false')).status, 200);
+  assert.equal((await call('PUT', '/api/workers/W1', { token: sup, body: same })).status, 403, 'turned off: supervisor edits');
+  assert.equal((await call('PATCH', '/api/workers/W1/face', { token: sup, body: face })).status, 403, 'turned off: supervisor face');
+  assert.equal((await call('POST', '/api/workers', { token: sup, body: { employeeCode: 'W9', name: 'X', department: 'D' } })).status, 403, 'turned off: supervisor adds');
+  assert.equal((await permit('true')).status, 200);
   assert.equal((await call('PUT', '/api/workers/W1', { token: sup, body: { ...same, dailyWage: 900 } })).status, 403, 'supervisor raises a wage');
   assert.equal((await call('PUT', '/api/workers/W1', { token: sup, body: { ...same, overtimeRate: 200 } })).status, 403, 'supervisor raises OT');
   assert.equal((await call('PUT', '/api/workers/W1', { token: admin, body: { ...same, dailyWage: 650 } })).status, 200, 'admin changes a wage');
   const worker = (await call('GET', '/api/workers/W1', { token: admin })).body;
   assert.equal(Number(worker.dailyWage), 650);
   assert.equal(worker.name, 'Ravi K');
-  console.log('ok  wages are admin-only; supervisors still edit names');
+  console.log('ok  wages are admin-only; worker and face changes follow the Settings switch');
 
   // 2. Turning off two-step sign-in needs a current code
   const { secret } = (await call('POST', '/api/auth/mfa/setup', { token: sup })).body;
