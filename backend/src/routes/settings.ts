@@ -2,10 +2,12 @@ import { logger } from '../utils/logger';
 import { Router, Request, Response } from 'express';
 import prisma, { settingKey } from '../db';
 import { forgetPlan } from '../modules/festival';
-import { authenticateToken, getRequestToken, tokensMatch } from '../middleware/authMiddleware';
+import { authenticateToken, getRequestToken, mustSetUpTwoStep, requireAdmin, tokensMatch } from '../middleware/authMiddleware';
 import { sendWebhookNotification } from '../utils/notifications';
 import { clearSettingsCache, getSettingsMap } from '../utils/settingsCache';
 import { mergeSettings } from '../utils/settingsDefaults';
+import { networkAllowed, networkOf, networksProblem } from '../utils/networks';
+import { tabletAddresses } from '../modules/punches';
 import { generatePayrollExportFile, getExportsDir } from '../utils/maintenance';
 import { recordAdvanceRepayments } from '../utils/salaryPeriod';
 import { verifySession } from '../core/session';
@@ -38,7 +40,8 @@ router.get('/', async (req: Request, res: Response) => {
       } else {
         // 2. Check if it's a valid user session
         try {
-          isAdmin = verifySession(token).role === 'admin';
+          const claims = verifySession(token);
+          isAdmin = claims.role === 'admin' && !(await mustSetUpTwoStep(claims as { id?: unknown; role?: unknown }));
           isAuthenticated = true;
         } catch {
           // Token invalid, keep as unauthenticated
@@ -75,6 +78,8 @@ router.put('/', authenticateToken, async (req: Request, res: Response) => {
     }
 
     const body = req.body as Record<string, string>;
+    const problem = await settingsProblem(body, String((req as any).user.id));
+    if (problem) return res.status(409).json({ error: problem });
     console.log(`[Settings Save] Updating ${Object.keys(body).length} keys sequentially...`);
     
     for (const [key, value] of Object.entries(body)) {
@@ -91,6 +96,45 @@ router.put('/', authenticateToken, async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('[Settings Save Error]', err);
     logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Failed to save settings' });
+  }
+});
+
+/** Why these settings would lock people out, or null. Checked only when a lock is being turned on or its list edited. */
+async function settingsProblem(body: Record<string, string>, userId: string): Promise<string | null> {
+  const now = await getSettingsMap(true);
+  const next = { ...now, ...body };
+  const turningOn = (key: string) => next[key] === 'true' && now[key] !== 'true';
+
+  if (turningOn('sec_mfa_enabled')) {
+    const me = await prisma.user.findUnique({ where: { id: userId }, select: { mfaEnabled: true } });
+    if (!me?.mfaEnabled) return 'Set up two-step sign-in for yourself first, under My account. Then you can require it.';
+  }
+  if (next.sec_network_lock === 'true') {
+    const list = String(next.sec_ip_list ?? '');
+    const problem = networksProblem(list);
+    if (problem) return `Allowed networks: ${problem}`;
+    if (turningOn('sec_network_lock')) {
+      const { accepted } = await tabletAddresses();
+      if (accepted && !networkAllowed(accepted.address, list)) {
+        return `Your tablet last checked in from ${accepted.address}, which is not on the list. Add it first, or it will be refused.`;
+      }
+    }
+  }
+  return null;
+}
+
+// GET /api/settings/networks - the addresses an admin may want on the allowed list
+router.get('/networks', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { accepted, refused } = await tabletAddresses();
+    const withNetwork = (a: { address: string; at?: Date } | null) => (a ? { ...a, network: networkOf(a.address) } : null);
+    res.json({
+      here: withNetwork({ address: getIp(req) }),
+      tablet: withNetwork(accepted),
+      refused: withNetwork(refused && (!accepted || refused.at > accepted.at) ? refused : null),
+    });
+  } catch (err: any) {
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Could not read the addresses' });
   }
 });
 

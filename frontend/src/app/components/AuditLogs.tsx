@@ -1,5 +1,5 @@
 import { Download } from 'lucide-react';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { getAuditLogs, type AuditLog } from '../../api/client';
 import { PageShell, DataPanel, ErrorState } from './layout/PageShell';
 import { DataTable, type DataTableColumn } from './ui/DataTable';
@@ -13,32 +13,46 @@ function actionClass(action: string) {
   return 'fams-flag';
 }
 
+const wide = { className: 'hidden sm:table-cell', cellClassName: 'hidden sm:table-cell' };
+
 export function AuditLogs() {
   const [searchQuery, setSearchQuery] = useState('');
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = async (search?: string) => {
+  const latest = useRef(0);
+
+  /** `quiet` keeps what is on screen when a background refresh fails. */
+  const fetchData = async (search?: string, quiet = false) => {
+    const request = ++latest.current;
+    const isLatest = () => request === latest.current;
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
       const data = await getAuditLogs(search);
+      if (!isLatest()) return;
       setLogs(data);
       setError(null);
     } catch (err: any) {
-      setError(err.message ?? 'Failed to load audit logs');
+      if (isLatest() && !quiet) setError(err.message ?? 'Failed to load audit logs');
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
-  }, []);
-
-  useEffect(() => {
-    const timer = setTimeout(() => fetchData(searchQuery || undefined), 400);
-    return () => clearTimeout(timer);
+    const search = searchQuery || undefined;
+    // Wait for typing to stop; opening the page does not wait
+    const first = setTimeout(() => fetchData(search), search ? 400 : 0);
+    // New entries appear by themselves, while someone is looking
+    const refresh = () => { if (!document.hidden) fetchData(search, true); };
+    const timer = setInterval(refresh, 15000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [searchQuery]);
 
   const formatTimestamp = (dateStr: string) =>
@@ -49,8 +63,27 @@ export function AuditLogs() {
 
   const columns: DataTableColumn<AuditLog>[] = useMemo(() => [
     {
+      // Phones: the whole entry in one column, since six do not fit
+      id: 'entry',
+      header: 'Entry',
+      className: 'sm:hidden',
+      cellClassName: 'sm:hidden',
+      render: row => (
+        <div className="space-y-1 break-words whitespace-normal">
+          <div className="flex items-start justify-between gap-2">
+            <span className={actionClass(row.action)}>{row.action}</span>
+            <span className="text-xs text-[var(--muted)] text-right">{formatTimestamp(row.createdAt)}</span>
+          </div>
+          <p>{row.target}</p>
+          <p className="text-[var(--muted)]">{row.details}</p>
+          <p className="text-xs text-[var(--muted)]">{row.actor} · <span className="fams-mono break-all">{row.ipAddress}</span></p>
+        </div>
+      ),
+    },
+    {
       id: 'time',
       header: 'Timestamp',
+      ...wide,
       sortable: true,
       mono: true,
       sortValue: row => row.createdAt,
@@ -59,6 +92,7 @@ export function AuditLogs() {
     {
       id: 'actor',
       header: 'Actor',
+      ...wide,
       sortable: true,
       sortValue: row => row.actor,
       render: row => <span className="font-medium">{row.actor}</span>,
@@ -66,6 +100,7 @@ export function AuditLogs() {
     {
       id: 'action',
       header: 'Action',
+      ...wide,
       sortable: true,
       sortValue: row => row.action,
       render: row => <span className={actionClass(row.action)}>{row.action}</span>,
@@ -73,6 +108,7 @@ export function AuditLogs() {
     {
       id: 'target',
       header: 'Target',
+      ...wide,
       sortable: true,
       sortValue: row => row.target,
       render: row => row.target,
@@ -80,11 +116,13 @@ export function AuditLogs() {
     {
       id: 'details',
       header: 'Details',
-      render: row => <span className="block max-w-md truncate text-[var(--muted)]">{row.details}</span>,
+      ...wide,
+      render: row => <span className="block max-w-md truncate text-[var(--muted)]" title={row.details}>{row.details}</span>,
     },
     {
       id: 'ip',
       header: 'IP',
+      ...wide,
       mono: true,
       sortable: true,
       sortValue: row => row.ipAddress,

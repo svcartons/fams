@@ -110,6 +110,13 @@ try {
   const worker = (await call('GET', '/api/workers/W1', { token: admin })).body;
   assert.equal(Number(worker.dailyWage), 650);
   assert.equal(worker.name, 'Ravi K');
+
+  // The edit form sends empty boxes as '', which is no change to a worker who has none
+  assert.equal((await call('PUT', '/api/workers/W1', {
+    token: admin, body: { ...same, dailyWage: 650, email: '', phone: '', shiftId: '', role: 'Packer' },
+  })).status, 200);
+  const [entry] = (await call('GET', '/api/audit', { token: admin })).body;
+  assert.equal(entry.details, 'Updated role to Packer', 'only what changed is logged');
   console.log('ok  wages are admin-only; worker and face changes follow the Settings switch');
 
   // 2. Turning off two-step sign-in needs a current code

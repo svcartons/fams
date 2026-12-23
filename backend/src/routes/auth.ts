@@ -4,7 +4,7 @@ import { companyKey, currentCompany, hasDatabase, isMultiCompany } from '../core
 import { releaseUsername, reserveUsername } from '../core/registry';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
-import { authenticateToken, clearSessionCookie, endAllSessions, forgetSessionNumber, getRequestToken, sessionIsCurrent, setSessionCookie } from '../middleware/authMiddleware';
+import { authenticateToken, clearSessionCookie, endAllSessions, forgetSessionNumber, getRequestToken, sessionIsCurrent, setSessionCookie, twoStepRequired } from '../middleware/authMiddleware';
 import { verifySession } from '../core/session';
 import { getIp } from '../utils/helpers';
 import { guessDelayMs, LoginLockout } from '../utils/loginLockout';
@@ -591,6 +591,7 @@ router.post('/mfa/enable', authenticateToken, async (req: Request, res: Response
       return res.status(400).json({ error: 'Invalid authenticator code' });
     }
     await prisma.user.update({ where: { id: authUser.id }, data: { mfaEnabled: true } });
+    forgetSessionNumber(String(authUser.id));
     res.json({ message: 'MFA enabled' });
   } catch (err) {
     if (!res.headersSent) res.status(500).json({ error: 'Could not change two-step sign-in' });
@@ -602,6 +603,9 @@ router.post('/mfa/disable', authenticateToken, async (req: Request, res: Respons
     const authUser = (req as any).user;
     // Users may disable their own MFA; admins may disable any (currently self-only endpoint).
     if (!authUser?.id) return res.status(401).json({ error: 'Access token required' });
+    if (await twoStepRequired()) {
+      return res.status(409).json({ error: 'Your company requires two-step sign-in, so it cannot be turned off. An admin can change this in Settings.' });
+    }
     // A stolen session alone must not strip two-step sign-in: ask for a current code
     const user = await prisma.user.findUnique({ where: { id: String(authUser.id) } });
     if (!user) return res.status(404).json({ error: 'User not found' });
@@ -619,6 +623,7 @@ router.post('/mfa/disable', authenticateToken, async (req: Request, res: Respons
       }
     }
     await prisma.user.update({ where: { id: authUser.id }, data: { mfaEnabled: false, mfaSecret: null } });
+    forgetSessionNumber(String(authUser.id));
     res.json({ message: 'MFA disabled' });
   } catch (err) {
     if (!res.headersSent) res.status(500).json({ error: 'Could not change two-step sign-in' });

@@ -81,6 +81,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .finally(() => setAuthReady(true));
   }, []);
 
+  // An admin has just started requiring two-step sign-in: the server says so on the next request
+  useEffect(() => {
+    const ask = () => setUser((u) => (u ? { ...u, mfaEnabled: false, mfaEnrollmentSuggested: true } : u));
+    window.addEventListener('fams:two-step-setup', ask);
+    return () => window.removeEventListener('fams:two-step-setup', ask);
+  }, []);
+
   const login = (newUser: User, newToken: string) => {
     setUser(newUser);
     setToken('cookie-session');

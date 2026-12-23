@@ -1,7 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
 import { calendarDate, currentStatus, getTodayWorkDate, liveStatus, liveWorkers, pastShiftEnd } from '../modules/punches';
-import { sendWebhookNotification } from '../utils/notifications';
 import { indiaClock12, trendPeriods } from '../utils/indiaTime';
 
 const router = Router();
@@ -105,12 +104,6 @@ router.get('/', async (req: Request, res: Response) => {
           type: pct >= 100 ? 'error' : 'warning',
           message: `Shift "${s.name}" at ${pct}% capacity (${present}/${s.capacity})`,
         });
-      }
-      if (settingsMap.notif_low_capacity === 'true' && pct >= Number(settingsMap.notif_capacity_pct ?? 80)) {
-        sendWebhookNotification(
-          'notif_low_capacity',
-          `📉 **Low Capacity**\nShift \`${s.name}\` is at ${pct}% (${present}/${s.capacity} workers).`,
-        ).catch(() => {});
       }
     }
     const STORAGE_ALERT_THRESHOLD = 50000;

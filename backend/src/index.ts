@@ -11,7 +11,7 @@ import advanceRoutes from './routes/advances';
 import settingsRoutes from './routes/settings';
 import shiftsRoutes from './routes/shifts';
 import authRoutes, { stopLoginAttemptPruner } from './routes/auth';
-import { authenticateToken, authorizeRoles, ipWhitelistMiddleware, httpsEnforcementMiddleware } from './middleware/authMiddleware';
+import { authenticateToken, authorizeRoles, httpsEnforcementMiddleware } from './middleware/authMiddleware';
 import signupRoutes from './routes/signup';
 import { punchRoutes } from './modules/punches';
 import { reviewRoutes } from './modules/review';
@@ -60,7 +60,6 @@ app.use('/api/pilot', pilotIntake);
 // Everything after this runs against one company's database
 app.use(resolveCompany);
 app.use(httpsEnforcementMiddleware);
-app.use(ipWhitelistMiddleware);
 
 // Controlled request logging (never logs bodies, cookies, or Authorization)
 app.use((req, res, next) => {

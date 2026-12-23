@@ -22,9 +22,10 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsc && node dist/seed.js",
     "db:studio": "prisma studio",
-    "test": "tsc && node scripts/test-client-ip.mjs && node scripts/test-proxy-address.mjs && node scripts/test-punch-rules.mjs && node scripts/test-terminal-scope.mjs && node scripts/test-login-lockout.mjs && node scripts/test-salary-workdate.mjs && node scripts/test-punch-review.mjs && node scripts/test-day-work.mjs && node scripts/test-night-shift.mjs && node scripts/test-bulk-present.mjs && node scripts/test-working-days.mjs && node scripts/test-session-cookie.mjs && node scripts/test-session-version.mjs && node scripts/test-session-secret.mjs && node scripts/test-biometric-key.mjs && node scripts/test-india-time.mjs && node scripts/test-signup-input.mjs && node scripts/test-advances.mjs && node scripts/test-email.mjs && node scripts/test-festival.mjs",
+    "test": "tsc && node scripts/test-client-ip.mjs && node scripts/test-proxy-address.mjs && node scripts/test-punch-rules.mjs && node scripts/test-terminal-scope.mjs && node scripts/test-login-lockout.mjs && node scripts/test-salary-workdate.mjs && node scripts/test-punch-review.mjs && node scripts/test-day-work.mjs && node scripts/test-night-shift.mjs && node scripts/test-bulk-present.mjs && node scripts/test-working-days.mjs && node scripts/test-session-cookie.mjs && node scripts/test-session-version.mjs && node scripts/test-session-secret.mjs && node scripts/test-biometric-key.mjs && node scripts/test-india-time.mjs && node scripts/test-signup-input.mjs && node scripts/test-advances.mjs && node scripts/test-email.mjs && node scripts/test-festival.mjs && node scripts/test-networks.mjs",
     "test:advances": "tsc && node scripts/e2e-advances.mjs",
     "test:security": "tsc && node scripts/e2e-security.mjs",
+    "test:settings": "tsc && node scripts/e2e-settings.mjs",
     "test:public": "tsc && node scripts/e2e-public-security.mjs",
     "test:guessing": "tsc && node scripts/e2e-guessing.mjs"
   },

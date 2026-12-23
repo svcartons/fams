@@ -103,6 +103,36 @@ export function WorkerDirectory() {
     );
   };
 
+  const hasRowActions = isAdmin || canEnroll || canDelete;
+  const rowActions = (worker: WorkerWithStatus) => (
+    <>
+      {canEnroll && (
+        <button type="button" onClick={() => setFaceModalWorker({ id: worker.employeeCode, name: worker.name })} className="fams-row-action" title="Face Scan" aria-label={`Face scan for ${worker.name}`}>
+          <Camera className="w-4 h-4" />
+        </button>
+      )}
+      {isAdmin && (worker.user ? (
+        <div className="p-1.5 text-purple-600 bg-purple-50 rounded cursor-default" title={`Has Dashboard Access (${worker.user.role})`}>
+          <ShieldCheck className="w-4 h-4" />
+        </div>
+      ) : (
+        <button type="button" onClick={() => { setGrantAccessWorker(worker); setAccessForm({ username: '', password: '', role: 'supervisor' }); }} className="fams-row-action" title="Grant Dashboard Access" aria-label={`Grant dashboard access to ${worker.name}`}>
+          <Key className="w-4 h-4" />
+        </button>
+      ))}
+      {canEnroll && (
+        <button type="button" onClick={() => openEditModal(worker)} className="fams-row-action" title="Edit" aria-label={`Edit ${worker.name}`}>
+          <Edit2 className="w-4 h-4" />
+        </button>
+      )}
+      {canDelete && (
+        <button type="button" onClick={() => handleDelete(worker.employeeCode)} className="fams-row-action is-danger" title="Delete" aria-label={`Delete ${worker.name}`}>
+          <Trash2 className="w-4 h-4" />
+        </button>
+      )}
+    </>
+  );
+
   // BUG-18: wrap in useCallback to prevent stale closure issues
   const fetchData = useCallback(async () => {
     try {
@@ -189,14 +219,25 @@ export function WorkerDirectory() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const loadingToast = toast.loading(editingWorker ? 'Updating worker...' : 'Creating worker...');
-    try {
-      if (editingWorker) {
-        await updateWorker(editingWorker.employeeCode, formData);
+    if (editingWorker) {
+      // Shown at once, and put back if the server refuses: a save takes seconds
+      const before = editingWorker;
+      const show = (next: WorkerWithStatus) =>
+        setWorkers(prev => prev.map(w => (w.employeeCode === before.employeeCode ? { ...next, status: w.status } : w)));
+      show({ ...before, ...formData, shift: shifts.find(s => s.id === formData.shiftId) });
+      setIsModalOpen(false);
+      try {
+        await updateWorker(before.employeeCode, formData);
         toast.success('Worker updated successfully', { id: loadingToast });
-      } else {
-        await createWorker(formData);
-        toast.success('Worker created successfully', { id: loadingToast });
+      } catch (err: any) {
+        show(before);
+        toast.error(`${before.name} was not changed. ${err.message ?? 'Failed to save worker'}`, { id: loadingToast });
       }
+      return;
+    }
+    try {
+      await createWorker(formData);
+      toast.success('Worker created successfully', { id: loadingToast });
       setIsModalOpen(false);
       fetchData(); // Refresh list
     } catch (err: any) {
@@ -318,7 +359,7 @@ export function WorkerDirectory() {
                       ? <ChevronUp className="w-4 h-4 text-[var(--muted)]" />
                       : <ChevronDown className="w-4 h-4 text-[var(--muted)]" />}
                   </div>
-                  <div className="absolute top-3 right-3 flex gap-1 sm:opacity-0 group-hover:opacity-100 transition-opacity z-10" onClick={e => e.stopPropagation()}>
+                  <div className="absolute top-3 right-3 flex gap-1 fams-on-hover z-10" onClick={e => e.stopPropagation()}>
                     {canEnroll && (
                       <button data-tour="btn-face-register" onClick={() => setFaceModalWorker({ id: worker.employeeCode, name: worker.name })} className="p-2 bg-white text-green-600 rounded-lg shadow-sm border border-[var(--border)]" title="Face Scan">
                         <Camera className="w-4 h-4" />
@@ -396,12 +437,9 @@ export function WorkerDirectory() {
                     <th className="w-10 px-4 py-4" />
                     <th className="">Worker</th>
                     <th className="hidden lg:table-cell ">Contact</th>
-                    <th className="">Dept</th>
+                    <th className="hidden sm:table-cell">Dept</th>
                     <th className="">Status</th>
-                    {isAdmin && <th className="!text-right">Actions</th>}
-                    {!isAdmin && (canEnroll || canDelete) && (
-                      <th className="!text-right">Actions</th>
-                    )}
+                    {hasRowActions && <th className="hidden sm:table-cell !text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -420,62 +458,26 @@ export function WorkerDirectory() {
                         <p>{worker.email || '-'}</p>
                         <p>{worker.phone || '-'}</p>
                       </td>
-                      <td className="whitespace-nowrap text-sm text-[var(--gray-600)]">{worker.department}</td>
+                      <td className="hidden sm:table-cell whitespace-nowrap text-sm text-[var(--gray-600)]">{worker.department}</td>
                       <td className="whitespace-nowrap">
                         <StatusBadge status={worker.status} size="sm" />
                       </td>
-                      {isAdmin && (
-                        <td className="whitespace-nowrap text-right">
-                          <div className="flex items-center justify-end gap-1 sm:opacity-0 group-hover:opacity-100 transition-opacity">
-                            {canEnroll && (
-                              <button onClick={() => setFaceModalWorker({ id: worker.employeeCode, name: worker.name })} className="fams-row-action" title="Face Scan" aria-label="Face Scan">
-                                <Camera className="w-4 h-4" />
-                              </button>
-                            )}
-                            {worker.user ? (
-                              <div className="p-1.5 text-purple-600 bg-purple-50 rounded cursor-default" title={`Has Dashboard Access (${worker.user.role})`}>
-                                <ShieldCheck className="w-4 h-4" />
-                              </div>
-                            ) : (
-                              <button onClick={() => { setGrantAccessWorker(worker); setAccessForm({ username: '', password: '', role: 'supervisor' }); }} className="fams-row-action" title="Grant Dashboard Access" aria-label="Grant Dashboard Access">
-                                <Key className="w-4 h-4" />
-                              </button>
-                            )}
-                            {canEnroll && (
-                              <button onClick={() => openEditModal(worker)} className="fams-row-action" title="Edit" aria-label="Edit">
-                                <Edit2 className="w-4 h-4" />
-                              </button>
-                            )}
-                            {canDelete && (
-                              <button onClick={() => handleDelete(worker.employeeCode)} className="fams-row-action is-danger" title="Delete" aria-label="Delete">
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                      {!isAdmin && (canEnroll || canDelete) && (
-                        <td className="whitespace-nowrap text-right">
-                          <div className="flex items-center justify-end gap-1 sm:opacity-0 group-hover:opacity-100 transition-opacity">
-                            {canEnroll && (
-                              <>
-                                <button onClick={() => setFaceModalWorker({ id: worker.employeeCode, name: worker.name })} className="fams-row-action" title="Face Scan" aria-label="Face Scan">
-                                  <Camera className="w-4 h-4" />
-                                </button>
-                                <button onClick={() => openEditModal(worker)} className="fams-row-action" title="Edit" aria-label="Edit">
-                                  <Edit2 className="w-4 h-4" />
-                                </button>
-                              </>
-                            )}
-                            {canDelete && (
-                              <button onClick={() => handleDelete(worker.employeeCode)} className="fams-row-action is-danger" title="Delete" aria-label="Delete">
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
+                      {hasRowActions && (
+                        <td className="hidden sm:table-cell whitespace-nowrap text-right">
+                          <div className="flex items-center justify-end gap-1 fams-on-hover">{rowActions(worker)}</div>
                         </td>
                       )}
                     </tr>
+                    {hasRowActions && (
+                      <tr className="fams-phone-actions sm:hidden">
+                        <td colSpan={3}>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs text-[var(--muted)]">{worker.department}</span>
+                            <div className="flex items-center gap-1">{rowActions(worker)}</div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
                     {expandedWorker === worker.employeeCode && (
                       <tr>
                         <td colSpan={isAdmin || canEnroll || canDelete ? 6 : 5}>
