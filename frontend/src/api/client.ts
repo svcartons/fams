@@ -489,7 +489,21 @@ export interface Advance {
   note: string | null;
   repaid: number;
   owed: number;
+  /** what the worker said when last shown it, or null if never asked */
+  answer: { agreed: boolean; at: string } | null;
 }
+export type AdvanceAnswerRecord = {
+  agreed: boolean;
+  at: string;
+  amount: number;
+  monthlyDeduction: number | null;
+  takeFrom: 'salary' | 'ot';
+  totalOwed: number;
+  language: string;
+  liveCheck: boolean;
+  askedBy: string | null;
+  image: string | null;
+};
 
 export const getAdvances = () => fetchJson<Advance[]>('/advances');
 export const addAdvance = (data: {
@@ -502,6 +516,11 @@ export const addAdvance = (data: {
 }) => fetchJson<Advance>('/advances', { method: 'POST', body: JSON.stringify(data) });
 export const removeAdvance = (id: string) =>
   fetchJson<{ message: string }>(`/advances/${id}`, { method: 'DELETE' });
+export const answerAdvance = (
+  id: string,
+  data: { agreed: boolean; totalOwed: number; language: string; confidence: number | null; liveCheck: boolean; snapshot: string | undefined }
+) => fetchJson<{ agreed: boolean; at: string }>(`/advances/${id}/answer`, { method: 'POST', body: JSON.stringify(data) });
+export const getAdvanceAnswer = (id: string) => fetchJson<AdvanceAnswerRecord>(`/advances/${id}/answer`);
 
 // --- Festival plan ---
 export type FestivalAnswer = { going: boolean; lastDay: string | null; backDay: string | null };

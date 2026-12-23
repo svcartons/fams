@@ -34,6 +34,7 @@ export function Privacy() {
             'Face data: a face template used to recognise you, and a photo of your face.',
             'Attendance: check-in, check-out and break times, and corrections made to them.',
             'Punch photos: a picture taken when a punch is made or refused.',
+            'Advances: the amounts you were shown, your answer, and a photo taken when you answered.',
             'Pay: daily wage, overtime rate and salary exports.',
             'Accounts: name, username, email if used, and a protected form of the password.',
             'Pilot requests from our website: name, mobile number, factory, city, number of workers, your answers about shifts and pay, and your message, kept by the provider of FAMS to contact you.',
@@ -63,6 +64,7 @@ export function Privacy() {
         <Section title="How long it is kept">
           <List items={[
             'Punch photos are deleted after 60 days, unless your administrator sets another period.',
+            'The photo with an advance is deleted once the advance is paid back. The written answer stays.',
             'When a worker is removed, their face template and photos are deleted at once. Their name, attendance and pay records stay.',
             'Attendance, pay and security records are kept until your employer asks for them to be removed.',
             'Error reports are limited to 2,000. The oldest fixed ones are deleted first.',

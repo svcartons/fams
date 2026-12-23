@@ -35,4 +35,5 @@ export async function savePunchPhoto(p: {
 /** A removed worker's face photos go with them. */
 export async function deleteWorkerPhotos(workerId: string): Promise<void> {
   await prisma.punchSnapshot.deleteMany({ where: { workerId } });
+  await prisma.advanceAgreement.updateMany({ where: { advance: { workerId } }, data: { image: null } });
 }

@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import { encryptStoredFacePhotos } from './facePhotos';
+import { clearPaidAdvancePhotos } from './advancePhotos';
 import * as path from 'path';
 import {
   buildSalaryPeriodReport,
@@ -122,6 +123,7 @@ export function initMaintenanceSchedulers(): void {
     ['biometric retention', () => enforceBiometricRetention()],
     ['face photo encryption', async () => encryptStoredFacePhotos((await import('../db')).default)],
     ['punch photo retention', () => enforceSnapshotRetention()],
+    ['advance photo retention', () => clearPaidAdvancePhotos()],
   ];
   const run = () => {
     for (const [name, job] of jobs) {
@@ -137,7 +139,7 @@ export function initMaintenanceSchedulers(): void {
   });
 
   logger.info('maintenance schedulers initialized', {
-    jobs: ['missed_punch', 'short_shift', 'forgotten_checkout', 'biometric_retention', 'punch_photo_retention', 'face_photo_encryption'],
+    jobs: ['missed_punch', 'short_shift', 'forgotten_checkout', 'biometric_retention', 'punch_photo_retention', 'advance_photo_retention', 'face_photo_encryption'],
     intervalMinutes: 15,
   });
 }

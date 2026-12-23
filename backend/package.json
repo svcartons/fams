@@ -15,6 +15,7 @@
     "test:signup": "tsc && node scripts/e2e-signup.mjs",
     "test:shared": "tsc && node scripts/test-shared-database.mjs",
     "test:festival": "tsc && node scripts/e2e-festival.mjs",
+    "test:agreement": "tsc && node scripts/e2e-advance-agreement.mjs",
     "test:wages": "tsc && node scripts/test-wage-records.mjs",
     "test:night": "tsc && node scripts/test-night-shift-live.mjs",
     "db:migrate": "prisma migrate dev",

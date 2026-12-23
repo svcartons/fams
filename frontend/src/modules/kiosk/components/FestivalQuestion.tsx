@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle } from 'lucide-react';
 import { answerFestivalQuestion, type FestivalAnswer } from '../api';
 import { FESTIVAL_TEXT, festivalDate, type FestivalLang } from '../festivalText';
 import type { FestivalAsk } from '../useFestivalQuestion';
+import { useVoice } from '../useVoice';
 import './festivalQuestion.css';
 
 /** An untouched question gives the camera back to the next person. */
@@ -16,25 +17,6 @@ function savedLang(): FestivalLang {
   return saved && saved in FESTIVAL_TEXT ? (saved as FestivalLang) : 'en';
 }
 
-/** The device's voice for a language, if it has one. Browsers load the list late. */
-function useVoice(locale: string) {
-  const find = useCallback(
-    () => window.speechSynthesis?.getVoices().find((v) => v.lang.replace('_', '-').startsWith(locale.slice(0, 2))) ?? null,
-    [locale]
-  );
-  const [voice, setVoice] = useState(find);
-  useEffect(() => {
-    const update = () => setVoice(find());
-    update();
-    window.speechSynthesis?.addEventListener?.('voiceschanged', update);
-    return () => {
-      window.speechSynthesis?.removeEventListener?.('voiceschanged', update);
-      window.speechSynthesis?.cancel();
-    };
-  }, [find]);
-  return voice;
-}
-
 export function FestivalQuestion({ workerName, question, onDone }: { workerName: string; question: FestivalAsk; onDone(message?: string): void }) {
   const [lang, setLang] = useState(savedLang);
   const [step, setStep] = useState<Step>('ask');
@@ -43,7 +25,7 @@ export function FestivalQuestion({ workerName, question, onDone }: { workerName:
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const t = FESTIVAL_TEXT[lang];
-  const voice = useVoice(t.locale);
+  const speak = useVoice(t.locale);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
@@ -76,14 +58,6 @@ export function FestivalQuestion({ workerName, question, onDone }: { workerName:
     setLang(next);
     localStorage.setItem(LANG_KEY, next);
   };
-  const listen = () => {
-    if (!voice) return;
-    const words = new SpeechSynthesisUtterance(title);
-    words.voice = voice;
-    words.lang = voice.lang;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(words);
-  };
   const dayButtons = (days: string[], pick: (day: string) => void) => (
     <div className="fams-fq-days">
       {days.map((day) => {
@@ -113,8 +87,8 @@ export function FestivalQuestion({ workerName, question, onDone }: { workerName:
             </button>
           ))}
         </div>
-        {voice && (
-          <button type="button" className="fams-fq-listen" onClick={listen}>
+        {speak && (
+          <button type="button" className="fams-fq-listen" onClick={() => speak(title)}>
             {t.listen}
           </button>
         )}
