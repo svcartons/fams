@@ -5,7 +5,7 @@ import { releaseUsername, reserveUsername } from '../core/registry';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
-import { authenticateToken, clearSessionCookie, endAllSessions, getRequestToken, sessionIsCurrent, setSessionCookie } from '../middleware/authMiddleware';
+import { authenticateToken, clearSessionCookie, endAllSessions, forgetSessionNumber, getRequestToken, sessionIsCurrent, setSessionCookie } from '../middleware/authMiddleware';
 import { verifySession } from '../core/session';
 import { getIp } from '../utils/helpers';
 import { LoginLockout } from '../utils/loginLockout';
@@ -626,6 +626,7 @@ router.post('/change-password', authenticateToken, async (req: Request, res: Res
         sessionVersion: { increment: 1 },
       },
     });
+    forgetSessionNumber(String(userId));
     const updated = await prisma.user.findUnique({ where: { id: userId } });
     const token = updated ? await startSession(res, updated) : undefined;
 
@@ -825,6 +826,7 @@ router.put('/users/:id', authenticateToken, async (req: Request, res: Response) 
       where: { id: String(req.params.id) },
       data: updateData,
     });
+    if (updateData.sessionVersion) forgetSessionNumber(String(req.params.id));
 
     // Audit Log
     await prisma.auditLog.create({
@@ -859,6 +861,7 @@ router.delete('/users/:id', authenticateToken, async (req: Request, res: Respons
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     await prisma.user.delete({ where: { id: String(req.params.id) } });
+    forgetSessionNumber(String(req.params.id));
     await releaseUsername(user.username);
 
     // Audit Log
