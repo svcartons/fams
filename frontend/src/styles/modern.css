@@ -284,3 +284,43 @@ img.fams-av { object-fit: cover; }
 }
 /* On a phone a worker's buttons sit under the name, big enough for a thumb */
 .fams-phone-actions .fams-row-action { width: 44px; height: 44px; }
+
+/* ── Settings list: part of the page, not a second sidebar ──
+   It sits on the page's grey, with no panel or border of its own, so the screen reads as
+   the app sidebar plus one Settings page. On a phone it becomes a sliding row of tabs. */
+.fams-settings-nav { background: transparent; border: 0; width: 232px; }
+.fams-settings-nav-head { padding: 28px 20px 10px; }
+.fams-settings-nav-head-title { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+.fams-settings-nav-scroll { display: flex; flex-direction: column; padding: 4px 12px 20px; }
+.fams-settings-nav-group { margin-bottom: 16px; }
+.fams-settings-nav-group-label { padding: 0 10px 6px; font-size: 12px; font-weight: 500; color: var(--gray-500); }
+.fams-settings-nav-item { padding: 8px 10px; color: var(--gray-700); border-radius: 10px; }
+.fams-settings-nav-item .fams-settings-nav-icon { color: var(--gray-500); }
+.fams-settings-nav-item:hover { background: rgb(15 23 42 / .05); }
+.fams-settings-nav-item[data-active="true"] {
+  background: var(--surface); color: var(--text); font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgb(15 23 42 / .06);
+}
+.fams-settings-nav-item[data-active="true"] .fams-settings-nav-icon { color: var(--accent); }
+/* Delete data: last, set apart by a line */
+.fams-settings-nav-group:last-child { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); margin-bottom: 0; }
+.fams-settings-nav-item[data-danger="true"], .fams-settings-nav-item[data-danger="true"] .fams-settings-nav-icon { color: var(--danger); }
+.fams-settings-nav-item[data-active="true"][data-danger="true"] { background: var(--surface); box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 35%, var(--border)); }
+.fams-settings-main { padding-left: 24px; }
+
+@media (max-width: 767px) {
+  .fams-settings-body { flex-direction: column; }
+  .fams-settings-nav { width: 100%; position: sticky; top: 0; z-index: 5; background: var(--canvas); border-bottom: 1px solid var(--border); }
+  .fams-settings-nav-head { display: none; } /* the phone's top bar already says Settings */
+  .fams-settings-nav-scroll { flex-direction: row; gap: 6px; overflow-x: auto; padding: 12px 16px; scrollbar-width: none; scroll-padding-inline: 16px; }
+  .fams-settings-nav-scroll::-webkit-scrollbar { display: none; }
+  .fams-settings-nav-group, .fams-settings-nav-group:last-child { display: contents; }
+  .fams-settings-nav-group-label { display: none; }
+  .fams-settings-nav-item { width: auto; flex-shrink: 0; min-height: 40px; padding: 8px 14px; border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 1px var(--border); white-space: nowrap; }
+  .fams-settings-nav-item .flex-1 { flex: none; }
+  .fams-settings-nav-item[data-active="true"] { background: var(--accent); color: #fff; box-shadow: none; }
+  .fams-settings-nav-item[data-active="true"] .fams-settings-nav-icon { color: #fff; }
+  .fams-settings-nav-item[data-active="true"][data-danger="true"] { background: var(--danger); color: #fff; }
+  .fams-settings-nav-item[data-active="true"][data-danger="true"] .fams-settings-nav-icon { color: #fff; }
+  .fams-settings-main { padding: 20px 16px 32px; }
+}

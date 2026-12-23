@@ -2451,10 +2451,9 @@ export function Settings() {
         >
           <div className="fams-settings-nav-head">
             <p className="fams-settings-nav-head-title">Settings</p>
-            <p className="fams-settings-nav-head-sub">For your factory</p>
           </div>
 
-          <nav className="fams-settings-nav-scroll">
+          <nav className="fams-settings-nav-scroll" aria-label="Settings sections">
             {navGroups.map((group) => (
               <div key={group.label} className="fams-settings-nav-group">
                 {group.label && <p className="fams-settings-nav-group-label">{group.label}</p>}
@@ -2465,7 +2464,9 @@ export function Settings() {
                     onClick={() => setActive(item.id)}
                     className="fams-settings-nav-item"
                     data-active={active === item.id}
+                    aria-current={active === item.id ? "page" : undefined}
                     data-danger={item.danger || undefined}
+                    ref={active === item.id ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
                   >
                     <span className="fams-settings-nav-icon">{item.icon}</span>
                     <span className="flex-1 truncate">{item.label}</span>
