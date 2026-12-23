@@ -11,7 +11,7 @@ import { getTodayWorkDate } from '../modules/punches';
 import { logger } from './logger';
 import { forEachCompany } from '../core/registry';
 import { currentCompany } from '../core/tenant';
-import { checkMissedPunches, enforceSnapshotRetention, flagForgottenCheckouts } from '../modules/punches';
+import { checkMissedPunches, checkShortShifts, enforceSnapshotRetention, flagForgottenCheckouts } from '../modules/punches';
 
 const EXPORTS_DIR = path.join(__dirname, '..', '..', 'exports');
 
@@ -117,6 +117,7 @@ export function initMaintenanceSchedulers(): void {
   if (maintenanceInterval) return;
   const jobs: [string, () => Promise<unknown>][] = [
     ['missed punch', () => checkMissedPunches()],
+    ['short shift', () => checkShortShifts()],
     ['forgotten check-out', () => flagForgottenCheckouts()],
     ['biometric retention', () => enforceBiometricRetention()],
     ['face photo encryption', async () => encryptStoredFacePhotos((await import('../db')).default)],
@@ -136,7 +137,7 @@ export function initMaintenanceSchedulers(): void {
   });
 
   logger.info('maintenance schedulers initialized', {
-    jobs: ['missed_punch', 'forgotten_checkout', 'biometric_retention', 'punch_photo_retention', 'face_photo_encryption'],
+    jobs: ['missed_punch', 'short_shift', 'forgotten_checkout', 'biometric_retention', 'punch_photo_retention', 'face_photo_encryption'],
     intervalMinutes: 15,
   });
 }

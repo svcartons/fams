@@ -7,6 +7,7 @@ import { Navigation } from './components/Navigation';
 import { TourOrchestrator } from './components/tour/TourOrchestrator';
 
 const Login = React.lazy(() => import('./components/Login').then(m => ({ default: m.Login })));
+const TwoStepSetup = React.lazy(() => import('./components/TwoStepSetup').then(m => ({ default: m.TwoStepSetup })));
 const Today = React.lazy(() => import('./components/Today').then(m => ({ default: m.Today })));
 const WorkerDirectory = React.lazy(() => import('./components/WorkerDirectory').then(m => ({ default: m.WorkerDirectory })));
 const Reports = React.lazy(() => import('./components/Reports').then(m => ({ default: m.Reports })));
@@ -44,6 +45,9 @@ function ProtectedShell() {
   }
 
   if (!isAuthenticated) return <Navigate to="/login" replace />;
+
+  // The server refuses everything else until this is done
+  if (user?.mfaEnrollmentSuggested && !user.mfaEnabled) return <TwoStepSetup />;
 
   const showTour = user && user.hasSeenOnboarding === false && !tourDismissed;
 

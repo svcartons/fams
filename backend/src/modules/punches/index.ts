@@ -6,5 +6,6 @@ export { calendarDate, statusFromTodayEvents, type AttendanceEventLite } from '.
 export { statusEventFields, statusEventsWhere, getTodayWorkDate } from './rollover';
 export { AlertLimiter, checkoutProblem, reviewFields, reviewReasons, withoutReason, validSnapshot } from './rules';
 export { deleteWorkerPhotos, savePunchPhoto } from './photos';
+export { tabletAddresses } from './network';
 export { recordRefusedPunch } from './refusals';
-export { checkMissedPunches, enforceSnapshotRetention, flagForgottenCheckouts } from './jobs';
+export { checkMissedPunches, checkShortShifts, enforceSnapshotRetention, flagForgottenCheckouts } from './jobs';

@@ -28,6 +28,7 @@ import {
 import {
   getSettings,
   saveSettings,
+  getNetworks,
   factoryReset,
   getShifts,
   createShift,
@@ -968,8 +969,8 @@ function ShiftsSection({
         </div>
         <div className="border-t border-[var(--border)]">
           <ToggleRow
-            title="Alert when a shift is over its number"
-            description="Send an alert when more workers check in than the shift needs."
+            title="Show this warning"
+            description="Shown on the Today screen. Nothing is sent."
             checked={settings.shiftCapacityAlerts === "true"}
             onChange={(v) =>
               onSettingChange("shiftCapacityAlerts", v ? "true" : "false")
@@ -1300,7 +1301,7 @@ function AIKioskSection({
           />
           <ToggleRow
             title="Require blink and head turn"
-            description="Before a punch, the worker blinks and turns their head as asked, within 15 seconds. Stops photos and recorded videos."
+            description="Before a punch, the worker blinks and turns their head as asked, within 15 seconds. Makes it much harder to use a photo or a video."
             checked={settings.ai_liveness_enabled !== "false"}
             onChange={(v) =>
               onSettingChange("ai_liveness_enabled", v ? "true" : "false")
@@ -1460,6 +1461,64 @@ function BiometricSection({
   );
 }
 
+/** The list of allowed networks, with the addresses seen so nobody has to look one up. */
+function AllowedNetworks({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [seen, setSeen] = useState<Awaited<ReturnType<typeof getNetworks>> | null>(null);
+  useEffect(() => {
+    getNetworks().then(setSeen).catch(() => {});
+  }, []);
+  const listed = value.split(/[\n,]/).map((l) => l.trim());
+  const rows = [
+    { label: "Tablet, last check-in", item: seen?.tablet },
+    { label: "Tablet, last refused", item: seen?.refused },
+    { label: "This device, now", item: seen?.here },
+  ].filter((r) => r.item?.network);
+
+  return (
+    <div className="px-6 pt-4 pb-6 space-y-3 animate-fade-in">
+      {rows.map(({ label, item }) => (
+        <div key={label} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>
+            <span className="text-[var(--muted)]">{label}: </span>
+            <span className="font-mono break-all">{item!.address}</span>
+            {item!.at && <span className="text-[var(--muted)]"> ({new Date(item!.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })})</span>}
+          </span>
+          {listed.includes(item!.network!) ? (
+            <span className="fams-chip is-in">On the list</span>
+          ) : (
+            <button
+              type="button"
+              className="fams-btn fams-btn-outline"
+              aria-label={`Add ${item!.network}`}
+              onClick={() => onChange([...listed.filter(Boolean), item!.network!].join("\n"))}
+            >
+              Add
+            </button>
+          )}
+        </div>
+      ))}
+      <div className="space-y-1.5">
+        <label className="fams-settings-label" htmlFor="allowed-networks">Allowed network addresses, one per line</label>
+        <textarea
+          id="allowed-networks"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          rows={3}
+          className="w-full px-3.5 py-2.5 text-sm font-mono text-[var(--text)] border border-[var(--border)] rounded-[var(--radius)] bg-white outline-none resize-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/10"
+          placeholder="203.0.113.7"
+        />
+      </div>
+      <InfoBox type="warning">
+        Many internet providers change your address from time to time. When that happens the tablet is refused until you add the new
+        address here. Ask your provider for a fixed address first.
+      </InfoBox>
+      <p className="fams-settings-hint">
+        Check-ins saved without internet are sent when the tablet is back on an allowed network.
+      </p>
+    </div>
+  );
+}
+
 // ── Section: Security & Auth ───────────────────────────────────────────────────
 
 function SecuritySection({
@@ -1530,7 +1589,7 @@ function SecuritySection({
         <div className="border-t border-[var(--border)]">
           <ToggleRow
             title="Require two-step sign-in"
-            description="Admins and supervisors must use a code from an authenticator app when they sign in. Each person sets it up under My account."
+            description="Admins and supervisors must use a code from an authenticator app. Anyone who has not set it up is asked to, before they can do anything else. Set up your own first, under My account."
             checked={settings.sec_mfa_enabled === "true"}
             onChange={(v) =>
               onSettingChange("sec_mfa_enabled", v ? "true" : "false")
@@ -1549,29 +1608,18 @@ function SecuritySection({
         <div className="border-t-0">
           <ToggleRow
             title="Only allow these networks"
-            description="Check-ins from any other network are refused."
-            checked={settings.sec_ip_whitelist === "true"}
+            description="A tablet on any other internet connection is refused, and the refusal is in the audit log."
+            checked={settings.sec_network_lock === "true"}
             onChange={(v) =>
-              onSettingChange("sec_ip_whitelist", v ? "true" : "false")
+              onSettingChange("sec_network_lock", v ? "true" : "false")
             }
-            last={settings.sec_ip_whitelist !== "true"}
+            last={settings.sec_network_lock !== "true"}
           />
-          {settings.sec_ip_whitelist === "true" && (
-            <div className="px-6 pb-6 space-y-1.5 animate-fade-in">
-              <label className="fams-settings-label">
-                Allowed network addresses
-              </label>
-              <textarea
-                value={settings.sec_ip_list || "192.168.1.0/24"}
-                onChange={(e) => onSettingChange("sec_ip_list", e.target.value)}
-                rows={3}
-                className="w-full px-3.5 py-2.5 text-sm font-mono text-[var(--text)] border border-[var(--border)] rounded-[var(--radius)] bg-white outline-none resize-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/10 transition-all duration-200"
-                placeholder="e.g. 192.168.1.0/24"
-              />
-              <p className="fams-settings-hint">
-                One per line. Ask whoever set up your internet if you are unsure.
-              </p>
-            </div>
+          {settings.sec_network_lock === "true" && (
+            <AllowedNetworks
+              value={settings.sec_ip_list ?? ""}
+              onChange={(v) => onSettingChange("sec_ip_list", v)}
+            />
           )}
         </div>
       </Card>
@@ -1689,7 +1737,7 @@ function NotificationsSection({
         <div className="border-t border-[var(--border)]">
           <ToggleRow
             title="Quiet hours"
-            description="Hold non-urgent alerts during these hours."
+            description="No alerts are sent during these hours, and they are not sent later. What happened still shows in FAMS."
             checked={settings.notif_quiet_hours === "true"}
             onChange={(v) =>
               onSettingChange("notif_quiet_hours", v ? "true" : "false")
@@ -1783,7 +1831,7 @@ function NotificationsSection({
           />
           <ToggleRow
             title="Shift short of workers"
-            description="Fewer workers are in than the shift needs."
+            description="Half an hour after a shift starts, too few of the workers it needs are in. Sent once a day for each shift."
             checked={settings.notif_low_capacity === "true"}
             onChange={(v) =>
               onSettingChange("notif_low_capacity", v ? "true" : "false")
@@ -1793,7 +1841,7 @@ function NotificationsSection({
           {settings.notif_low_capacity === "true" && (
             <div className="px-6 pb-6 space-y-1.5 animate-fade-in">
               <label className="fams-settings-label">
-                Capacity Warning Limit
+                Alert when fewer than this many are in
               </label>
               <NumberInput
                 value={settings.notif_capacity_pct || "80"}

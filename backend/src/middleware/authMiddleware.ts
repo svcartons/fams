@@ -3,7 +3,7 @@ import prisma, { settingKey } from '../db';
 import { sessionSecret, verifySession } from '../core/session';
 import { hasDatabase } from '../core/tenant';
 import { getRequestToken, SESSION_COOKIE } from '../utils/requestToken';
-import { getIp, isPrivateIp } from '../utils/helpers';
+import { getSettingsMap } from '../utils/settingsCache';
 import crypto from 'crypto';
 
 export interface AuthUser {
@@ -84,6 +84,10 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
       if (!(await sessionIsCurrent(claims as unknown as { id?: unknown; sv?: unknown }))) {
         return res.status(401).json({ error: 'Session ended. Please sign in again.' });
       }
+      const route = `${req.method} ${req.originalUrl.split('?')[0].replace(/\/+$/, '')}`;
+      if (!TWO_STEP_SETUP_ROUTES.has(route) && (await mustSetUpTwoStep(claims))) {
+        return res.status(403).json({ error: 'Set up two-step sign-in to continue.', code: 'TWO_STEP_SETUP' });
+      }
     } catch (err) {
       console.error('[Session Check Error]', err);
       return res.status(503).json({ error: 'Temporarily unavailable. Try again shortly.' });
@@ -114,7 +118,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
  * Ending a session here clears the entry at once; another server copy follows within the window.
  */
 const SESSION_NUMBER_MS = 30_000;
-const sessionNumbers = new Map<string, { version: number; until: number }>();
+const sessionNumbers = new Map<string, { version: number; twoStep: boolean; until: number }>();
 
 /** True while the user still exists and the session carries their current session number. */
 export async function sessionIsCurrent(claims: { id?: unknown; sv?: unknown }): Promise<boolean> {
@@ -124,14 +128,28 @@ export async function sessionIsCurrent(claims: { id?: unknown; sv?: unknown }): 
   const known = sessionNumbers.get(claims.id);
   if (known && Date.now() < known.until) return known.version === carried;
 
-  const row = await prisma.user.findUnique({ where: { id: claims.id }, select: { sessionVersion: true } });
+  const row = await prisma.user.findUnique({ where: { id: claims.id }, select: { sessionVersion: true, mfaEnabled: true } });
   if (!row) {
     sessionNumbers.delete(claims.id);
     return false;
   }
   if (sessionNumbers.size > 5000) sessionNumbers.clear();
-  sessionNumbers.set(claims.id, { version: row.sessionVersion, until: Date.now() + SESSION_NUMBER_MS });
+  sessionNumbers.set(claims.id, { version: row.sessionVersion, twoStep: row.mfaEnabled, until: Date.now() + SESSION_NUMBER_MS });
   return row.sessionVersion === carried;
+}
+
+/** What someone who must still set up two-step sign-in may do: exactly that, or leave. */
+const TWO_STEP_SETUP_ROUTES = new Set(['GET /api/auth/session', 'POST /api/auth/mfa/setup', 'POST /api/auth/mfa/enable', 'POST /api/auth/logout']);
+
+export const twoStepRequired = async () => (await getSettingsMap()).sec_mfa_enabled === 'true';
+
+/** The company requires two-step sign-in and this person has not set it up. Ask after sessionIsCurrent. */
+export async function mustSetUpTwoStep(claims: { id?: unknown; role?: unknown }): Promise<boolean> {
+  if (!['admin', 'hr', 'supervisor'].includes(String(claims.role)) || !(await twoStepRequired())) return false;
+  const known = sessionNumbers.get(String(claims.id));
+  if (known && Date.now() < known.until) return !known.twoStep;
+  const row = await prisma.user.findUnique({ where: { id: String(claims.id) }, select: { mfaEnabled: true } });
+  return !row?.mfaEnabled;
 }
 
 /** Ends every session the user holds. */
@@ -140,7 +158,7 @@ export async function endAllSessions(userId: string): Promise<void> {
   sessionNumbers.delete(userId);
 }
 
-/** Called wherever a user's password or role changes outside endAllSessions. */
+/** Called wherever a user's password, role or two-step sign-in changes outside endAllSessions. */
 export function forgetSessionNumber(userId: string): void {
   sessionNumbers.delete(userId);
 }
@@ -159,78 +177,6 @@ export const requireAdmin = (req: Request, res: Response, next: NextFunction) =>
   // @ts-ignore
   if (req.user?.role !== 'admin') {
     return res.status(403).json({ error: 'Admin access required' });
-  }
-  next();
-};
-
-function ipInCidr(ip: string, cidr: string): boolean {
-  try {
-    let cleanIp = ip;
-    if (cleanIp === '::1' || cleanIp === '::ffff:127.0.0.1') {
-      cleanIp = '127.0.0.1';
-    }
-    const cleanCidr = cidr.trim();
-    if (!cleanCidr) return false;
-
-    if (!cleanCidr.includes('/')) {
-      return cleanIp === cleanCidr || (cleanIp === '127.0.0.1' && cleanCidr === 'localhost');
-    }
-
-    const [range, bitsStr] = cleanCidr.split('/');
-    const bits = parseInt(bitsStr, 10);
-
-    const ipParts = cleanIp.split('.').map(Number);
-    const rangeParts = range.split('.').map(Number);
-
-    if (ipParts.length !== 4 || rangeParts.length !== 4) return false;
-
-    const ipNum = (ipParts[0] << 24) + (ipParts[1] << 16) + (ipParts[2] << 8) + ipParts[3];
-    const rangeNum = (rangeParts[0] << 24) + (rangeParts[1] << 16) + (rangeParts[2] << 8) + rangeParts[3];
-
-    const mask = bits === 0 ? 0 : (~0 << (32 - bits));
-
-    return (ipNum & mask) === (rangeNum & mask);
-  } catch (e) {
-    return false;
-  }
-}
-
-export const ipWhitelistMiddleware = async (req: Request, res: Response, next: NextFunction) => {
-  // Factory floor devices (mobile kiosks, terminals) always use /api/* — never block API on LAN
-  if (req.path === '/' || req.path.startsWith('/api/') || !hasDatabase()) {
-    return next();
-  }
-
-  try {
-    const activeSetting = await prisma.systemSetting.findUnique({ where: settingKey('sec_ip_whitelist') });
-    if (activeSetting?.value === 'true') {
-      const clientIp = getIp(req);
-
-      if (isPrivateIp(clientIp)) {
-        return next();
-      }
-
-      const ipListSetting = await prisma.systemSetting.findUnique({ where: settingKey('sec_ip_list') });
-      const allowedRanges = (ipListSetting?.value ?? '192.168.1.0/24')
-        .split('\n')
-        .map(r => r.trim())
-        .filter(Boolean);
-
-      let isAllowed = false;
-      for (const range of allowedRanges) {
-        if (ipInCidr(clientIp, range)) {
-          isAllowed = true;
-          break;
-        }
-      }
-
-      if (!isAllowed) {
-        console.warn(`[IP Whitelist Blocked] Access denied for IP: ${clientIp}`);
-        return res.status(403).json({ error: `Access denied from IP address ${clientIp}. Contact Admin.` });
-      }
-    }
-  } catch (err) {
-    console.error('[IP Whitelist Error]', err);
   }
   next();
 };
