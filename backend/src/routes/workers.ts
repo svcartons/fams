@@ -266,15 +266,17 @@ router.put('/:id', authenticateToken, async (req: Request, res: Response) => {
     });
 
     // Audit Log
+    // The form sends an empty box as '', which matches nothing saved (null)
+    const differs = (sent: unknown, saved: unknown) => sent !== undefined && (sent || null) !== (saved || null);
     let details = [];
     if (name && name !== existing.name) details.push(`name to ${name}`);
-    if (email !== undefined && email !== existing.email) details.push(`email to ${email}`);
-    if (phone !== undefined && phone !== existing.phone) details.push(`phone to ${phone}`);
+    if (differs(email, existing.email)) details.push(`email to ${email}`);
+    if (differs(phone, existing.phone)) details.push(`phone to ${phone}`);
     if (department && department !== existing.department) details.push(`department to ${department}`);
     if (role && role !== existing.role) details.push(`role to ${role}`);
     if (dailyWage !== undefined && Number(dailyWage) !== existing.dailyWage) details.push(`daily wage to ₹${dailyWage}`);
     if (overtimeRate !== undefined && Number(overtimeRate) !== existing.overtimeRate) details.push(`overtime rate to ₹${overtimeRate}/hr`);
-    if (shiftId !== undefined && shiftId !== existing.shiftId) details.push(`shift assignment changed`);
+    if (differs(shiftId, existing.shiftId)) details.push(`shift assignment changed`);
 
     if (details.length > 0) {
       await prisma.auditLog.create({

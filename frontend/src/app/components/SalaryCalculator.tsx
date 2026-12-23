@@ -492,7 +492,7 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
                                     type="button"
                                     title="Edit daily wage (₹/day)"
                                     onClick={() => handleStartEditRate(record)}
-                                    className="opacity-0 group-hover:opacity-100 text-[var(--muted)]"
+                                    className="fams-on-hover text-[var(--muted)]"
                                   >
                                     <Edit2 className="w-3 h-3" />
                                   </button>
@@ -547,7 +547,7 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
                                   type="button"
                                   title="Edit overtime rate (₹/hr) from worker profile"
                                   onClick={() => handleStartEditOtRate(record)}
-                                  className="opacity-0 group-hover:opacity-100 text-[var(--muted)]"
+                                  className="fams-on-hover text-[var(--muted)]"
                                 >
                                   <Edit2 className="w-3 h-3" />
                                 </button>
