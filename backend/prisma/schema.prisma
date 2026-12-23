@@ -285,6 +285,7 @@ model Company {
   mobileTerminals   MobileTerminal[]
   advances          Advance[]
   advanceRepayments AdvanceRepayment[]
+  advanceAgreements AdvanceAgreement[]
   festivalPlans     FestivalPlan[]
   festivalAnswers   FestivalAnswer[]
 
@@ -312,6 +313,7 @@ model Advance {
   createdAt        DateTime           @default(now())
   worker           Worker             @relation(fields: [companyId, workerId], references: [companyId, id], onDelete: Cascade)
   repayments       AdvanceRepayment[]
+  agreements       AdvanceAgreement[]
   companyId        Int                @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
   company          Company            @relation(fields: [companyId], references: [id])
 
@@ -330,6 +332,29 @@ model AdvanceRepayment {
   company   Company @relation(fields: [companyId], references: [id])
 
   @@unique([advanceId, period])
+}
+
+/// What the worker said when shown an advance, with the amounts they saw. Never read by pay.
+/// One "yes" per advance is enforced by a partial unique index in SQL.
+model AdvanceAgreement {
+  id               String   @id @default(cuid())
+  companyId        Int      @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company          Company  @relation(fields: [companyId], references: [id])
+  advanceId        String
+  advance          Advance  @relation(fields: [companyId, advanceId], references: [companyId, id], onDelete: Cascade)
+  agreed           Boolean
+  amount           Float
+  monthlyDeduction Float?
+  takeFrom         String
+  totalOwed        Float
+  language         String
+  confidence       Float?
+  liveCheck        Boolean
+  image            String? // encrypted; cleared once the advance is paid back
+  askedBy          String?
+  answeredAt       DateTime @default(now())
+
+  @@index([advanceId])
 }
 
 /// A festival the factory closes for. The kiosk asks each worker when they leave and return.

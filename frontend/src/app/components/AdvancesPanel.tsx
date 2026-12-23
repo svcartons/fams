@@ -1,7 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { addAdvance, getAdvances, removeAdvance, type Advance } from '../../api/client';
+import { AnswerRecord, answeredAt } from '../../modules/advances/AnswerRecord';
+import { totalOwed } from '../../modules/advances/agree';
 import { DataPanel } from './layout/PageShell';
+
+// Brings the face models with it, so it loads only when asked for
+const AgreeByFace = lazy(() => import('../../modules/advances/AgreeByFace').then((m) => ({ default: m.AgreeByFace })));
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const shortDate = (d: string) =>
@@ -30,6 +35,8 @@ export function AdvancesPanel({
   const [date, setDate] = useState(today);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<Advance | null>(null);
+  const [viewing, setViewing] = useState<Advance | null>(null);
 
   const money = (n: number) => `${sym}${n.toLocaleString('en-IN')}`;
   const load = () => getAdvances().then(setAdvances).catch((err) => toast.error(err.message));
@@ -50,7 +57,7 @@ export function AdvancesPanel({
         date,
         note,
       });
-      toast.success('Advance added');
+      toast.success('Advance added. You can now ask the worker to agree.');
       setEmployeeCode('');
       setAmount('');
       setMonthly('');
@@ -138,6 +145,7 @@ export function AdvancesPanel({
             <thead>
               <tr>
                 <th>Worker</th>
+                <th>Worker&rsquo;s answer</th>
                 <th>Date given</th>
                 <th>Advance</th>
                 <th>Per month</th>
@@ -153,6 +161,30 @@ export function AdvancesPanel({
                   <td>
                     {a.name}
                     {a.note && <span className="block text-[11px] text-[var(--muted)]">{a.note}</span>}
+                  </td>
+                  <td>
+                    {a.answer ? (
+                      <span className={a.answer.agreed ? 'text-[#047857]' : 'text-[var(--danger)] font-medium'}>
+                        {a.answer.agreed ? 'Agreed' : 'Said this is wrong'}
+                        <span className="block text-[11px] text-[var(--muted)] font-normal">{answeredAt(a.answer.at)}</span>
+                      </span>
+                    ) : (
+                      <span className="text-[var(--muted)]">Not asked yet</span>
+                    )}
+                    {isAdmin && (
+                      <span className="flex flex-wrap gap-2 mt-1 fams-no-print">
+                        {a.answer && (
+                          <button type="button" onClick={() => setViewing(a)} className="fams-btn fams-btn-outline">
+                            See record
+                          </button>
+                        )}
+                        {!a.answer?.agreed && a.owed > 0 && (
+                          <button type="button" onClick={() => setAsking(a)} className="fams-btn fams-btn-outline">
+                            {a.answer ? 'Ask again' : 'Agree by face'}
+                          </button>
+                        )}
+                      </span>
+                    )}
                   </td>
                   <td>{shortDate(a.date)}</td>
                   <td className="fams-mono">{money(a.amount)}</td>
@@ -175,6 +207,20 @@ export function AdvancesPanel({
           </table>
         </div>
       )}
+      {asking && (
+        <Suspense fallback={null}>
+          <AgreeByFace
+            advance={asking}
+            owed={totalOwed(advances, asking.employeeCode)}
+            sym={sym}
+            onClose={(answered) => {
+              setAsking(null);
+              if (answered) void load();
+            }}
+          />
+        </Suspense>
+      )}
+      {viewing && <AnswerRecord advance={viewing} sym={sym} onClose={() => setViewing(null)} />}
     </DataPanel>
   );
 }
