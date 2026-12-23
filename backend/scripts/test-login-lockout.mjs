@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { LoginLockout } = require('../dist/utils/loginLockout.js');
+const { guessDelayMs, LoginLockout } = require('../dist/utils/loginLockout.js');
 
 const MIN = 60_000;
 const t0 = 1_000_000;
@@ -43,5 +43,21 @@ l.recordFailure(keys('10.0.0.3', 'b'), 5, 15 * MIN, t0);
 l.prune(t0 + MIN);
 assert.ok(l.lockedForMs(keys('10.0.0.2', 'a'), t0 + MIN) > 0);
 assert.equal(l.recordFailure(keys('10.0.0.3', 'b'), 5, 15 * MIN, t0 + MIN), 1);
+
+// Guesses still being checked count too, for the account but not for a shared address
+l = new LoginLockout();
+const g = keys('10.0.0.4', 'admin');
+for (let i = 0; i < 4; i++) l.recordFailure(g, 5, 15 * MIN, t0);
+assert.equal(l.start(g, 5, t0), true);
+assert.equal(l.start(g, 5, t0), false, 'the fifth guess is still being checked');
+assert.equal(l.start(keys('10.0.0.4', 'someone'), 5, t0), true, 'a colleague at the same address');
+l.finish(g);
+assert.equal(l.start(g, 5, t0), true, 'finished without failing: the place is free again');
+l.recordFailure(g, 5, 15 * MIN, t0);
+l.finish(g);
+assert.equal(l.start(g, 5, t0), false, 'locked');
+assert.equal(l.start(g, 5, t0 + 15 * MIN), true, 'lock ran out');
+
+assert.deepEqual([1, 2, 3, 4, 5, 50].map(guessDelayMs), [500, 1000, 2000, 4000, 5000, 5000]);
 
 console.log('login lockout checks passed');

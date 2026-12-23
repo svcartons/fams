@@ -95,6 +95,7 @@ The app is served on `http://localhost:8080`. Migrations run when the backend st
 | `BIOMETRIC_ENCRYPTION_KEY` | Encrypts face descriptors. Required in production. Changing it makes existing enrollments unreadable |
 | `PORT` | Backend port (3007 by default, 3001 in Docker) |
 | `TRUST_PROXY` | Reverse proxies trusted to report the client address: a hop count or subnet list. Unset trusts private-address proxies; Docker Compose sets 1 |
+| `ORIGIN_SECRET` | With Vercel in front: the same random value (32+ characters, `openssl rand -hex 32`) in Vercel and on the backend. Proves a request came through Vercel, so rate limits use the visitor's own address |
 | `CORS_ORIGIN` | Extra allowed origins, comma separated |
 | `GOOGLE_CLIENT_ID`, `ADMIN_GOOGLE_EMAIL` | Google sign-in and the admin allowlist |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Email notifications |
@@ -192,7 +193,7 @@ With several companies, webhooks must be public `https` addresses, and each comp
 
 **Self sign-up.** With several companies on and the first one registered, the sign-in screen offers "Register your company". A company answers a few questions and gets its own shifts and pay rules. `company -- list` shows who to call and `company -- answers <id>` what they answered.
 
-Anyone can reach the sign-up page, so it is limited: `SIGNUP_DAILY_LIMIT` (default 3) per client address per day and `MAX_COMPANIES` (default 50) in all. `SIGNUP=off` closes it. The daily limit depends on the server seeing real client addresses: behind a second proxy (Vercel in front of Render) set `TRUST_PROXY`, or everyone shares one limit.
+Anyone can reach the sign-up page, so it is limited: `SIGNUP_DAILY_LIMIT` (default 3) per client address per day and `MAX_COMPANIES` (default 50) in all. `SIGNUP=off` closes it. The daily limit depends on the server seeing real client addresses: with Vercel in front of Render set `ORIGIN_SECRET` on both, or everyone shares one limit. A `TRUST_PROXY` count cannot do this, because Render can also be called directly.
 
 **Day to day**
 

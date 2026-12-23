@@ -55,7 +55,7 @@ export const initSocket = (server: HttpServer) => {
       const token = supplied || (cookieToken ? decodeURIComponent(cookieToken) : null);
       if (!token) return rejectAuth(next, 'missing_token', 'Authentication required');
 
-      let claims: { id?: string; role?: string };
+      let claims: { id?: string; role?: string; sv?: number };
       try {
         claims = verifySession(token) as { id?: string; role?: string };
       } catch {
@@ -72,12 +72,16 @@ export const initSocket = (server: HttpServer) => {
           id: true,
           username: true,
           role: true,
+          sessionVersion: true,
           worker: { select: { isActive: true } },
         },
       });
       const user = await (company ? runAsCompany(company, async () => await findUser()) : findUser());
 
       if (!user) return rejectAuth(next, 'user_missing', 'Session user not found');
+      if (user.sessionVersion !== (typeof claims.sv === 'number' ? claims.sv : 0)) {
+        return rejectAuth(next, 'invalid_token', 'Session ended');
+      }
       if (user.worker && !user.worker.isActive) {
         return rejectAuth(next, 'user_inactive', 'Session user is no longer active');
       }

@@ -433,10 +433,11 @@ function ProfileSection({
   };
 
   const handleMfaDisable = async () => {
-    if (!confirm("Disable two-factor authentication for your account?")) return;
+    const otp = prompt("Enter the 6-digit code from your authenticator app to turn off two-step sign-in");
+    if (!otp) return;
     setMfaLoading(true);
     try {
-      await disableMfa();
+      await disableMfa(otp.trim());
       _updateAuthUser({ mfaEnabled: false });
       setMfaSecret(null);
       setMfaOtpauth(null);

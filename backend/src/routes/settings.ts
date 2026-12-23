@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger';
 import { Router, Request, Response } from 'express';
 import prisma, { settingKey } from '../db';
 import { forgetPlan } from '../modules/festival';
@@ -89,7 +90,7 @@ router.put('/', authenticateToken, async (req: Request, res: Response) => {
     res.json({ message: 'Settings saved successfully' });
   } catch (err: any) {
     console.error('[Settings Save Error]', err);
-    res.status(500).json({ error: 'Failed to save settings: ' + (err.message || 'Unknown error') });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Failed to save settings' });
   }
 });
 
@@ -132,7 +133,7 @@ router.get('/system-info', authenticateToken, async (req: Request, res: Response
       },
     });
   } catch (err: any) {
-    res.status(500).json({ error: 'Failed to fetch system stats: ' + err.message });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Failed to fetch system stats' });
   }
 });
 
@@ -162,7 +163,7 @@ router.post('/purge-descriptors', authenticateToken, async (req: Request, res: R
 
     res.json({ message: 'All face descriptors successfully purged.' });
   } catch (err: any) {
-    res.status(500).json({ error: 'Failed to purge face descriptors: ' + err.message });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Failed to purge face descriptors' });
   }
 });
 
@@ -178,7 +179,7 @@ router.post('/purge-audit', authenticateToken, async (req: Request, res: Respons
       error: 'Compliance audit logs cannot be purged. Export and archive them instead.',
     });
   } catch (err: any) {
-    res.status(500).json({ error: 'Failed to purge audit logs: ' + err.message });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Failed to purge audit logs' });
   }
 });
 
@@ -198,7 +199,7 @@ router.get('/payroll-exports', authenticateToken, async (req: Request, res: Resp
 
     res.json(exports);
   } catch (err: any) {
-    res.status(500).json({ error: 'Failed to fetch payroll exports: ' + err.message });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Failed to fetch payroll exports' });
   }
 });
 
@@ -280,7 +281,7 @@ router.post('/payroll-exports', authenticateToken, async (req: Request, res: Res
       totalNet: generated.report.totalNet,
     });
   } catch (err: any) {
-    res.status(500).json({ error: 'Failed to record payroll export: ' + err.message });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Failed to record payroll export' });
   }
 });
 
@@ -318,7 +319,7 @@ router.post('/payroll-exports/:id/unfinalize', authenticateToken, async (req: Re
 
     res.json(updated);
   } catch (err: any) {
-    res.status(500).json({ error: 'Failed to unfinalize payroll: ' + err.message });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Failed to unfinalize payroll' });
   }
 });
 
@@ -357,7 +358,7 @@ router.get('/payroll-exports/:id/download', authenticateToken, async (req: Reque
 
     res.download(filepath, filename);
   } catch (err: any) {
-    res.status(500).json({ error: 'Download failed: ' + err.message });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Download failed' });
   }
 });
 
@@ -377,7 +378,7 @@ router.post('/regenerate-kiosk-token', authenticateToken, async (req: Request, r
     clearSettingsCache();
     res.json({ token });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Request failed' });
   }
 });
 
@@ -398,13 +399,16 @@ router.get('/kiosk-bootstrap', async (req: Request, res: Response) => {
     const token = await ensureKioskTokenSetting();
     res.json({ token });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to bootstrap kiosk token' });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Failed to bootstrap kiosk token' });
   }
 });
 
 // GET /api/settings/audit-export — JSON compliance archive
 router.get('/audit-export', authenticateToken, async (req: Request, res: Response) => {
   try {
+    if ((req as any).user?.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
     const settings = await getSettingsMap();
     if (settings.audit_export_enabled !== 'true') {
       return res.status(403).json({ error: 'Audit export disabled in settings' });
@@ -414,7 +418,7 @@ router.get('/audit-export', authenticateToken, async (req: Request, res: Respons
     res.setHeader('Content-Disposition', `attachment; filename="fams_audit_${Date.now()}.json"`);
     res.json({ exportedAt: new Date().toISOString(), residency: settings.audit_data_residency, logs });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Request failed' });
   }
 });
 
@@ -453,7 +457,7 @@ router.post('/factory-reset', authenticateToken, async (req: Request, res: Respo
 
     res.json({ message: 'Factory reset complete' });
   } catch (err: any) {
-    res.status(500).json({ error: 'Factory reset failed: ' + err.message });
+    logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Factory reset failed' });
   }
 });
 

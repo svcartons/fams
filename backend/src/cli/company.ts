@@ -5,7 +5,7 @@
  *   npm run company -- list | answers <id> | disable <id> | enable <id> | reset-password <username>
  * Passwords are asked for, or read from COMPANY_PASSWORD. Never pass one as an argument.
  */
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '../utils/passwords';
 import readline from 'readline';
 import prisma from '../db';
 import { createCompany } from '../core/createCompany';
@@ -57,11 +57,11 @@ async function setStatus(id: number, status: 'active' | 'disabled') {
 async function resetPassword(username: string) {
   const company = await companyForUsername(username);
   if (!company) throw new Error(`No company has the username "${username}"`);
-  const passwordHash = await bcrypt.hash(await askPassword(), 10);
+  const passwordHash = await hashPassword(await askPassword());
   await runAsCompany(company, async () => {
     const user = await prisma.user.findFirst({ where: { username: { equals: username, mode: 'insensitive' } } });
     if (!user) throw new Error(`"${username}" is not one of that company's users`);
-    await prisma.user.update({ where: { id: user.id }, data: { passwordHash, mfaEnabled: false, mfaSecret: null } });
+    await prisma.user.update({ where: { id: user.id }, data: { passwordHash, mfaEnabled: false, mfaSecret: null, sessionVersion: { increment: 1 } } });
     await prisma.auditLog.create({
       data: { actor: 'System', action: 'Password Reset (command)', target: user.username, details: 'Set by the FAMS owner', ipAddress: 'System' },
     });

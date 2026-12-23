@@ -66,7 +66,9 @@ try {
   assert.equal(await status('GET', '/festival', one.kiosk), 403);
   assert.equal(await status('GET', '/festival', null), 401);
   assert.equal(await status('GET', '/festival/question?employeeCode=W1', one.admin), 403, 'only a kiosk asks');
-  const supervisor = require('jsonwebtoken').sign({ id: 'x', username: 'sup', role: 'supervisor', company: 2 }, process.env.JWT_SECRET);
+  await one.db.user.create({ data: { username: 'sup1', name: 'Supervisor', role: 'supervisor', passwordHash: await require('bcryptjs').hash('sup-password-123', 4) } });
+  await ownerDatabase.login.create({ data: { username: 'sup1', companyId: (await one.db.user.findFirst({ where: { username: 'sup1' } })).companyId } });
+  const supervisor = (await call('POST', '/auth/login', null, { username: 'sup1', password: 'sup-password-123' })).body.token;
   assert.equal((await call('GET', '/festival', supervisor)).body.error, 'Admin access required');
 
   assert.equal(await status('POST', '/festival/plan', one.admin, { ...start, closedFrom: today }), 400);
