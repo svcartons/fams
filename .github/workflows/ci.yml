@@ -40,6 +40,7 @@ jobs:
       # Multi-company checks: each creates its own throwaway database through TEST_PG
       - run: npm run test:isolation
       - run: npm run test:security
+      - run: npm run test:settings
       - run: npm run test:public
       - run: npm run test:guessing
       - run: npm run test:shared

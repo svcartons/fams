@@ -2,6 +2,7 @@
 import { Router, Request, Response } from 'express';
 import { getIp } from '../../utils/helpers';
 import { authenticateToken } from '../../middleware/authMiddleware';
+import { factoryNetworkOnly } from './network';
 import { recordRefusedPunch } from './refusals';
 import { liveStatus, logPunch, recentEvents, syncPunches, workerToday, type PunchActor } from './service';
 
@@ -32,7 +33,7 @@ router.get('/live', authenticateToken, async (_req: Request, res: Response) => {
 });
 
 // POST /api/attendance - log a new attendance event
-router.post('/', authenticateToken, async (req: Request, res: Response) => {
+router.post('/', authenticateToken, factoryNetworkOnly, async (req: Request, res: Response) => {
   const result = await logPunch(req.body, actorOf(req));
   res.status(result.status).json(result.body);
 });
@@ -76,7 +77,7 @@ router.post('/liveness-failed', authenticateToken, async (req: Request, res: Res
   }
 });
 
-router.post('/bulk-sync', authenticateToken, async (req: Request, res: Response) => {
+router.post('/bulk-sync', authenticateToken, factoryNetworkOnly, async (req: Request, res: Response) => {
   const authUser = (req as any).user;
   if (authUser?.role !== 'terminal') {
     return res.status(403).json({ error: 'Only registered attendance terminals may bulk sync events' });

@@ -4,6 +4,7 @@ import prisma from './db';
 import { verifySession } from './core/session';
 import { companyOfToken } from './core/resolveCompany';
 import { companyKey, isMultiCompany, runAsCompany } from './core/tenant';
+import { twoStepRequired } from './middleware/authMiddleware';
 import { isAllowedOrigin } from './utils/allowedOrigins';
 import { logger } from './utils/logger';
 
@@ -73,6 +74,7 @@ export const initSocket = (server: HttpServer) => {
           username: true,
           role: true,
           sessionVersion: true,
+          mfaEnabled: true,
           worker: { select: { isActive: true } },
         },
       });
@@ -88,6 +90,9 @@ export const initSocket = (server: HttpServer) => {
       if (!['admin', 'hr', 'supervisor'].includes(user.role)) {
         return rejectAuth(next, 'insufficient_permissions', 'Insufficient permissions');
       }
+
+      const required = await (company ? runAsCompany(company, async () => await twoStepRequired()) : twoStepRequired());
+      if (required && !user.mfaEnabled) return rejectAuth(next, 'insufficient_permissions', 'Set up two-step sign-in first');
 
       socket.data.user = {
         id: user.id,

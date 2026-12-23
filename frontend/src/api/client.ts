@@ -60,6 +60,7 @@ async function fetchJson<T>(endpoint: string, options?: FetchJsonOptions): Promi
       }
     }
     const errorData = await response.json().catch(() => ({}));
+    if (errorData.code === 'TWO_STEP_SETUP') window.dispatchEvent(new Event('fams:two-step-setup'));
     const error = new Error(errorData.error || `Request failed with status ${response.status}`) as Error & {
       code?: string;
       status?: number;
@@ -705,7 +706,7 @@ export interface SystemSettings {
   sec_password_min_len?: string;
   sec_password_expiry?: string;
   sec_mfa_enabled?: string;
-  sec_ip_whitelist?: string;
+  sec_network_lock?: string;
   sec_session_log?: string;
   sec_force_https?: string;
   sec_cors_origin?: string;
@@ -791,6 +792,10 @@ export interface PayrollExportRecord {
 }
 
 export const getSettings = () => fetchJson<SystemSettings>('/settings');
+
+export type NetworkAddress = { address: string; network: string | null; at?: string };
+export const getNetworks = () =>
+  fetchJson<{ here: NetworkAddress; tablet: NetworkAddress | null; refused: NetworkAddress | null }>('/settings/networks');
 
 export const saveSettings = (data: SystemSettings) => fetchJson<any>('/settings', { method: 'PUT', body: JSON.stringify(data) });
 

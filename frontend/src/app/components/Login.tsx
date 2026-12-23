@@ -63,8 +63,7 @@ export function Login() {
       await new Promise((resolve) => window.setTimeout(resolve, 700));
     }
     login(data.user as any, data.token);
-    if (data.user.mfaEnrollmentSuggested) toast.message('Enable 2FA from Settings > My Profile.');
-    else toast.success('Welcome back');
+    if (!data.user.mfaEnrollmentSuggested) toast.success('Welcome back');
     navigate(getHomeRoute(data.user.role));
   }, [login, navigate]);
 

@@ -3,8 +3,10 @@ import prisma from '../../db';
 import { writeAuditLog } from '../../utils/audit';
 import { getSettingsMap } from '../../utils/settingsCache';
 import { sendWebhookNotification } from '../../utils/notifications';
-import { shiftEndAt } from '../../utils/shiftTimes';
-import { forgottenShifts, openShift } from './punchRules';
+import { buildPayrollSettings } from '../../utils/payrollRules';
+import { companyKey } from '../../core/tenant';
+import { shiftDateFor, shiftEndAt, shiftStartAt, shiftTimes } from '../../utils/shiftTimes';
+import { currentStatus, forgottenShifts, openShift } from './punchRules';
 import { checkoutState } from './service';
 
 export async function enforceSnapshotRetention(): Promise<void> {
@@ -65,6 +67,47 @@ export async function checkMissedPunches(now: Date = new Date()): Promise<void> 
       'notif_missed_punch',
       `⏰ **Missed Punch Alert**\n${shift.count} worker(s) still checked in after shift \`${shift.name}\` ended at ${shift.endTime}.`,
     );
+  }
+}
+
+/** Late arrivals get this long before a shift counts as short; after the second time it is old news. */
+const SHORT_FROM_MS = 30 * 60 * 1000;
+const SHORT_UNTIL_MS = 2 * 60 * 60 * 1000;
+const alreadyShort = new Set<string>();
+
+/** One alert per shift per day when, half an hour in, too few of the workers it needs have come. */
+export async function checkShortShifts(now: Date = new Date()): Promise<void> {
+  const settings = await getSettingsMap();
+  if (settings.notif_low_capacity !== 'true') return;
+  const pct = Number(settings.notif_capacity_pct) || 80;
+  const { weeklyOffDays, holidays } = buildPayrollSettings(settings);
+
+  const due = (await prisma.shift.findMany()).flatMap((shift) => {
+    const times = shiftTimes(shift);
+    const day = shiftDateFor(now, times);
+    const since = now.getTime() - shiftStartAt(day, times).getTime();
+    const off = holidays.includes(day) || weeklyOffDays.includes(new Date(`${day}T00:00:00Z`).getUTCDay());
+    const key = `${companyKey()}:${shift.id}:${day}`;
+    return shift.capacity > 0 && !off && since >= SHORT_FROM_MS && since <= SHORT_UNTIL_MS && !alreadyShort.has(key) ? [{ shift, day, key }] : [];
+  });
+  if (!due.length) return;
+
+  const workers = await prisma.worker.findMany({
+    where: { isActive: true, shiftId: { in: due.map((d) => d.shift.id) } },
+    include: {
+      attendanceEvents: {
+        where: { timestamp: { gte: new Date(now.getTime() - 48 * 60 * 60 * 1000), lte: now } },
+        orderBy: { timestamp: 'asc' },
+      },
+    },
+  });
+  for (const { shift, day, key } of due) {
+    const present = workers.filter((w) => w.shiftId === shift.id
+      && ['checked-in', 'tea-break', 'lunch-break'].includes(currentStatus(w.attendanceEvents, now, day, shift))).length;
+    if ((present / shift.capacity) * 100 >= pct) continue;
+    if (alreadyShort.size > 5000) alreadyShort.clear();
+    alreadyShort.add(key);
+    await sendWebhookNotification('notif_low_capacity', `📉 **Shift Short of Workers**\nShift \`${shift.name}\` has ${present} of ${shift.capacity} workers in.`);
   }
 }
 

@@ -204,12 +204,6 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
       },
     });
 
-    // Dispatch webhook alert for enrollment
-    sendWebhookNotification(
-      'notif_enrollment',
-      `👤 **New Worker Enrolled**\n• Name: \`${name}\`\n• Code: \`${employeeCode}\`\n• Department: \`${department}\`\n• Role: \`${role}\`\n• Added By: \`${actor}\``
-    ).catch(() => {});
-
     res.status(201).json(worker);
   } catch (err: any) {
     if (err.code === 'P2002') {
@@ -375,6 +369,9 @@ router.patch('/:id/face', authenticateToken, async (req: Request, res: Response)
         ipAddress: getIp(req),
       },
     });
+
+    const by = (req as any).user?.username || 'Supervisor';
+    sendWebhookNotification('notif_enrollment', `👤 **Face Registered**\n• Name: \`${existing.name}\`\n• Code: \`${existing.employeeCode}\`\n• By: \`${by}\``).catch(() => {});
 
     res.json({ message: 'Face descriptor and photo updated successfully', samples: descriptors.length });
   } catch (err) {
