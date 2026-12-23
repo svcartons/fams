@@ -43,14 +43,17 @@ export function findRecentPunch(workerId: string, at: Date, db: Prisma.Transacti
   });
 }
 
-/** Runs `fn` while no other punch for this worker is being decided. */
+/**
+ * Runs `fn` while no other punch for this worker is being decided. Do all of its work through `tx`:
+ * a query outside it is saved even when this fails, and takes four trips to the database, not one.
+ */
 export function withWorkerLock<T>(workerId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   return prisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${workerId}))`;
       return fn(tx);
     },
-    { maxWait: 10_000, timeout: 10_000 },
+    { maxWait: 10_000, timeout: 20_000 },
   );
 }
 
@@ -119,19 +122,19 @@ function logRefusal(actor: PunchActor, employeeCode: string, reason: string, occ
   });
 }
 
-const currentShiftOf = async (workerId: string) =>
-  (await prisma.worker.findUnique({ where: { id: workerId }, include: { shift: true } }))?.shift;
+const currentShiftOf = async (workerId: string, db: Prisma.TransactionClient) =>
+  (await db.worker.findUnique({ where: { id: workerId }, include: { shift: true } }))?.shift;
 
 /** Where a manual correction goes among the worker's punches, or why it does not fit. */
-export async function checkCorrection(workerId: string, eventType: string, at: Date) {
-  const events = await prisma.attendanceEvent.findMany({
+export async function checkCorrection(workerId: string, eventType: string, at: Date, db: Prisma.TransactionClient = prisma) {
+  const events = await db.attendanceEvent.findMany({
     where: { workerId, timestamp: { gte: new Date(at.getTime() - HISTORY_MS), lte: new Date(at.getTime() + DAY_MS) } },
     orderBy: { timestamp: 'asc' },
   });
-  const current = await currentShiftOf(workerId);
+  const current = await currentShiftOf(workerId, db);
   const nearest = async (side: 'lt' | 'gt') => {
     const reach = new Date(at.getTime() + (side === 'lt' ? -14 : 14) * DAY_MS);
-    const found = await prisma.attendanceEvent.findFirst({
+    const found = await db.attendanceEvent.findFirst({
       where: {
         workerId,
         eventType: 'checked-in',
@@ -155,11 +158,11 @@ type CheckIn = {
 };
 
 /** What a check-in still lacks: whether it has a check-out, one awaiting approval, and when its shift ends. */
-export async function checkoutState(checkIn: CheckIn) {
-  const times = eventShiftTimes(checkIn, await currentShiftOf(checkIn.workerId));
+export async function checkoutState(checkIn: CheckIn, db: Prisma.TransactionClient = prisma) {
+  const times = eventShiftTimes(checkIn, await currentShiftOf(checkIn.workerId, db));
   const workDate = checkIn.workDate ?? shiftDateFor(checkIn.timestamp, times);
   const deadline = checkoutDeadline(workDate, times);
-  const closed = await prisma.attendanceEvent.findFirst({
+  const closed = await db.attendanceEvent.findFirst({
     where: {
       workerId: checkIn.workerId,
       workDate: checkIn.workDate,
@@ -168,7 +171,7 @@ export async function checkoutState(checkIn: CheckIn) {
     },
     select: { id: true },
   });
-  const pending = await prisma.manualCorrection.findFirst({
+  const pending = await db.manualCorrection.findFirst({
     where: {
       workerId: checkIn.workerId,
       eventType: 'checked-out',
@@ -181,15 +184,15 @@ export async function checkoutState(checkIn: CheckIn) {
 }
 
 /** A check-out has been added at `at`: the shift it closes is no longer forgotten. */
-export async function resolveForgottenFlag(workerId: string, at: Date): Promise<void> {
-  const events = await prisma.attendanceEvent.findMany({
+export async function resolveForgottenFlag(workerId: string, at: Date, db: Prisma.TransactionClient = prisma): Promise<void> {
+  const events = await db.attendanceEvent.findMany({
     where: { workerId, timestamp: { gte: new Date(at.getTime() - HISTORY_MS), lt: at } },
     orderBy: { timestamp: 'asc' },
   });
-  const open = openShift(events, at, await currentShiftOf(workerId));
+  const open = openShift(events, at, await currentShiftOf(workerId, db));
   const opening = events.find((e) => e.timestamp.getTime() === open?.startedAt.getTime());
   if (!opening || !opening.reviewReasons?.split(',').includes('no_checkout')) return;
-  await prisma.attendanceEvent.update({ where: { id: opening.id }, data: withoutReason(opening.reviewReasons, 'no_checkout') });
+  await db.attendanceEvent.update({ where: { id: opening.id }, data: withoutReason(opening.reviewReasons, 'no_checkout') });
 }
 
 function emitWorkerScanned(worker: any, event: any, status: string) {

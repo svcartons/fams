@@ -27,7 +27,8 @@
     "test:security": "tsc && node scripts/e2e-security.mjs",
     "test:settings": "tsc && node scripts/e2e-settings.mjs",
     "test:public": "tsc && node scripts/e2e-public-security.mjs",
-    "test:guessing": "tsc && node scripts/e2e-guessing.mjs"
+    "test:guessing": "tsc && node scripts/e2e-guessing.mjs",
+    "test:corrections": "tsc && node scripts/e2e-corrections.mjs"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

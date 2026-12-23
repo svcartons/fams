@@ -1,6 +1,6 @@
 // A tab left open across an update reloads once into the new version, never in a loop.
 import assert from 'node:assert/strict';
-import { isStaleVersionError, reloadForNewVersion } from '../src/app/utils/staleVersion.ts';
+import { isReloading, isStaleVersionError, reloadForNewVersion } from '../src/app/utils/staleVersion.ts';
 
 assert.equal(isStaleVersionError(new TypeError('Failed to fetch dynamically imported module: https://x/assets/WorkerDirectory-CS4myan2.js')), true);
 assert.equal(isStaleVersionError(new TypeError('Importing a module script failed.')), true); // Safari
@@ -17,7 +17,9 @@ const store = memory();
 let reloads = 0;
 const reload = () => (reloads += 1);
 const t = 1_000_000;
+assert.equal(isReloading(), false);
 assert.equal(reloadForNewVersion(store, reload, t), true);
+assert.equal(isReloading(), true); // so the same failure is not also reported as a crash
 assert.equal(reloads, 1);
 // Fails again straight after the reload: a real problem, so no second reload
 assert.equal(reloadForNewVersion(store, reload, t + 5_000), false);

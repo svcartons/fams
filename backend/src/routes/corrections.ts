@@ -13,51 +13,52 @@ const router = Router();
 
 type PendingCorrection = Prisma.ManualCorrectionGetPayload<{ include: { worker: true } }>;
 
-/** Approves a pending correction: puts its punch into attendance, or says why it does not fit. */
-async function applyCorrection(existing: PendingCorrection, req: Request) {
+/**
+ * Approves a pending correction: puts its punch into attendance, or says why it does not fit.
+ * Run it inside withWorkerLock with that `tx`, so that all of it is saved or none of it.
+ */
+async function applyCorrection(
+  existing: PendingCorrection,
+  req: Request,
+  tx: Prisma.TransactionClient,
+  checked?: Awaited<ReturnType<typeof checkCorrection>>,
+) {
   const actor = (req as any).user;
   const eventTimestamp = existing.correctedTime || new Date();
-  const place = await checkCorrection(existing.workerId, existing.eventType, eventTimestamp);
+  const place = checked ?? (await checkCorrection(existing.workerId, existing.eventType, eventTimestamp, tx));
   if (!place.ok) return { ok: false as const, error: place.error };
 
-  // Start a transaction: Update status AND insert attendance event
-  const appliedEvent = await prisma.$transaction(async (tx) => {
-    await tx.manualCorrection.update({
-      where: { id: existing.id },
-      data: {
-        status: 'approved',
-        approverId: actor?.id,
-        decidedAt: new Date(),
-        afterSnapshot: JSON.stringify({ correctedTime: eventTimestamp.toISOString(), eventType: existing.eventType }),
-      },
-    });
-    return tx.attendanceEvent.create({
-      data: {
-        workerId: existing.workerId,
-        eventType: existing.eventType,
-        method: 'manual',
-        timestamp: eventTimestamp,
-        occurredAt: eventTimestamp,
-        receivedAt: new Date(),
-        actorId: actor?.id,
-        syncStatus: 'accepted',
-        // hourlyRate is deprecated
-        workDate: place.workDate,
-        shiftStart: place.shiftStart,
-        shiftEnd: place.shiftEnd,
-      }
-    });
+  const appliedEvent = await tx.attendanceEvent.create({
+    data: {
+      workerId: existing.workerId,
+      eventType: existing.eventType,
+      method: 'manual',
+      timestamp: eventTimestamp,
+      occurredAt: eventTimestamp,
+      receivedAt: new Date(),
+      actorId: actor?.id,
+      syncStatus: 'accepted',
+      // hourlyRate is deprecated
+      workDate: place.workDate,
+      shiftStart: place.shiftStart,
+      shiftEnd: place.shiftEnd,
+    },
   });
-
-  const correction = await prisma.manualCorrection.update({
+  const correction = await tx.manualCorrection.update({
     where: { id: existing.id },
-    data: { appliedEventId: appliedEvent.id },
+    data: {
+      status: 'approved',
+      approverId: actor?.id,
+      decidedAt: new Date(),
+      afterSnapshot: JSON.stringify({ correctedTime: eventTimestamp.toISOString(), eventType: existing.eventType }),
+      appliedEventId: appliedEvent.id,
+    },
     include: { worker: true },
   });
 
-  if (existing.eventType === 'checked-out') await resolveForgottenFlag(existing.workerId, eventTimestamp);
+  if (existing.eventType === 'checked-out') await resolveForgottenFlag(existing.workerId, eventTimestamp, tx);
 
-  await prisma.auditLog.create({
+  await tx.auditLog.create({
     data: {
       actor: actor?.username || 'Unknown',
       action: 'Correction Approved',
@@ -67,20 +68,23 @@ async function applyCorrection(existing: PendingCorrection, req: Request) {
     },
   });
 
+  return { ok: true as const, correction, at: eventTimestamp };
+}
+
+/** Tells the live screens, once the correction is saved for good. */
+function announce(correction: PendingCorrection, at: Date) {
   try {
     const { emitToCompany } = require('../socket');
     emitToCompany('worker_scanned', {
-      id: existing.worker.employeeCode,
-      name: existing.worker.name,
-      department: existing.worker.department,
-      role: existing.worker.role,
-      status: existing.eventType,
-      lastEvent: eventTimestamp.toISOString(),
+      id: correction.worker.employeeCode,
+      name: correction.worker.name,
+      department: correction.worker.department,
+      role: correction.worker.role,
+      status: correction.eventType,
+      lastEvent: at.toISOString(),
       method: 'manual',
     });
   } catch (_) {}
-
-  return { ok: true as const, correction };
 }
 
 // GET /api/corrections - get all corrections
@@ -122,7 +126,7 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
     const worker = await prisma.worker.findUnique({ where: workerCode(employeeCode) });
     if (!worker) return res.status(404).json({ error: 'Worker not found' });
 
-    const create = () => prisma.manualCorrection.create({
+    const create = (db: Prisma.TransactionClient = prisma) => db.manualCorrection.create({
       data: {
         workerId: worker.id,
         requestedBy: actor.username,
@@ -138,13 +142,13 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
       include: { worker: true },
     });
 
-    const logRequest = () => writeAuditLog({
+    const logRequest = (db?: Prisma.TransactionClient) => writeAuditLog({
       actor: actor.username,
       action: 'Correction Requested',
       target: `${worker.name} (${worker.employeeCode})`,
       details: `Requested ${eventType} correction: ${reason}`,
       ipAddress: getIp(req),
-    });
+    }, db);
 
     if (!closesEventId) {
       const correction = await create();
@@ -163,21 +167,22 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
     const at = correctedAt;
 
     // The lock stops two saves of the same card both going through
-    const result = await withWorkerLock(worker.id, async () => {
-      const state = await checkoutState(checkIn);
+    const result = await withWorkerLock(worker.id, async (tx) => {
+      const state = await checkoutState(checkIn, tx);
       if (!state.missing) return { status: 409, body: { error: 'This check-out has already been added' } };
       if (state.pending) return { status: 409, body: { error: 'A check-out is already waiting for approval' } };
       const problem = checkoutProblem(checkIn.timestamp, state.deadline, at, new Date());
       if (problem) return { status: 400, body: { error: problem } };
-      const place = await checkCorrection(worker.id, eventType, at);
+      const place = await checkCorrection(worker.id, eventType, at, tx);
       if (!place.ok) return { status: 400, body: { error: place.error } };
 
-      const correction = await create();
-      await logRequest();
+      const correction = await create(tx);
+      await logRequest(tx);
       if (!applyNow) return { status: 201, body: correction };
-      const applied = await applyCorrection(correction, req);
-      return applied.ok ? { status: 201, body: applied.correction } : { status: 400, body: { error: applied.error } };
+      const applied = await applyCorrection(correction, req, tx, place);
+      return applied.ok ? { status: 201, body: applied.correction, applied } : { status: 400, body: { error: applied.error } };
     });
+    if ('applied' in result && result.applied) announce(result.applied.correction, result.applied.at);
     res.status(result.status).json(result.body);
   } catch (err) {
     logger.error('correction not submitted', { message: (err as Error)?.message });
@@ -205,8 +210,14 @@ router.patch('/:id/approve', async (req: Request, res: Response) => {
       return res.status(400).json({ error: `Correction is already ${existing.status}` });
     }
 
-    const applied = await applyCorrection(existing, req);
+    const applied = await withWorkerLock(existing.workerId, async (tx) => {
+      // Approved or rejected by someone else since it was read above
+      const now = await tx.manualCorrection.findUnique({ where: { id: existing.id }, select: { status: true } });
+      if (now?.status !== 'pending') return { ok: false as const, error: `Correction is already ${now?.status ?? 'removed'}` };
+      return applyCorrection(existing, req, tx);
+    });
     if (!applied.ok) return res.status(400).json({ error: applied.error });
+    announce(applied.correction, applied.at);
 
     res.json(applied.correction);
   } catch (err) {
