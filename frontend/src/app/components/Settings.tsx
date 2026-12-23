@@ -9,6 +9,7 @@ import {
   Download,
   Users,
   AlertTriangle,
+  ChevronRight,
   CheckCircle2,
   Save,
   RotateCcw,
@@ -50,69 +51,38 @@ import {
   type PayrollExportRecord,
 } from "../../api/client";
 import { useAuth } from "../hooks/useAuth";
+import { useLocation, useNavigate } from "react-router";
+import { SETTINGS_GROUPS, sectionFromSearch, settingsHref, type SettingsSection } from "./settingsSections";
 import { PwaInstallButton } from "./PwaInstallButton";
 import { Avatar } from "./ui/PersonAvatar";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type Section =
-  | "profile"
-  | "operational"
-  | "shifts"
-  | "permissions"
-  | "ai_kiosk"
-  | "biometric"
-  | "security"
-  | "notifications"
-  | "payroll"
-  | "danger"
-  | "terminals";
+type Section = SettingsSection;
 
 interface NavGroup {
   label: string;
-  items: {
-    id: Section;
-    label: string;
-    icon: React.ReactNode;
-    badge?: string;
-    danger?: boolean;
-  }[];
+  items: { id: Section; label: string; icon: React.ReactNode; danger?: boolean }[];
 }
 
-const navGroups: NavGroup[] = [
-  {
-    label: "You",
-    items: [{ id: "profile", label: "My account", icon: <UserCircle size={16} /> }],
-  },
-  {
-    label: "Factory",
-    items: [
-      { id: "operational", label: "Hours and pay rules", icon: <Clock size={16} /> },
-      { id: "shifts", label: "Shifts", icon: <Layers size={16} /> },
-      { id: "payroll", label: "Salary", icon: <Download size={16} /> },
-    ],
-  },
-  {
-    label: "People",
-    items: [
-      { id: "permissions", label: "Supervisor access", icon: <Users size={16} /> },
-      { id: "security", label: "Sign-in and security", icon: <Shield size={16} /> },
-      { id: "notifications", label: "Alerts", icon: <Bell size={16} /> },
-    ],
-  },
-  {
-    label: "Entrance tablet",
-    items: [
-      { id: "terminals", label: "Set up a tablet", icon: <Smartphone size={16} /> },
-      { id: "ai_kiosk", label: "Face check", icon: <Camera size={16} /> },
-      { id: "biometric", label: "Face data", icon: <Fingerprint size={16} /> },
-    ],
-  },
-  {
-    label: "",
-    items: [{ id: "danger", label: "Delete data", icon: <AlertTriangle size={16} />, danger: true }],
-  },
-];
+const sectionIcons: Record<Section, React.ReactNode> = {
+  operational: <Clock size={16} />,
+  shifts: <Layers size={16} />,
+  payroll: <Download size={16} />,
+  terminals: <Smartphone size={16} />,
+  ai_kiosk: <Camera size={16} />,
+  biometric: <Fingerprint size={16} />,
+  permissions: <Users size={16} />,
+  security: <Shield size={16} />,
+  notifications: <Bell size={16} />,
+  profile: <UserCircle size={16} />,
+  danger: <AlertTriangle size={16} />,
+};
+
+const navGroups: NavGroup[] = SETTINGS_GROUPS.map((g) => ({
+  label: g.label,
+  items: g.items.map((i) => ({ ...i, icon: sectionIcons[i.id] })),
+}));
 
 const sectionMeta: Record<Section, string> = {
   profile: "Your name, password and two-step sign-in.",
@@ -2156,7 +2126,7 @@ function DangerSection({
               {!a.show ? (
                 <button
                   onClick={() => a.setShow(true)}
-                  className="px-4 py-2 text-xs font-bold text-[var(--danger)] border border-[color-mix(in_srgb,var(--danger)_25%,var(--border))] hover:bg-[color-mix(in_srgb,var(--danger)_6%,var(--surface))] bg-white rounded-[var(--radius)] transition-all cursor-pointer whitespace-nowrap shrink-0 sm:self-center"
+                  className="fams-danger-action px-4 py-2 text-xs font-bold text-[var(--danger)] border border-[color-mix(in_srgb,var(--danger)_25%,var(--border))] hover:bg-[color-mix(in_srgb,var(--danger)_6%,var(--surface))] bg-white rounded-[var(--radius)] transition-all cursor-pointer whitespace-nowrap shrink-0 sm:self-center"
                 >
                   {a.buttonLabel}
                 </button>
@@ -2289,7 +2259,11 @@ function TerminalsSection() {
 export function Settings() {
   const { user: currentUser, logout, updateUser: updateAuthUser } = useAuth();
 
-  const [active, setActive] = useState<Section>("profile");
+  // The open section lives in the address, so the main menu can link to each one
+  const location = useLocation();
+  const navigate = useNavigate();
+  const active: Section = sectionFromSearch(location.search);
+  const setActive = (id: Section) => navigate(settingsHref(id));
   const [settings, setSettings] = useState<SystemSettings>({
     teaBreakDuration: "15",
     lunchBreakDuration: "30",
@@ -2436,6 +2410,7 @@ export function Settings() {
   const activeItem = navGroups
     .flatMap((g) => g.items)
     .find((i) => i.id === active)!;
+  const activeGroup = navGroups.find((g) => g.items.some((i) => i.id === active))!.label;
   const showSaveButton =
     active !== "danger" &&
     active !== "profile" &&
@@ -2451,10 +2426,9 @@ export function Settings() {
         >
           <div className="fams-settings-nav-head">
             <p className="fams-settings-nav-head-title">Settings</p>
-            <p className="fams-settings-nav-head-sub">For your factory</p>
           </div>
 
-          <nav className="fams-settings-nav-scroll">
+          <nav className="fams-settings-nav-scroll" aria-label="Settings sections">
             {navGroups.map((group) => (
               <div key={group.label} className="fams-settings-nav-group">
                 {group.label && <p className="fams-settings-nav-group-label">{group.label}</p>}
@@ -2465,15 +2439,12 @@ export function Settings() {
                     onClick={() => setActive(item.id)}
                     className="fams-settings-nav-item"
                     data-active={active === item.id}
+                    aria-current={active === item.id ? "page" : undefined}
                     data-danger={item.danger || undefined}
+                    ref={active === item.id ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
                   >
                     <span className="fams-settings-nav-icon">{item.icon}</span>
                     <span className="flex-1 truncate">{item.label}</span>
-                    {item.badge && (
-                      <span className="fams-settings-nav-badge">
-                        {item.badge}
-                      </span>
-                    )}
                   </button>
                 ))}
               </div>
@@ -2486,6 +2457,7 @@ export function Settings() {
           <div id="settings-card" className="fams-settings-content">
             <div className="fams-settings-hero">
               <div className="min-w-0">
+                <p className="fams-settings-crumb">Settings<ChevronRight size={14} aria-hidden="true" />{activeGroup}</p>
                 <h1 className="fams-settings-hero-title">{activeItem.label}</h1>
                 <p className="fams-settings-hero-desc">{sectionMeta[active]}</p>
               </div>
