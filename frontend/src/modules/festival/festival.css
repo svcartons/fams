@@ -1,0 +1,56 @@
+/* Festival plan screen */
+.fams-fp-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; align-items: end; padding: 20px; }
+.fams-fp-form .fams-btn { justify-self: start; }
+.fams-fp-error { grid-column: 1 / -1; font-size: 13.5px; color: var(--danger); }
+.fams-fp-lead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 40px; margin-bottom: 18px; padding: 22px 20px; }
+.fams-fp-lead h2 { font-size: 22px; line-height: 1.3; font-weight: 650; letter-spacing: -.015em; }
+.fams-fp-lead p { margin-top: 6px; font-size: 14px; color: var(--muted); }
+.fams-fp-need { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.fams-fp-need div { display: flex; align-items: center; gap: 6px; }
+.fams-fp-need button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #eef0f4; color: var(--text); cursor: pointer; }
+.fams-fp-need button:hover:not(:disabled) { background: #e3e6ed; }
+.fams-fp-need button:disabled { opacity: .45; cursor: default; }
+.fams-fp-need svg { width: 18px; height: 18px; }
+.fams-fp-need button:focus-visible, .fams-fp-day:focus-visible, .fams-fp-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fams-fp-need output { min-width: 44px; text-align: center; font-size: 22px; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
+.fams-card-header:has(.fams-fp-legend) { flex-wrap: wrap; gap: 8px 24px; }
+.fams-fp-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.fams-fp-legend i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+.fams-fp-legend .is-ok, .fams-fp-bars .is-ok { background: #93b4f5; }
+.fams-fp-legend .is-low, .fams-fp-bars .is-low { background: #f0a04b; }
+.fams-fp-legend .is-maybe, .fams-fp-bars .is-maybe { background: repeating-linear-gradient(45deg, #cbd2df 0 3px, #eef1f5 3px 6px); }
+.fams-fp-scroll { overflow-x: auto; padding: 14px 16px 10px; }
+.fams-fp-chart { --fp-labels: 48px; position: relative; display: flex; gap: 5px; min-width: max-content; }
+.fams-fp-day { flex: 1 0 44px; border-radius: 10px; background: none; color: var(--text); text-align: center; }
+button.fams-fp-day { cursor: pointer; }
+button.fams-fp-day:hover { background: var(--gray-50); }
+.fams-fp-day[aria-pressed='true'] { background: var(--accent-soft); }
+.fams-fp-bars { display: flex; flex-direction: column; justify-content: flex-end; height: 172px; padding: 0 6px; font-size: 11.5px; color: var(--muted); }
+.fams-fp-bars i { display: flex; align-items: flex-end; justify-content: center; flex-shrink: 0; font-style: normal; font-size: 13px; font-weight: 650; line-height: 22px; color: var(--text); font-variant-numeric: tabular-nums; }
+.fams-fp-bars i:first-of-type { border-radius: 5px 5px 0 0; }
+.fams-fp-day small { display: block; height: var(--fp-labels); padding-top: 6px; font-size: 11.5px; line-height: 1.35; color: var(--muted); }
+.fams-fp-line { position: absolute; left: 0; right: 0; height: 0; box-sizing: content-box; border-top: 2px dashed #475569; pointer-events: none; }
+.fams-fp-line span { position: sticky; left: 0; float: left; padding: 1px 8px; border-radius: 999px; background: #475569; color: #fff; font-size: 11.5px; transform: translateY(-55%); }
+.fams-fp-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.fams-fp-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; border-bottom: 1px solid #eef1f5; font-size: 14px; }
+.fams-fp-list li:last-child { border-bottom: 0; }
+.fams-fp-list small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+.fams-fp-list small b { font-weight: 600; color: #b45309; }
+.fams-fp-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.fams-fp-actions select { width: 150px; }
+.fams-fp-actions a { text-decoration: none; }
+.fams-fp-nophone { font-size: 12.5px; color: var(--muted); }
+.fams-fp-depts { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 12px 20px; border-bottom: 1px solid #eef1f5; font-size: 13px; color: var(--muted); }
+.fams-fp-depts b { color: var(--text); }
+.fams-fp-empty { padding: 22px 20px; font-size: 14px; color: var(--muted); }
+.fams-fp-going { display: flex; gap: 24px; margin-bottom: 16px; font-size: 14px; }
+.fams-fp-going legend { margin-bottom: 8px; font-weight: 600; }
+.fams-fp-going label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.fams-fp-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 900px) { .fams-fp-two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .fams-fp-list li { padding-inline: 14px; }
+  .fams-fp-list .is-late { flex-direction: column; align-items: stretch; }
+  .fams-fp-actions > * { flex: 1; }
+  .fams-fp-dates { grid-template-columns: minmax(0, 1fr); }
+}

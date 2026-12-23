@@ -27,6 +27,8 @@ import { KioskChrome } from './components/KioskChrome';
 import { PairingScreen } from './components/PairingScreen';
 import { StatusScreen } from './components/StatusScreen';
 import { LiveStage } from './components/LiveStage';
+import { FestivalQuestion } from './components/FestivalQuestion';
+import { useFestivalQuestion } from './useFestivalQuestion';
 
 const FACE_REFRESH_MS = 7 * 60 * 1000;
 const REVOKED = 'Kiosk token was regenerated or revoked. Unlock this device again.';
@@ -41,7 +43,7 @@ export function KioskPage() {
   const runtimeRef = useRef<KioskRuntimeSettings>(defaultRuntime);
   const faceMatcherRef = useRef<faceapi.FaceMatcher | null>(null);
   const nameByCodeRef = useRef<Map<string, string>>(new Map());
-  const resetTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const statusRef = useRef<KioskStatus>('loading');
   const initStartedRef = useRef(false);
 
@@ -61,22 +63,22 @@ export function KioskPage() {
     runtimeRef.current = runtime;
   }, [runtime]);
 
+  /** Only the newest reset runs, so one worker's timer never cuts the next one's screen short. */
   const scheduleReset = useCallback((fn: () => void, ms: number) => {
-    const id = setTimeout(fn, ms);
-    resetTimersRef.current.push(id);
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    resetTimerRef.current = setTimeout(fn, ms);
   }, []);
 
   useEffect(
     () => () => {
-      resetTimersRef.current.forEach(clearTimeout);
-      resetTimersRef.current = [];
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
     },
     []
   );
 
   const { online, pendingCount, heldCount, rejected, refreshPendingCount, sync: syncOfflineQueue } = useOfflineSync({
     enabled: runtime.offlineMode,
-    polling: ['scanning', 'challenge', 'sleeping', 'processing', 'success', 'offline', 'duplicate', 'scan_failed'].includes(status),
+    polling: ['scanning', 'challenge', 'sleeping', 'processing', 'success', 'question', 'offline', 'duplicate', 'scan_failed'].includes(status),
     onAuthFailure: () => forceRePair(REVOKED),
   });
 
@@ -93,6 +95,7 @@ export function KioskPage() {
     forceRePair: (reason) => forceRePair(reason),
     refreshPendingCount,
     resumeAfter: (ms) => resumeAfter(ms),
+    onCheckedIn: (employeeCode) => festival.checkedIn(employeeCode),
     releaseHold: () => scan.resetHold(),
   });
 
@@ -177,6 +180,8 @@ export function KioskPage() {
     },
     [scheduleReset]
   );
+
+  const festival = useFestivalQuestion({ statusRef, lastActivityRef, setStatus, setMessage, resumeAfter });
 
   const applyRoster = useCallback((descriptors: RosterEntry[], threshold: number) => {
     const { matcher, names } = buildMatcher(descriptors, threshold);
@@ -289,7 +294,7 @@ export function KioskPage() {
 
   // Periodic face roster refresh
   useEffect(() => {
-    if (!['scanning', 'challenge', 'sleeping', 'processing', 'success', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(status)) {
+    if (!['scanning', 'challenge', 'sleeping', 'processing', 'success', 'question', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(status)) {
       return;
     }
     const id = setInterval(async () => {
@@ -359,6 +364,12 @@ export function KioskPage() {
       readout={punch.readout}
       onSleepTap={onSleepTap}
       onWake={wake}
+      onChangeAnswer={festival.answered ? festival.open : undefined}
+      question={
+        status === 'question' && festival.question ? (
+          <FestivalQuestion key={festival.question.employeeCode} workerName={workerName} question={festival.question} onDone={festival.done} />
+        ) : null
+      }
     />
   );
 }

@@ -44,6 +44,8 @@ const TERMINAL_ROUTES = new Set([
   'POST /api/attendance',
   'POST /api/attendance/bulk-sync',
   'POST /api/attendance/liveness-failed',
+  'GET /api/festival/question',
+  'POST /api/festival/answer',
 ]);
 
 export function isTerminalRouteAllowed(method: string, originalUrl: string): boolean {

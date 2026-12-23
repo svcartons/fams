@@ -15,6 +15,8 @@ for (const [method, url] of [
   ['POST', '/api/attendance/bulk-sync'],
   ['POST', '/api/attendance/bulk-sync?x=1'],
   ['POST', '/api/attendance/liveness-failed'],
+  ['GET', '/api/festival/question?employeeCode=W1'],
+  ['POST', '/api/festival/answer'],
 ]) assert.equal(isTerminalRouteAllowed(method, url), true, `${method} ${url}`);
 
 for (const [method, url] of [
@@ -33,6 +35,9 @@ for (const [method, url] of [
   ['GET', '/api/attendance/bulk-sync'],
   ['GET', '/api/attendance/liveness-failed'],
   ['GET', '/api/review'],
+  ['GET', '/api/festival'],
+  ['POST', '/api/festival/plan'],
+  ['PUT', '/api/festival/plan/x/workers/W1'],
   ['POST', '/api/review/x/accept'],
   ['POST', '/api/terminals/heartbeat'],
   ['GET', '/api/terminals/sync-pack'],

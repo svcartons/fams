@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
-import { LayoutDashboard, Users, FileText, Edit, ScrollText, Settings, LogOut, MoreHorizontal, X, ScanFace, MessageSquareWarning } from 'lucide-react';
+import { CalendarDays, LayoutDashboard, Users, FileText, Edit, ScrollText, Settings, LogOut, MoreHorizontal, X, ScanFace, MessageSquareWarning } from 'lucide-react';
 import { ReportProblem } from './ReportProblem';
 import { useAuth } from '../hooks/useAuth';
 import { getCorrectionCount } from '../../api/client';
@@ -16,6 +16,7 @@ const SUPERVISOR_NAV = [
 const REVIEW_NAV = { to: '/review', label: 'Review', icon: ScanFace } as const;
 
 const ADMIN_EXTRA = [
+  { to: '/festival', label: 'Festival plan', icon: CalendarDays },
   { to: '/audit', label: 'Audit log', icon: ScrollText },
   { to: '/settings', label: 'Settings', icon: Settings },
 ] as const;
@@ -114,6 +115,8 @@ export function Navigation() {
           ? 'Corrections'
           : location.pathname === '/review'
             ? 'Punch review'
+          : location.pathname === '/festival'
+            ? 'Festival plan'
           : location.pathname === '/audit'
             ? 'Audit log'
             : location.pathname === '/settings'

@@ -8,5 +8,9 @@ export {
   kioskGooglePair,
   kioskUnlock,
   getGoogleClientId,
+  getFestivalQuestion,
+  answerFestivalQuestion,
+  type FestivalAnswer,
+  type FestivalQuestion as FestivalQuestionData,
   type SystemSettings,
 } from '../../api/client';

@@ -16,11 +16,14 @@ type Props = {
   readout: string[];
   onSleepTap(e: PointerEvent<HTMLDivElement>): void;
   onWake(): void;
+  /** Set when the worker already answered the festival question */
+  onChangeAnswer?(): void;
+  question: ReactNode;
 };
 
 /** Keeps the <video> mounted across scanning, results and sleep. */
 export const LiveStage = forwardRef<HTMLVideoElement, Props>(function LiveStage(
-  { chrome, status, message, workerName, clock, challenge, photoRetentionDays, readout, onSleepTap, onWake },
+  { chrome, status, message, workerName, clock, challenge, photoRetentionDays, readout, onSleepTap, onWake, onChangeAnswer, question },
   videoRef
 ) {
   const feedback =
@@ -77,8 +80,15 @@ export const LiveStage = forwardRef<HTMLVideoElement, Props>(function LiveStage(
             )}
             {workerName && feedback !== 'multiface' && feedback !== 'scan_failed' && <h1 className="fams-kiosk-name">{workerName}</h1>}
             <p className="fams-kiosk-message">{message}</p>
+            {feedback === 'success' && onChangeAnswer && (
+              <button type="button" className="fams-kiosk-change" onClick={onChangeAnswer}>
+                Change festival dates
+              </button>
+            )}
           </div>
         )}
+
+        {question}
       </div>
     </div>
   );

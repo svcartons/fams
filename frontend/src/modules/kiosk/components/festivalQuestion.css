@@ -1,0 +1,37 @@
+/* The festival question on the kiosk: large targets, for one quick answer in a queue */
+.fams-fq { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; padding: 22px clamp(18px, 5vw, 56px) max(22px, env(safe-area-inset-bottom)); background: var(--surface); color: var(--text); }
+.fams-fq button { cursor: pointer; }
+.fams-fq button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.fams-fq button:disabled { opacity: .6; cursor: default; }
+.fams-fq-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.fams-fq-who { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; color: #047857; }
+.fams-fq-who svg { width: 20px; height: 20px; }
+.fams-fq-langs { display: flex; flex-wrap: wrap; gap: 6px; }
+.fams-fq-langs button, .fams-fq-listen { min-height: 48px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 16px; }
+.fams-fq-langs button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fams-fq-listen { border-color: transparent; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.fams-fq-body { width: 100%; max-width: 860px; margin: auto; padding: 20px 0; text-align: center; }
+.fams-fq-name { margin-bottom: 6px; font-size: 18px; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
+.fams-fq h1 { margin-bottom: 26px; font-size: clamp(27px, 4.4vw, 44px); line-height: 1.25; font-weight: 700; text-wrap: balance; }
+.fams-fq h1:focus { outline: none; }
+.fams-fq-choices, .fams-fq-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.fams-fq-choices button { min-height: 112px; padding: 14px 18px; border: 2px solid var(--border); border-radius: 18px; background: #eef0f4; font-size: clamp(20px, 2.6vw, 27px); font-weight: 600; }
+.fams-fq-choices .is-main { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fams-fq-link { min-height: 56px; margin-top: 16px; padding: 0 26px; border: 0; border-radius: 999px; background: none; color: var(--accent); font-size: 19px; font-weight: 600; }
+.fams-fq-days { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.fams-fq-days button { display: grid; place-content: center; gap: 1px; min-height: 82px; padding: 6px 2px; border: 2px solid var(--border); border-radius: 14px; background: var(--surface); }
+.fams-fq-days b { font-size: 27px; line-height: 1.1; }
+.fams-fq-days span { font-size: 14px; color: var(--muted); }
+.fams-fq-sum { margin-bottom: 18px; }
+.fams-fq-sum div { padding: 18px; border-radius: 18px; background: var(--accent-soft); }
+.fams-fq-sum dt { margin-bottom: 6px; font-size: 17px; color: var(--muted); }
+.fams-fq-sum dd { font-size: clamp(21px, 3vw, 31px); font-weight: 700; }
+.fams-fq-failed { margin-top: 16px; font-size: 18px; font-weight: 600; color: var(--danger); }
+.fams-fq-note { text-align: center; font-size: 16px; color: var(--muted); }
+.fams-kiosk-change { min-height: 52px; margin-top: 24px; padding: 0 24px; border: 2px solid rgb(255 255 255 / .7); border-radius: 999px; background: transparent; color: #fff; font-size: 17px; font-weight: 600; cursor: pointer; }
+@media (max-width: 640px) {
+  .fams-fq-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fams-fq-choices, .fams-fq-sum { grid-template-columns: minmax(0, 1fr); }
+  .fams-fq-choices button { min-height: 84px; }
+  .fams-fq-sum div { padding: 12px; }
+}
