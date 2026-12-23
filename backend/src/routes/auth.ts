@@ -2,13 +2,13 @@ import { Router, Request, Response } from 'express';
 import prisma, { settingKey } from '../db';
 import { companyKey, currentCompany, hasDatabase, isMultiCompany } from '../core/tenant';
 import { releaseUsername, reserveUsername } from '../core/registry';
-import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import { authenticateToken, clearSessionCookie, endAllSessions, forgetSessionNumber, getRequestToken, sessionIsCurrent, setSessionCookie } from '../middleware/authMiddleware';
 import { verifySession } from '../core/session';
 import { getIp } from '../utils/helpers';
-import { LoginLockout } from '../utils/loginLockout';
+import { guessDelayMs, LoginLockout } from '../utils/loginLockout';
+import { hashPassword, needsStrongerHash, passwordMatches } from '../utils/passwords';
 import { getSettingsMap } from '../utils/settingsCache';
 import { sendWebhookNotification } from '../utils/notifications';
 import { generateTotpSecret, verifyTotp } from '../utils/totp';
@@ -49,26 +49,19 @@ async function isOrgMfaEnabled(): Promise<boolean> {
   }
 }
 
-/** When the user has MFA enrolled, require a valid TOTP before issuing a session. */
-/** Returns false when no MFA response was sent, else why the request was stopped. */
-function enforceEnrolledMfa(
-  res: Response,
-  user: { mfaEnabled?: boolean; mfaSecret?: string | null },
-  otp: unknown
-): false | 'required' | 'invalid' {
+/** When the user has MFA enrolled, a valid code is needed before a session. False when all is well. */
+function checkEnrolledMfa(user: { mfaEnabled?: boolean; mfaSecret?: string | null }, otp: unknown): false | 'required' | 'invalid' {
   if (!user.mfaEnabled) return false;
-  if (!otp) {
-    res.status(401).json({
-      error: 'MFA_REQUIRED: Enter your authenticator code',
-      code: 'MFA_REQUIRED',
-    });
-    return 'required';
-  }
-  if (!user.mfaSecret || !verifyTotp(user.mfaSecret, String(otp))) {
-    res.status(401).json({ error: 'Invalid authenticator code', code: 'MFA_INVALID' });
-    return 'invalid';
-  }
-  return false;
+  if (!otp) return 'required';
+  return user.mfaSecret && verifyTotp(user.mfaSecret, String(otp)) ? false : 'invalid';
+}
+
+function refuseMfa(res: Response, why: 'required' | 'invalid') {
+  return res.status(401).json(
+    why === 'required'
+      ? { error: 'MFA_REQUIRED: Enter your authenticator code', code: 'MFA_REQUIRED' }
+      : { error: 'Invalid authenticator code', code: 'MFA_INVALID' }
+  );
 }
 
 /** Signs a session for the user and sets its cookie. */
@@ -156,6 +149,56 @@ async function lockoutSettings(): Promise<{ maxAttempts: number; durationMins: n
   }
 }
 
+/**
+ * Every guess at a password or a code goes through here: counted per account, refused once
+ * locked, and answered more slowly each time it is wrong. Returns null after refusing.
+ */
+async function startGuess(res: Response, keys: string[]) {
+  const { maxAttempts, durationMins } = await lockoutSettings();
+  if (!loginLockout.start(keys, maxAttempts)) {
+    const lockedMs = loginLockout.lockedForMs(keys);
+    res.status(429).json({
+      error: lockedMs > 0
+        ? `Too many failed attempts. Try again in ${Math.ceil(lockedMs / 60000)} minutes.`
+        : 'Too many attempts at once. Try again in a moment.',
+    });
+    return null;
+  }
+  let held = true;
+  const finish = () => {
+    if (held) loginLockout.finish(keys);
+    held = false;
+  };
+  return {
+    wrong: async (): Promise<{ count: number; maxAttempts: number }> => {
+      const count = loginLockout.recordFailure(keys, maxAttempts, durationMins * 60 * 1000);
+      // Now it counts as a failure, so it must not also count as being checked during the wait
+      finish();
+      await new Promise((resolve) => setTimeout(resolve, guessDelayMs(count)));
+      return { count, maxAttempts };
+    },
+    right: () => loginLockout.clear(keys),
+    finish,
+  };
+}
+
+/** Someone already signed in, proving who they are again. Kept apart from sign-in, so it cannot lock them out of that. */
+const confirmKeys = (userId: unknown) => [`confirm:${String(userId)}`];
+
+/** Passwords stored at a lower cost are stored again at today's, the next time they are typed. */
+async function strengthenHash(user: { id: string; passwordHash: string | null }, password: string): Promise<void> {
+  if (!user.passwordHash || !needsStrongerHash(user.passwordHash)) return;
+  try {
+    // Only if it is still the same password: it may have been changed meanwhile
+    await prisma.user.updateMany({
+      where: { id: user.id, passwordHash: user.passwordHash },
+      data: { passwordHash: await hashPassword(password) },
+    });
+  } catch (err) {
+    console.error('[Password Upgrade]', (err as Error)?.message);
+  }
+}
+
 // Helper for basic URL sanitization
 const isValidUrl = (url?: string) => {
   if (!url || url.trim() === '') return true;
@@ -177,18 +220,14 @@ const validatePasswordLength = async (password: string): Promise<{ isValid: bool
 router.post('/login', async (req: Request, res: Response) => {
   const ip = getIp(req);
   const { username, password, otp } = req.body || {};
-  const keys = LoginLockout.keysFor(ip, username);
-
-  const lockedMs = loginLockout.lockedForMs(keys);
-  if (lockedMs > 0) {
-    return res.status(429).json({
-      error: `Too many failed attempts. Try again in ${Math.ceil(lockedMs / 60000)} minutes.`,
-    });
+  if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
+    return res.status(400).json({ error: 'Username and password required' });
   }
 
-  const recordFailure = async () => {
-    const { maxAttempts, durationMins } = await lockoutSettings();
-    const count = loginLockout.recordFailure(keys, maxAttempts, durationMins * 60 * 1000);
+  const guess = await startGuess(res, LoginLockout.keysFor(ip, username));
+  if (!guess) return;
+  const wrong = async () => {
+    const { count, maxAttempts } = await guess.wrong();
     // An unknown username belongs to no company, so there is nobody to alert
     if (hasDatabase()) sendWebhookNotification(
       'notif_login_failed',
@@ -197,32 +236,24 @@ router.post('/login', async (req: Request, res: Response) => {
   };
 
   try {
-    if (!username || !password) {
-      return res.status(400).json({ error: 'Username and password required' });
-    }
-
     // A username no company has fails exactly like a wrong password
     const user = hasDatabase() ? await prisma.user.findUnique({ where: { username } }) : null;
-
-    // Check if user exists and password is valid (Google-only accounts have no password)
-    let isValid = false;
-    if (user?.passwordHash) {
-      isValid = await bcrypt.compare(password, user.passwordHash);
-    }
-
-    if (!isValid) {
-      await recordFailure();
+    if (!(await passwordMatches(password, user?.passwordHash))) {
+      await wrong();
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    const mfa = enforceEnrolledMfa(res, user!, otp);
-    if (mfa === 'invalid') await recordFailure();
-    if (mfa) return;
+    const mfa = checkEnrolledMfa(user!, otp);
+    if (mfa === 'invalid') await wrong();
+    if (mfa) return refuseMfa(res, mfa);
 
-    loginLockout.clear(keys);
+    guess.right();
+    await strengthenHash(user!, password);
     return await issueAuthResponse(res, user!);
   } catch (err) {
     res.status(500).json({ error: 'Login failed' });
+  } finally {
+    guess.finish();
   }
 });
 
@@ -234,31 +265,23 @@ router.post('/kiosk-unlock', async (req: Request, res: Response) => {
   if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
     return res.status(400).json({ error: 'Username and password required' });
   }
-  const keys = LoginLockout.keysFor(ip, username);
-  const lockedMs = loginLockout.lockedForMs(keys);
-  if (lockedMs > 0) {
-    return res.status(429).json({ error: `Too many failed attempts. Try again in ${Math.ceil(lockedMs / 60000)} minutes.` });
-  }
+  const guess = await startGuess(res, LoginLockout.keysFor(ip, username));
+  if (!guess) return;
 
   try {
     const user = hasDatabase() ? await prisma.user.findUnique({ where: { username } }) : null;
-    const isValid = !!user?.passwordHash && (await bcrypt.compare(password, user.passwordHash));
-    const fail = async () => {
-      const { maxAttempts, durationMins } = await lockoutSettings();
-      loginLockout.recordFailure(keys, maxAttempts, durationMins * 60 * 1000);
-    };
-    if (!isValid) {
-      await fail();
+    if (!(await passwordMatches(password, user?.passwordHash))) {
+      await guess.wrong();
       return res.status(401).json({ error: 'Invalid credentials' });
     }
-    const mfa = enforceEnrolledMfa(res, user!, otp);
-    if (mfa === 'invalid') await fail();
-    if (mfa) return;
+    const mfa = checkEnrolledMfa(user!, otp);
+    if (mfa === 'invalid') await guess.wrong();
+    if (mfa) return refuseMfa(res, mfa);
     if (user!.role !== 'admin') {
       return res.status(403).json({ error: 'Only the company admin can set up a kiosk' });
     }
 
-    loginLockout.clear(keys);
+    guess.right();
     const token = await ensureKioskTokenSetting();
     await prisma.auditLog.create({
       data: { actor: user!.username, action: 'Kiosk Unlocked', target: 'Kiosk', details: 'Device set up by company sign-in', ipAddress: ip },
@@ -266,6 +289,8 @@ router.post('/kiosk-unlock', async (req: Request, res: Response) => {
     return res.json({ token, companyName: currentCompany()?.name });
   } catch (err) {
     return res.status(500).json({ error: 'Kiosk setup failed' });
+  } finally {
+    guess.finish();
   }
 });
 
@@ -389,7 +414,16 @@ router.post('/google', async (req: Request, res: Response) => {
       return res.status(403).json({ error: 'This Google account is not authorized for FAMS' });
     }
 
-    if (enforceEnrolledMfa(res, user, otp)) return;
+    const guess = await startGuess(res, confirmKeys(user.id));
+    if (!guess) return;
+    try {
+      const mfa = checkEnrolledMfa(user, otp);
+      if (mfa === 'invalid') await guess.wrong();
+      if (mfa) return refuseMfa(res, mfa);
+      guess.right();
+    } finally {
+      guess.finish();
+    }
 
     return await issueAuthResponse(res, user);
   } catch (err: any) {
@@ -534,6 +568,11 @@ router.post('/mfa/setup', authenticateToken, async (req: Request, res: Response)
     if (!['admin', 'hr', 'supervisor'].includes(authUser?.role)) {
       return res.status(403).json({ error: 'MFA setup requires a privileged user' });
     }
+    // Starting again replaces the secret and switches two-step off, so it needs the code first
+    const current = await prisma.user.findUnique({ where: { id: authUser.id }, select: { mfaEnabled: true } });
+    if (current?.mfaEnabled) {
+      return res.status(409).json({ error: 'Two-step sign-in is already on. Turn it off first.' });
+    }
     const secret = generateTotpSecret();
     await prisma.user.update({ where: { id: authUser.id }, data: { mfaSecret: secret, mfaEnabled: false } });
     const issuer = encodeURIComponent('FAMS');
@@ -566,8 +605,18 @@ router.post('/mfa/disable', authenticateToken, async (req: Request, res: Respons
     // A stolen session alone must not strip two-step sign-in: ask for a current code
     const user = await prisma.user.findUnique({ where: { id: String(authUser.id) } });
     if (!user) return res.status(404).json({ error: 'User not found' });
-    if (user.mfaEnabled && user.mfaSecret && !verifyTotp(user.mfaSecret, String(req.body?.otp ?? ''))) {
-      return res.status(401).json({ error: 'Invalid authenticator code', code: 'MFA_INVALID' });
+    if (user.mfaEnabled && user.mfaSecret) {
+      const guess = await startGuess(res, confirmKeys(user.id));
+      if (!guess) return;
+      try {
+        if (!verifyTotp(user.mfaSecret, String(req.body?.otp ?? ''))) {
+          await guess.wrong();
+          return refuseMfa(res, 'invalid');
+        }
+        guess.right();
+      } finally {
+        guess.finish();
+      }
     }
     await prisma.user.update({ where: { id: authUser.id }, data: { mfaEnabled: false, mfaSecret: null } });
     res.json({ message: 'MFA disabled' });
@@ -607,14 +656,20 @@ router.post('/change-password', authenticateToken, async (req: Request, res: Res
       if (!currentPassword || typeof currentPassword !== 'string') {
         return res.status(400).json({ error: 'Current password required' });
       }
-      const validPassword = await bcrypt.compare(currentPassword, user.passwordHash!);
-      if (!validPassword) {
-        return res.status(401).json({ error: 'Current password incorrect' });
+      const guess = await startGuess(res, confirmKeys(user.id));
+      if (!guess) return;
+      try {
+        if (!(await passwordMatches(currentPassword, user.passwordHash))) {
+          await guess.wrong();
+          return res.status(401).json({ error: 'Current password incorrect' });
+        }
+        guess.right();
+      } finally {
+        guess.finish();
       }
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(newPassword, salt);
+    const passwordHash = await hashPassword(newPassword);
 
     await prisma.user.update({
       where: { id: userId },
@@ -690,8 +745,7 @@ router.post('/setup', async (req: Request, res: Response) => {
       return res.status(400).json({ error: `Password must be at least ${minLen} characters long` });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(password, salt);
+    const passwordHash = await hashPassword(password);
     // Sign-in finds the company by username, so the login list always matches the users
     await reserveUsername(username);
     const user = await prisma.user.create({
@@ -745,8 +799,7 @@ router.post('/users', authenticateToken, async (req: Request, res: Response) => 
       return res.status(400).json({ error: 'Invalid avatar URL. Must start with http:// or https://' });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(password, salt);
+    const passwordHash = await hashPassword(password);
     if (tooManyTaken()) {
       return res.status(429).json({ error: 'Too many taken usernames. Try again in an hour.' });
     }
@@ -813,8 +866,7 @@ router.put('/users/:id', authenticateToken, async (req: Request, res: Response) 
     
     let updateData: any = { name, role, avatarUrl };
     if (password && password.trim() !== '') {
-      const salt = await bcrypt.genSalt(10);
-      updateData.passwordHash = await bcrypt.hash(password, salt);
+      updateData.passwordHash = await hashPassword(password);
     }
     // A new password or role ends the sessions made under the old one
     const before = await prisma.user.findUnique({ where: { id: String(req.params.id) }, select: { role: true } });

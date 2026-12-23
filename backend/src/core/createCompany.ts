@@ -1,5 +1,5 @@
 /** Makes a company, for the sign-up page and the owner's command. All of it or nothing. */
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '../utils/passwords';
 import { Prisma } from '@prisma/client';
 import { ownerDatabase, setCompany } from '../db';
 import { newKioskToken } from '../utils/ensureKioskToken';
@@ -23,7 +23,7 @@ export type NewCompany = {
 
 export async function createCompany(input: NewCompany): Promise<number> {
   const { name, username } = input;
-  const passwordHash = await bcrypt.hash(input.password, 10);
+  const passwordHash = await hashPassword(input.password);
   try {
     const id = await ownerDatabase.$transaction(async (tx) => {
       const company = await tx.company.create({
