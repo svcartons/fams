@@ -2126,7 +2126,7 @@ function DangerSection({
               {!a.show ? (
                 <button
                   onClick={() => a.setShow(true)}
-                  className="px-4 py-2 text-xs font-bold text-[var(--danger)] border border-[color-mix(in_srgb,var(--danger)_25%,var(--border))] hover:bg-[color-mix(in_srgb,var(--danger)_6%,var(--surface))] bg-white rounded-[var(--radius)] transition-all cursor-pointer whitespace-nowrap shrink-0 sm:self-center"
+                  className="fams-danger-action px-4 py-2 text-xs font-bold text-[var(--danger)] border border-[color-mix(in_srgb,var(--danger)_25%,var(--border))] hover:bg-[color-mix(in_srgb,var(--danger)_6%,var(--surface))] bg-white rounded-[var(--radius)] transition-all cursor-pointer whitespace-nowrap shrink-0 sm:self-center"
                 >
                   {a.buttonLabel}
                 </button>
