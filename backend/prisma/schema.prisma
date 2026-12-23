@@ -347,6 +347,8 @@ model AdvanceAgreement {
   monthlyDeduction Float?
   takeFrom         String
   totalOwed        Float
+  cutMonthly       Float? // all open advances together; null when only one was open
+  cutOnce          Float?
   language         String
   confidence       Float?
   liveCheck        Boolean

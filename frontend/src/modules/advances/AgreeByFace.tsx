@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle, X } from 'lucide-react';
-import { answerAdvance, getFaceDescriptors, getSettings, type Advance } from '../../api/client';
+import { answerAdvance, getFaceDescriptors, getSettings, type Advance, type AdvanceCut } from '../../api/client';
 import {
   buildMatcher, captureSnapshot, ChallengeOverlay, detectLandmarks, loadModels, makeChallenge, parseRuntimeSettings,
   runChallenge, useVoice, verifyFace, type ChallengeView,
@@ -28,7 +28,7 @@ const savedLang = (): AgreeLang => {
   return saved && saved in AGREE_TEXT ? (saved as AgreeLang) : 'en';
 };
 
-export function AgreeByFace({ advance, owed, sym, onClose }: { advance: Advance; owed: number; sym: string; onClose(answered: boolean): void }) {
+export function AgreeByFace({ advance, owed, cut, sym, onClose }: { advance: Advance; owed: number; cut: AdvanceCut | null; sym: string; onClose(answered: boolean): void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -43,7 +43,7 @@ export function AgreeByFace({ advance, owed, sym, onClose }: { advance: Advance;
   const [touches, setTouches] = useState(0);
   const t = AGREE_TEXT[lang];
   const speak = useVoice(t.locale);
-  const rows = agreeRows(advance, owed, t, sym);
+  const rows = agreeRows(advance, owed, cut, t, sym);
   const { employeeCode, name } = advance;
 
   const problem = useCallback((message: string) => {
@@ -163,7 +163,7 @@ export function AgreeByFace({ advance, owed, sym, onClose }: { advance: Advance;
         return;
       }
       await answerAdvance(advance.id, {
-        agreed, totalOwed: owed, language: lang, liveCheck: engine.live, snapshot: captureSnapshot(video),
+        agreed, totalOwed: owed, cut, language: lang, liveCheck: engine.live, snapshot: captureSnapshot(video),
         confidence: isWorker && seen.distance !== undefined ? Math.round((1 - seen.distance) * 100) : null,
       });
       setPhase(agreed ? 'thanks' : 'told');

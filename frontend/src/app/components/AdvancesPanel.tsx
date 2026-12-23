@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { addAdvance, getAdvances, removeAdvance, type Advance } from '../../api/client';
 import { AnswerRecord, answeredAt } from '../../modules/advances/AnswerRecord';
-import { totalOwed } from '../../modules/advances/agree';
+import { totalCut, totalOwed } from '../../modules/advances/agree';
 import { DataPanel } from './layout/PageShell';
 
 // Brings the face models with it, so it loads only when asked for
@@ -212,6 +212,7 @@ export function AdvancesPanel({
           <AgreeByFace
             advance={asking}
             owed={totalOwed(advances, asking.employeeCode)}
+            cut={totalCut(advances, asking.employeeCode)}
             sym={sym}
             onClose={(answered) => {
               setAsking(null);

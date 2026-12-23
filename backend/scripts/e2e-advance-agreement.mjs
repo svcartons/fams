@@ -78,13 +78,17 @@ try {
     assert.equal(await say(first.id, bad), 400, JSON.stringify(bad));
   }
   assert.equal(await say(first.id, { totalOwed: 2000 }), 409, 'the worker saw another total');
+  assert.equal(await say(first.id, { cut: { monthly: 500, once: 0 } }), 409, 'the worker saw another cut');
+  assert.equal(await say(first.id, { cut: null }), 409, 'the worker was not told of the other advance');
   assert.equal(await say('nope', {}), 404);
   assert.equal(await one.db.advanceAgreement.count(), 0);
 
   // No, then yes; a yes is final
   assert.equal(await say(first.id, { agreed: false }), 201);
   assert.equal((await list()).find((a) => a.id === first.id).answer.agreed, false);
-  const both = await Promise.all([say(first.id, {}), say(first.id, {})]);
+  assert.equal((await call('GET', `/advances/${first.id}/answer`, one.admin)).body.cut, null, 'an older page showed no total');
+  const seen = { cut: { monthly: 500, once: 1000.5 } };
+  const both = await Promise.all([say(first.id, seen), say(first.id, seen)]);
   assert.deepEqual(both.sort(), [201, 409], 'two yeses at once make one');
   assert.equal(await say(first.id, { agreed: false }), 409, 'a yes cannot be overwritten');
   const shown = (await list()).find((a) => a.id === first.id);
@@ -97,6 +101,7 @@ try {
   const record = await call('GET', `/advances/${first.id}/answer`, one.admin);
   const { image, amount, monthlyDeduction, totalOwed, language, askedBy } = record.body;
   assert.deepEqual({ image, amount, monthlyDeduction, totalOwed, language, askedBy }, { image: photo, amount: 2000, monthlyDeduction: 500, totalOwed: 3000.5, language: 'hi', askedBy: 'boss1' });
+  assert.deepEqual(record.body.cut, { monthly: 500, once: 1000.5 });
   const stored = await one.db.advanceAgreement.findFirst({ where: { agreed: true } });
   assert.ok(stored.image.startsWith('enc:v1:'));
   assert.equal(await status('GET', `/advances/${first.id}/answer`, supervisor), 403);
