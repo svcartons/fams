@@ -69,7 +69,16 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
     return res.status(403).json({ error: 'Invalid or expired token' });
   }
 
-  // 1. Browser kiosk credential (`fams-kiosk-*` from Settings → regenerate)
+  // 1. A signed session proves itself, so a person's request does not wait on the database for this
+  try {
+    // @ts-ignore
+    req.user = { ...(verifySession(token) as unknown as AuthUser), authType: 'user' } as AuthUser;
+    return next();
+  } catch {
+    /* not a session: it may be the kiosk's token */
+  }
+
+  // 2. Browser kiosk credential (`fams-kiosk-*` from Settings → regenerate)
   try {
     const kioskSetting = await prisma.systemSetting.findUnique({ where: settingKey('sec_kiosk_token') });
     if (tokensMatch(token, kioskSetting?.value)) {
@@ -82,16 +91,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
     console.error('[Kiosk Auth Error]', dbErr);
   }
 
-  // 2. Otherwise verify as supervisor/admin JWT
-  let user: AuthUser;
-  try {
-    user = verifySession(token) as unknown as AuthUser;
-  } catch {
-    return res.status(403).json({ error: 'Invalid or expired token' });
-  }
-  // @ts-ignore
-  req.user = { ...user, authType: 'user' } as AuthUser;
-  next();
+  return res.status(403).json({ error: 'Invalid or expired token' });
 };
 
 export const authorizeRoles = (...roles: string[]) => (req: Request, res: Response, next: NextFunction) => {

@@ -6,6 +6,7 @@ import {
   setStoredSessionToken,
 } from '../../api/client';
 import { disconnectSocket } from '../utils/socket';
+import { forgetAll } from '../utils/lastSeen';
 
 export interface User {
   id: string;
@@ -35,10 +36,23 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function readKnownUser(): User | null {
+  if (/^\/(kiosk|owner)\b/.test(window.location.pathname)) return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem('fams_user') ?? 'null') as User | null;
+    return saved?.id && saved.role ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  // Whoever was signed in on this device opens the app at once; the server checks them at the same time
+  // and still decides, request by request, what they may see.
+  const [known] = useState(readKnownUser);
+  const [user, setUser] = useState<User | null>(known);
+  const [token, setToken] = useState<string | null>(known ? 'cookie-session' : null);
+  const [authReady, setAuthReady] = useState(known !== null);
 
   useEffect(() => {
     // Kiosk is device-token auth; skip admin session probe (expected 403 without login).
@@ -55,10 +69,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setToken('cookie-session');
         localStorage.setItem('fams_user', JSON.stringify(sessionUser));
       })
-      .catch(() => {
+      .catch((err: { status?: number }) => {
+        // A sleeping server or a dropped line is not a no: only the server's own refusal signs anyone out
+        if (known && err.status !== 401 && err.status !== 403) return;
         setUser(null);
         setToken(null);
         setStoredSessionToken(null);
+        forgetAll();
         if (storedUser) localStorage.removeItem('fams_user');
       })
       .finally(() => setAuthReady(true));
@@ -94,6 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
       setToken(null);
       setStoredSessionToken(null);
+      forgetAll();
       localStorage.removeItem('fams_user');
       window.location.assign('/');
     });

@@ -331,13 +331,16 @@ export interface DashboardData {
   };
   alerts: Array<{ type: string; message: string }>;
   missedPunchWorkers?: Array<{ employeeCode: string; name: string }>;
+  pendingCorrections?: number;
+  /** Each worker's status, when asked for with the rest */
+  people?: LiveWorker[];
   shifts: Array<{ name: string; startTime: string; endTime: string; present: number; capacity: number }>;
   recentActivity: Array<{ time: string; worker: string; action: string; type: string }>;
   /** What a new company still has to do. */
   setup?: { hasWorkers: boolean; hasFaces: boolean; hasScans: boolean };
 }
 
-export const getDashboard = () => fetchJson<DashboardData>('/dashboard');
+export const getDashboard = () => fetchJson<DashboardData>('/dashboard?people=1');
 
 // --- Corrections ---
 export interface Correction {
@@ -354,6 +357,7 @@ export interface Correction {
 }
 
 export const getCorrections = () => fetchJson<Correction[]>('/corrections');
+export const getCorrectionCount = () => fetchJson<{ pending: number }>('/corrections/count');
 
 export const submitCorrection = (data: {
   employeeCode: string;
