@@ -502,6 +502,46 @@ export const addAdvance = (data: {
 export const removeAdvance = (id: string) =>
   fetchJson<{ message: string }>(`/advances/${id}`, { method: 'DELETE' });
 
+// --- Festival plan ---
+export type FestivalAnswer = { going: boolean; lastDay: string | null; backDay: string | null };
+export type FestivalPlan = { id: string; name: string; askFrom: string; closedFrom: string; closedTo: string; needed: number };
+export type FestivalWorker = {
+  employeeCode: string;
+  name: string;
+  department: string;
+  phone: string | null;
+  answer: FestivalAnswer | null;
+  /** Checked in, or was given hours, after the factory opened again */
+  returned: boolean;
+};
+export type FestivalData =
+  | { today: string; plan: null; workerCount: number }
+  | {
+      today: string;
+      plan: FestivalPlan;
+      days: { date: string; closed: boolean }[];
+      lastDays: string[];
+      backDays: string[];
+      workers: FestivalWorker[];
+    };
+/** What the kiosk asks after a check-in. No plan means nothing to ask. */
+export type FestivalQuestion =
+  | { plan: null }
+  | { plan: { id: string; name: string }; lastDays: string[]; backDays: string[]; answer: FestivalAnswer | null };
+
+export const getFestival = () => fetchJson<FestivalData>('/festival');
+export const startFestivalPlan = (data: { name: string; askFrom: string; closedFrom: string; closedTo: string; needed: number }) =>
+  fetchJson<{ ok: true }>('/festival/plan', { method: 'POST', body: JSON.stringify(data) });
+export const setFestivalNeeded = (planId: string, needed: number) =>
+  fetchJson<{ needed: number }>(`/festival/plan/${planId}`, { method: 'PATCH', body: JSON.stringify({ needed }) });
+export const endFestivalPlan = (planId: string) => fetchJson<{ ok: true }>(`/festival/plan/${planId}/end`, { method: 'POST' });
+export const setFestivalAnswer = (planId: string, employeeCode: string, answer: Partial<FestivalAnswer>) =>
+  fetchJson<{ answer: FestivalAnswer }>(`/festival/plan/${planId}/workers/${encodeURIComponent(employeeCode)}`, { method: 'PUT', body: JSON.stringify(answer) });
+export const getFestivalQuestion = (employeeCode: string) =>
+  fetchJson<FestivalQuestion>(`/festival/question?employeeCode=${encodeURIComponent(employeeCode)}`);
+export const answerFestivalQuestion = (data: { planId: string; employeeCode: string } & FestivalAnswer) =>
+  fetchJson<{ answer: FestivalAnswer }>('/festival/answer', { method: 'POST', body: JSON.stringify(data) });
+
 // --- Salary Report ---
 export interface SalaryRecord {
   employeeCode: string;

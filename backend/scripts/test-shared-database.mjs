@@ -69,6 +69,8 @@ try {
   await one.payrollExport.create({ data: { period: '2026-11', format: 'csv', workerCount: 2 } });
   const advance = await one.advance.create({ data: { workerId: e1.id, date: '2026-12-01', amount: 500 } });
   await one.advanceRepayment.create({ data: { advanceId: advance.id, period: '2026-11', amount: 100 } });
+  const plan = await one.festivalPlan.create({ data: { name: 'Pongal', askFrom: '2026-12-28', closedFrom: '2027-01-14', closedTo: '2027-01-15', needed: 5 } });
+  await one.festivalAnswer.create({ data: { planId: plan.id, workerId: e1.id, going: false } });
 
   // With no company set, every company table is empty and cannot be written
   for (const table of companyTables) {
@@ -105,6 +107,7 @@ try {
   await refused('an override for company 1 worker', `INSERT INTO "DailyOverride" (id, "workerId", date, hours, "updatedAt") VALUES ('x6', '${e1.id}', '2026-12-02', 8, now())`);
   await refused('an advance for company 1 worker', `INSERT INTO "Advance" (id, "workerId", date, amount) VALUES ('x8', '${e1.id}', '2026-12-01', 5)`);
   await refused('a repayment of company 1 advance', `INSERT INTO "AdvanceRepayment" (id, "advanceId", period, amount) VALUES ('x9', '${advance.id}', '2026-12', 5)`);
+  await refused('an answer in company 1 festival plan', `INSERT INTO "FestivalAnswer" (id, "planId", "workerId", going) VALUES ('x10', '${plan.id}', '${w3.id}', true)`);
   await assert.rejects(three.$executeRawUnsafe(`INSERT INTO "Worker" (id, company_id, "workerId", name, department, "updatedAt") VALUES ('x7', 1, 'E9', 'x', 'x', now())`));
   assert.equal(await three.$executeRawUnsafe(`UPDATE "Worker" SET company_id = 1 WHERE id = '${w3.id}'`).catch(() => 'refused'), 'refused');
   assert.equal(await three.$executeRawUnsafe(`DELETE FROM "Worker" WHERE id = '${e2.id}'`), 0);

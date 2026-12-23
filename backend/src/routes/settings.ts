@@ -1,6 +1,7 @@
 import { logger } from '../utils/logger';
 import { Router, Request, Response } from 'express';
 import prisma, { settingKey } from '../db';
+import { forgetPlan } from '../modules/festival';
 import { authenticateToken, getRequestToken, tokensMatch } from '../middleware/authMiddleware';
 import { sendWebhookNotification } from '../utils/notifications';
 import { clearSettingsCache, getSettingsMap } from '../utils/settingsCache';
@@ -438,8 +439,11 @@ router.post('/factory-reset', authenticateToken, async (req: Request, res: Respo
       // Logins stay; a login linked to a worker would otherwise block deleting the worker
       await tx.user.updateMany({ where: { workerId: { not: null } }, data: { workerId: null } });
       await tx.worker.deleteMany();
+      await tx.festivalPlan.deleteMany();
       await tx.payrollExport.deleteMany(); // also clear payroll exports on factory reset
     });
+
+    forgetPlan();
 
     // Log the reset action
     await prisma.auditLog.create({

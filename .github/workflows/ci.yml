@@ -45,6 +45,7 @@ jobs:
       - run: npm run test:shared
       - run: npm run test:night
       - run: npm run test:wages
+      - run: npm run test:festival
 
   frontend:
     runs-on: ubuntu-latest

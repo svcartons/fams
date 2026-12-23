@@ -63,6 +63,7 @@ model Worker {
   attendanceEvents AttendanceEvent[]
   dailyOverrides   DailyOverride[]
   advances         Advance[]
+  festivalAnswers  FestivalAnswer[]
   corrections      ManualCorrection[]
   user             User?
   shiftId          String?
@@ -284,6 +285,8 @@ model Company {
   mobileTerminals   MobileTerminal[]
   advances          Advance[]
   advanceRepayments AdvanceRepayment[]
+  festivalPlans     FestivalPlan[]
+  festivalAnswers   FestivalAnswer[]
 
   @@map("companies")
 }
@@ -327,4 +330,41 @@ model AdvanceRepayment {
   company   Company @relation(fields: [companyId], references: [id])
 
   @@unique([advanceId, period])
+}
+
+/// A festival the factory closes for. The kiosk asks each worker when they leave and return.
+model FestivalPlan {
+  id         String           @id @default(cuid())
+  companyId  Int              @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company    Company          @relation(fields: [companyId], references: [id])
+  name       String
+  askFrom    String // YYYY-MM-DD, the first day the kiosk asks
+  closedFrom String
+  closedTo   String
+  needed     Int
+  createdBy  String?
+  createdAt  DateTime         @default(now())
+  endedAt    DateTime? // null while it is the running plan
+  answers    FestivalAnswer[]
+
+  @@unique([companyId, id])
+}
+
+/// What one worker said. Never read by pay or attendance.
+model FestivalAnswer {
+  id         String       @id @default(cuid())
+  companyId  Int          @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company    Company      @relation(fields: [companyId], references: [id])
+  planId     String
+  workerId   String
+  going      Boolean
+  lastDay    String?
+  backDay    String? // null when going and not sure yet
+  updatedBy  String?
+  answeredAt DateTime     @default(now())
+  plan       FestivalPlan @relation(fields: [companyId, planId], references: [companyId, id], onDelete: Cascade)
+  worker     Worker       @relation(fields: [companyId, workerId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([planId, workerId])
+  @@index([workerId])
 }

@@ -45,6 +45,8 @@ export type VerifiedPunchOptions = {
   forceRePair(reason: string): void;
   refreshPendingCount(): Promise<void>;
   resumeAfter(ms: number): void;
+  /** The punch is saved and shown; the kiosk may now ask this worker something. */
+  onCheckedIn(employeeCode: string): void;
   /** Lets the worker in front be recognised again without leaving the frame. */
   releaseHold(): void;
 };
@@ -116,6 +118,7 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
               : outcome.message
         );
         o().resumeAfter(4000);
+        if (outcome.kind === 'success' && outcome.message === 'Checked in') o().onCheckedIn(employeeCode);
       };
 
       try {
