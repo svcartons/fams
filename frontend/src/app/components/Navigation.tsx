@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router';
 import { LayoutDashboard, Users, FileText, Edit, ScrollText, Settings, LogOut, MoreHorizontal, X, ScanFace, MessageSquareWarning } from 'lucide-react';
 import { ReportProblem } from './ReportProblem';
 import { useAuth } from '../hooks/useAuth';
-import { getCorrections } from '../../api/client';
+import { getCorrectionCount } from '../../api/client';
 import { canReview, useReviewCount } from '../../modules/review';
 
 const SUPERVISOR_NAV = [
@@ -56,18 +56,18 @@ export function Navigation() {
   useEffect(() => {
     let active = true;
     const load = () => {
-      getCorrections()
-        .then(data => {
-          if (active) {
-            setPendingCorrections(data.filter(c => c.status === 'pending').length);
-          }
+      getCorrectionCount()
+        .then(({ pending }) => {
+          if (active) setPendingCorrections(pending);
         })
         .catch(() => {});
     };
-    load();
+    // The badge can wait: the screen being opened asks first
+    const first = setTimeout(load, 2500);
     const interval = setInterval(load, 60000);
     return () => {
       active = false;
+      clearTimeout(first);
       clearInterval(interval);
     };
   }, []);

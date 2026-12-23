@@ -9,7 +9,7 @@ import { checkoutDeadline, eventShiftTimes, shiftDateFor, shiftEndAt } from '../
 import { buildPayrollSettings, dayRules } from '../../utils/payrollRules';
 import { AUTO_PUNCH_COOLDOWN_MS, canStillArrive, currentStatus, decidePunch, liveWorkDate, openShift, placeCorrection, shiftForNewDay, type PunchDecision, type PunchType } from './punchRules';
 import { calendarDate } from './workDate';
-import { getTodayWorkDate, statusEventsWhere } from './rollover';
+import { getTodayWorkDate, statusEventFields, statusEventsWhere } from './rollover';
 import { mergeReview, oldPunchFlags, reviewFields, withoutReason } from './rules';
 import { savePunchPhoto } from './photos';
 
@@ -228,21 +228,29 @@ export async function workerToday(employeeCode: string) {
   });
 }
 
-/** Today's status per worker (resets each work day). */
-export async function liveStatus(now: Date = new Date()) {
-  const todayWorkDate = calendarDate(now);
-  const payroll = buildPayrollSettings(await getSettingsMap());
-
-  const workers = await prisma.worker.findMany({
-    where: { isActive: true },
-    include: {
-      shift: true,
-      attendanceEvents: {
-        where: statusEventsWhere(todayWorkDate, now),
-        orderBy: { timestamp: 'asc' },
-      },
+/** Every active worker, with only what the live screens show. The photo and face data are left out: none of them shows those. */
+export const liveWorkers = (now: Date) => prisma.worker.findMany({
+  where: { isActive: true },
+  select: {
+    employeeCode: true,
+    name: true,
+    department: true,
+    role: true,
+    shiftId: true,
+    shift: true,
+    attendanceEvents: {
+      select: statusEventFields,
+      where: statusEventsWhere(calendarDate(now), now),
+      orderBy: { timestamp: 'asc' },
     },
-  });
+  },
+});
+
+/** Today's status per worker (resets each work day). Pass `workers` when they are already loaded. */
+export async function liveStatus(now: Date = new Date(), loaded?: Awaited<ReturnType<typeof liveWorkers>>) {
+  const todayWorkDate = calendarDate(now);
+  const [settings, workers] = await Promise.all([getSettingsMap(), loaded ?? liveWorkers(now)]);
+  const payroll = buildPayrollSettings(settings);
 
   return workers.map((w: any) => {
     const status = currentStatus(w.attendanceEvents, now, todayWorkDate, w.shift);
@@ -279,7 +287,6 @@ export async function liveStatus(now: Date = new Date()) {
       method: latest?.method ?? '-',
       duration,
       durationMins,
-      avatarPhoto: w.avatarPhoto,
       workDate,
       late: today.late,
       lateMinutes: today.lateMinutes,

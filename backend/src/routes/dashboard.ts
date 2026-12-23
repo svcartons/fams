@@ -1,52 +1,36 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
-import { currentStatus, getTodayWorkDate, pastShiftEnd, statusEventsWhere } from '../modules/punches';
+import { calendarDate, currentStatus, getTodayWorkDate, liveStatus, liveWorkers, pastShiftEnd } from '../modules/punches';
 import { sendWebhookNotification } from '../utils/notifications';
 import { indiaClock12, trendPeriods } from '../utils/indiaTime';
 
 const router = Router();
 
 // GET /api/dashboard - aggregated KPI data (today's work day only)
-router.get('/', async (_req: Request, res: Response) => {
+// With ?people=1 it also carries what GET /api/attendance/live returns, from the same read of the workers
+router.get('/', async (req: Request, res: Response) => {
   try {
-    const todayWorkDate = await getTodayWorkDate();
+    const now = new Date();
+    const todayWorkDate = calendarDate(now);
 
-    const [workers, recentActivity, pendingCorrections, settingRows, shifts, attendanceEventCount] = await Promise.all([
-      prisma.worker.findMany({
-        where: { isActive: true },
-        include: {
-          shift: true,
-          attendanceEvents: {
-            where: statusEventsWhere(todayWorkDate),
-            orderBy: { timestamp: 'asc' },
-          },
-        },
-      }),
+    // Together, so the far-away database is waited for once; each part asks only for what is used
+    const [workers, recentActivity, settingRows, shifts, [counts]] = await Promise.all([
+      liveWorkers(now),
       prisma.attendanceEvent.findMany({
         where: { workDate: todayWorkDate },
         take: 10,
         orderBy: { timestamp: 'desc' },
-        include: { worker: true },
-      }),
-      prisma.manualCorrection.count({
-        where: { status: 'pending' },
+        select: { timestamp: true, eventType: true, method: true, worker: { select: { name: true, isActive: true } } },
       }),
       prisma.systemSetting.findMany(),
-      prisma.shift.findMany({
-        include: {
-          workers: {
-            where: { isActive: true },
-            include: {
-              attendanceEvents: {
-                where: statusEventsWhere(todayWorkDate),
-                orderBy: { timestamp: 'asc' },
-              },
-            },
-          },
-        },
-      }),
-      prisma.attendanceEvent.count(),
+      prisma.shift.findMany(),
+      prisma.$queryRaw<{ corrections: number; events: number; faces: number }[]>`
+        SELECT (SELECT count(*)::int FROM "ManualCorrection" WHERE status = 'pending') AS corrections,
+          (SELECT count(*)::int FROM "AttendanceEvent") AS events,
+          (SELECT count(*)::int FROM "Worker" WHERE "isActive" AND "faceDescriptor" IS NOT NULL) AS faces`,
     ]);
+    const pendingCorrections = counts.corrections;
+    const attendanceEventCount = counts.events;
 
     const total = workers.length;
     const statusMap: Record<string, number> = {
@@ -61,7 +45,6 @@ router.get('/', async (_req: Request, res: Response) => {
 
     const settingsMap = Object.fromEntries(settingRows.map((r: any) => [r.key, r.value]));
     const breakAlertMins = Number(settingsMap.breakOvertimeAlert ?? 20);
-    const now = new Date();
 
     const breakWorkers: typeof workers = [];
 
@@ -109,11 +92,13 @@ router.get('/', async (_req: Request, res: Response) => {
 
     const capacityPct = Number(settingsMap.shiftCapacityAlertPct ?? 80);
     const capacityAlertsOn = settingsMap.shiftCapacityAlerts === 'true';
+    const presentOn = (s: (typeof shifts)[number]) => workers.filter((w) => {
+      if (w.shiftId !== s.id) return false;
+      const st = currentStatus(w.attendanceEvents, now, todayWorkDate, s);
+      return st === 'checked-in' || st === 'tea-break' || st === 'lunch-break';
+    }).length;
     for (const s of shifts) {
-      const present = s.workers.filter((w: any) => {
-        const st = currentStatus(w.attendanceEvents, now, todayWorkDate, s);
-        return st === 'checked-in' || st === 'tea-break' || st === 'lunch-break';
-      }).length;
+      const present = presentOn(s);
       const pct = s.capacity > 0 ? Math.round((present / s.capacity) * 100) : 0;
       if (capacityAlertsOn && pct >= capacityPct) {
         alerts.push({
@@ -136,11 +121,8 @@ router.get('/', async (_req: Request, res: Response) => {
       });
     }
 
-    const shiftData = shifts.map((s: any) => {
-      const present = s.workers.filter((w: any) => {
-        const st = currentStatus(w.attendanceEvents, now, todayWorkDate, s);
-        return st === 'checked-in' || st === 'tea-break' || st === 'lunch-break';
-      }).length;
+    const shiftData = shifts.map((s) => {
+      const present = presentOn(s);
       return {
         name: s.name,
         startTime: s.startTime,
@@ -150,21 +132,20 @@ router.get('/', async (_req: Request, res: Response) => {
       };
     });
 
-    // What a new company still has to do
-    const faces = await prisma.worker.count({ where: { isActive: true, faceDescriptor: { not: null } } });
-
+    // `setup` is what a new company still has to do
     res.json({
-      setup: { hasWorkers: total > 0, hasFaces: faces > 0, hasScans: attendanceEventCount > 0 },
+      setup: { hasWorkers: total > 0, hasFaces: counts.faces > 0, hasScans: attendanceEventCount > 0 },
       kpi,
       alerts,
       missedPunchWorkers,
+      pendingCorrections,
+      ...(req.query.people === '1' && { people: await liveStatus(now, workers) }),
       shifts: shiftData,
       recentActivity: recentActivity.map((e: any) => ({
         time: indiaClock12(e.timestamp),
         worker: `${e.worker.name}${!e.worker.isActive ? ' (Inactive)' : ''}`,
         action: e.eventType.replace(/-/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
         type: e.method,
-        avatarPhoto: e.worker.avatarPhoto,
       })),
     });
   } catch (err) {

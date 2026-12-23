@@ -88,11 +88,20 @@ router.get('/', async (_req: Request, res: Response) => {
   try {
     const corrections = await prisma.manualCorrection.findMany({
       orderBy: { createdAt: 'desc' },
-      include: { worker: true },
+      include: { worker: { select: { name: true, employeeCode: true } } },
     });
     res.json(corrections);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch corrections' });
+  }
+});
+
+// GET /api/corrections/count - how many wait for approval, for the menu's badge
+router.get('/count', async (_req: Request, res: Response) => {
+  try {
+    res.json({ pending: await prisma.manualCorrection.count({ where: { status: 'pending' } }) });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to count corrections' });
   }
 });
 

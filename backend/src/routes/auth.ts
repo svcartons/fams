@@ -472,7 +472,7 @@ router.get('/session', authenticateToken, async (req: Request, res: Response) =>
   if (authUser?.authType === 'terminal') {
     return res.status(403).json({ error: 'Interactive user session required' });
   }
-  const user = await prisma.user.findUnique({
+  const [user, orgMfa] = await Promise.all([prisma.user.findUnique({
     where: { id: authUser.id },
     select: {
       id: true,
@@ -486,12 +486,11 @@ router.get('/session', authenticateToken, async (req: Request, res: Response) =>
       mfaEnabled: true,
       worker: { select: { isActive: true } },
     },
-  });
+  }), isOrgMfaEnabled()]);
   if (!user) return res.status(401).json({ error: 'Session user not found' });
   if (user.worker && !user.worker.isActive) {
     return res.status(401).json({ error: 'Session user is no longer active' });
   }
-  const orgMfa = await isOrgMfaEnabled();
   const privileged = ['admin', 'hr', 'supervisor'].includes(user.role);
   res.json({
     user: {

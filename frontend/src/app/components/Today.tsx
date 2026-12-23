@@ -4,7 +4,6 @@ import { RefreshCw, Download } from 'lucide-react';
 import {
   getDashboard,
   getLiveStatus,
-  getCorrections,
   type LiveWorker,
 } from '../../api/client';
 import { PageShell, DataPanel, ErrorState, EmptyState } from './layout/PageShell';
@@ -16,6 +15,7 @@ import { downloadCsv } from './ui/csv';
 import { PrintButton } from './ui/PrintButton';
 import { connectSocket, subscribeSocket, subscribeSocketConnection } from '../utils/socket';
 import { useAuth } from '../hooks/useAuth';
+import { recall, remember } from '../utils/lastSeen';
 
 type DashboardData = Awaited<ReturnType<typeof getDashboard>>;
 type StatusFilter = 'all' | LiveWorker['status'] | 'not-in-yet' | 'on-break' | 'missed-punch';
@@ -77,26 +77,27 @@ function exportRosterCsv(workers: LiveWorker[], missedPunchIds: Set<string>) {
 }
 
 export function Today() {
-  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
-  const [workers, setWorkers] = useState<LiveWorker[]>([]);
-  const [pendingCorrections, setPendingCorrections] = useState(0);
+  const { user, isAdmin, isAuthenticated, authReady } = useAuth();
+  const userId = user?.id ?? '';
+  // After a reload: the last figures at once, with the time they are from, until fresh ones arrive
+  const [last] = useState(() => recall<{ dash: DashboardData; live: LiveWorker[] }>('today', userId));
+  const [dashboard, setDashboard] = useState<DashboardData | null>(last?.value.dash ?? null);
+  const [workers, setWorkers] = useState<LiveWorker[]>(last?.value.live ?? []);
+  const pendingCorrections = dashboard?.pendingCorrections ?? 0;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(last?.at ?? null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
   const fetchAll = useCallback(async () => {
     try {
-      const [dash, live, corrections] = await Promise.all([
-        getDashboard(),
-        getLiveStatus(),
-        getCorrections().catch(() => []),
-      ]);
+      const dash = await getDashboard();
+      const live = dash.people ?? await getLiveStatus();
       setDashboard(dash);
       setWorkers(live);
-      setPendingCorrections(corrections.filter(c => c.status === 'pending').length);
+      remember('today', userId, { dash, live });
       setLastUpdatedAt(new Date());
       setError(null);
     } catch (err: any) {
@@ -110,7 +111,7 @@ export function Today() {
       setLoading(false);
     }
     return 'ok' as const;
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -141,8 +142,6 @@ export function Today() {
       document.removeEventListener('visibilitychange', onVis);
     };
   }, [fetchAll]);
-
-  const { isAdmin, isAuthenticated, authReady } = useAuth();
 
   useEffect(() => {
     if (!authReady || !isAuthenticated) {
