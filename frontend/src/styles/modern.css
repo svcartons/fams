@@ -276,3 +276,11 @@ img.fams-av { object-fit: cover; }
 .fams-nf-foot a:hover { color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .fams-nf-link-arrow, .fams-nf-links a { transition: none; } }
 @media (max-width: 480px) { .fams-nf-actions .fams-btn { flex: 1 1 100%; } .fams-nf-links { margin-top: 40px; } }
+
+/* Row buttons wait for the mouse only where there is one; on a touch screen they are always there */
+@media (hover: hover) and (min-width: 640px) {
+  .fams-on-hover { opacity: 0; transition: opacity .15s; }
+  .group:hover .fams-on-hover, .fams-on-hover:focus-within, .fams-on-hover:focus-visible { opacity: 1; }
+}
+/* On a phone a worker's buttons sit under the name, big enough for a thumb */
+.fams-phone-actions .fams-row-action { width: 44px; height: 44px; }

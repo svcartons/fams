@@ -72,12 +72,9 @@ export function TourOrchestrator({ onComplete }: TourOrchestratorProps) {
   }, [location.pathname, location.search, currentStep]);
 
   const handleFinish = useCallback(async () => {
-    try {
-      await completeOnboarding();
-    } catch {
-      // still close the tour
-    }
+    // Close first: the tour covers the screen, and the server may take seconds
     onComplete();
+    await completeOnboarding().catch(() => {});
   }, [completeOnboarding, onComplete]);
 
   const handleNext = useCallback(async () => {
