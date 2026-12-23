@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { NavLink, useLocation } from 'react-router';
-import { CalendarDays, LayoutDashboard, Users, FileText, Edit, ScrollText, Settings, LogOut, MoreHorizontal, X, ScanFace, MessageSquareWarning } from 'lucide-react';
+import { Link, NavLink, useLocation } from 'react-router';
+import { ChevronDown, CalendarDays, LayoutDashboard, Users, FileText, Edit, ScrollText, Settings, LogOut, MoreHorizontal, X, ScanFace, MessageSquareWarning } from 'lucide-react';
 import { ReportProblem } from './ReportProblem';
+import { SETTINGS_GROUPS, sectionFromSearch, settingsHref } from './settingsSections';
 import { useAuth } from '../hooks/useAuth';
 import { getCorrectionCount } from '../../api/client';
 import { canReview, useReviewCount } from '../../modules/review';
@@ -40,6 +41,46 @@ function NavItem({ to, label, icon: Icon, end, badge }: {
         </div>
       )}
     </NavLink>
+  );
+}
+
+/** Settings in the main menu: while a Settings page is open, its sections are listed under it. */
+function SettingsNav() {
+  const location = useLocation();
+  const open = location.pathname === '/settings';
+  const current = open ? sectionFromSearch(location.search) : null;
+  return (
+    <div>
+      <NavLink to="/settings" className="block" aria-expanded={open}>
+        <div className="fams-nav-link" data-active={false} data-open={open}>
+          <Settings className="w-4 h-4 shrink-0" strokeWidth={open ? 2.25 : 2} />
+          <span>Settings</span>
+          <ChevronDown className="fams-nav-chevron w-4 h-4 shrink-0" aria-hidden="true" />
+        </div>
+      </NavLink>
+      {open && (
+        <div className="fams-nav-sub" role="group" aria-label="Settings sections">
+          {SETTINGS_GROUPS.map((group) => (
+            <div key={group.label}>
+              <p className="fams-nav-sub-label">{group.label}</p>
+              {group.items.map((item) => (
+                <Link
+                  key={item.id}
+                  to={settingsHref(item.id)}
+                  className="fams-nav-sub-link"
+                  data-active={current === item.id}
+                  data-danger={item.danger || undefined}
+                  aria-current={current === item.id ? 'page' : undefined}
+                  ref={current === item.id ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -158,7 +199,9 @@ export function Navigation() {
           {mainNav.map(item => (
             <NavItem key={item.to} {...item} badge={badgeFor(item.to)} />
           ))}
-          {isAdmin && ADMIN_EXTRA.map(item => <NavItem key={item.to} {...item} />)}
+          {isAdmin && ADMIN_EXTRA.map(item => item.to === '/settings'
+            ? <SettingsNav key={item.to} />
+            : <NavItem key={item.to} {...item} />)}
         </nav>
 
         <div className="p-3 border-t border-[var(--border)]">
