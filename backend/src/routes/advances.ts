@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import prisma, { settingKey } from '../db';
 import { getIp } from '../utils/helpers';
 import { getTodayWorkDate, validSnapshot } from '../modules/punches';
+import { totalCut } from '../utils/advances';
 import { decryptBiometric, encryptBiometric } from '../utils/biometricCrypto';
 
 const router = Router();
@@ -118,7 +119,7 @@ router.post('/', async (req: Request, res: Response) => {
 router.post('/:id/answer', async (req: Request, res: Response) => {
   try {
     if (!isAdmin(req)) return res.status(403).json({ error: 'Only administrators can ask a worker to agree' });
-    const { agreed, totalOwed, language, confidence, liveCheck, snapshot } = req.body || {};
+    const { agreed, totalOwed, cut, language, confidence, liveCheck, snapshot } = req.body || {};
     const image = validSnapshot(snapshot);
     if (typeof agreed !== 'boolean' || !LANGUAGES.includes(language)) return res.status(400).json({ error: 'The answer is not complete' });
     if (!image) return res.status(400).json({ error: 'The photo is missing. Please try again.' });
@@ -132,7 +133,10 @@ router.post('/:id/answer', async (req: Request, res: Response) => {
     if (owedOf(row) <= 0) return res.status(409).json({ error: 'This advance is already paid back' });
     // The record must hold what the worker was looking at
     const owed = row.worker.advances.reduce((s, a) => s + Math.round(owedOf(a) * 100), 0) / 100;
-    if (Number(totalOwed) !== owed) return res.status(409).json({ error: 'The amounts have changed. Close this and ask again.' });
+    const allCut = totalCut(row.worker.advances.map((a) => ({ monthlyDeduction: a.monthlyDeduction, owed: owedOf(a) })));
+    // A page opened before this line existed sends no cut: then none was shown, and none is recorded
+    const otherCut = cut !== undefined && (cut?.monthly !== allCut?.monthly || cut?.once !== allCut?.once);
+    if (Number(totalOwed) !== owed || otherCut) return res.status(409).json({ error: 'The amounts have changed. Close this and ask again.' });
 
     const saved = await prisma.advanceAgreement.create({
       data: {
@@ -142,6 +146,8 @@ router.post('/:id/answer', async (req: Request, res: Response) => {
         monthlyDeduction: row.monthlyDeduction,
         takeFrom: row.takeFrom,
         totalOwed: owed,
+        cutMonthly: cut ? allCut?.monthly : null,
+        cutOnce: cut ? allCut?.once : null,
         language,
         confidence: Number.isFinite(confidence) ? Math.min(100, Math.max(0, confidence)) : null,
         liveCheck: liveCheck === true,
@@ -154,7 +160,7 @@ router.post('/:id/answer', async (req: Request, res: Response) => {
         actor: actor(req),
         action: agreed ? 'Advance Agreed' : 'Advance Refused',
         target: `${row.worker.name} (${row.worker.employeeCode})`,
-        details: `${row.amount} given on ${row.date}, ${row.monthlyDeduction ? `${row.monthlyDeduction} a month` : 'all at once'}, from ${row.takeFrom === 'ot' ? 'overtime pay' : 'normal salary'}, ${owed} owed in all. Shown in ${language}`,
+        details: `${row.amount} given on ${row.date}, ${row.monthlyDeduction ? `${row.monthlyDeduction} a month` : 'all at once'}, from ${row.takeFrom === 'ot' ? 'overtime pay' : 'normal salary'}, ${owed} owed in all${cut && allCut ? `, all advances together ${allCut.monthly} a month and ${allCut.once} at once` : ''}. Shown in ${language}`,
         ipAddress: getIp(req),
       },
     });
@@ -175,7 +181,7 @@ router.get('/:id/answer', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       agreed: row.agreed, at: row.answeredAt, amount: row.amount, monthlyDeduction: row.monthlyDeduction, takeFrom: row.takeFrom,
-      totalOwed: row.totalOwed, language: row.language, liveCheck: row.liveCheck, askedBy: row.askedBy,
+      totalOwed: row.totalOwed, cut: row.cutMonthly === null ? null : { monthly: row.cutMonthly, once: row.cutOnce ?? 0 }, language: row.language, liveCheck: row.liveCheck, askedBy: row.askedBy,
       image: row.image ? decryptBiometric(row.image) : null,
     });
   } catch (err) {

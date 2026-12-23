@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const { planRecovery: plan } = createRequire(import.meta.url)('../dist/utils/advances.js');
+const { planRecovery: plan, totalCut } = createRequire(import.meta.url)('../dist/utils/advances.js');
 // Most cases have no overtime
 const planRecovery = (advances, salary, end) => plan(advances, { salary, ot: 0 }, end);
 const adv = (id, date, amount, monthlyDeduction = null, repaid = 0) => ({ id, date, amount, monthlyDeduction, repaid });
@@ -41,4 +41,14 @@ assert.deepEqual(
   plan([adv('s', '2026-12-01', 1000), fromOt('o', '2026-12-02', 1000)], { salary: 800, ot: 300 }, end).lines,
   [{ advanceId: 's', amount: 800 }, { advanceId: 'o', amount: 300 }],
 );
+
+// The total a worker is shown is what salary takes the next month, when the pay is enough
+for (const list of [
+  [adv('a', '2026-12-01', 2000, 500), adv('b', '2026-12-23', 5000, 1000)],
+  [adv('a', '2026-12-01', 2000, 500, 1800), adv('b', '2026-12-23', 3000), fromOt('c', '2026-12-24', 900)],
+]) {
+  const cut = totalCut(list.map((a) => ({ monthlyDeduction: a.monthlyDeduction, owed: a.amount - a.repaid })));
+  assert.equal(cut.monthly + cut.once, plan(list, { salary: 50000, ot: 50000 }, end).deducted);
+}
+assert.equal(totalCut([{ monthlyDeduction: 500, owed: 2000 }, { monthlyDeduction: 500, owed: 0 }]), null);
 console.log('advance recovery checks passed');

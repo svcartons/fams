@@ -1,7 +1,7 @@
 /** What the worker was shown and said, with the photo while it is kept. */
 import { useEffect, useRef, useState } from 'react';
 import { getAdvanceAnswer, type Advance, type AdvanceAnswerRecord } from '../../api/client';
-import { AGREE_TEXT, money, type AgreeLang } from './agree';
+import { AGREE_TEXT, cutText, money, type AgreeLang } from './agree';
 import './agree.css';
 
 export const answeredAt = (iso: string) =>
@@ -29,6 +29,7 @@ export function AnswerRecord({ advance, sym, onClose }: { advance: Advance; sym:
             <div><dt>Answered</dt><dd>{answeredAt(record.at)}</dd></div>
             <div><dt>Advance shown</dt><dd>{money(record.amount, sym)}</dd></div>
             <div><dt>Take back shown</dt><dd>{record.monthlyDeduction ? `${money(record.monthlyDeduction, sym)} a month` : 'All at once'}, from {record.takeFrom === 'ot' ? 'OT pay' : 'normal salary'}</dd></div>
+            {record.cut && <div><dt>All advances together</dt><dd>{cutText(record.cut, AGREE_TEXT.en, sym)}</dd></div>}
             <div><dt>Total left to repay</dt><dd>{money(record.totalOwed, sym)}</dd></div>
             <div><dt>Language</dt><dd>{AGREE_TEXT[record.language as AgreeLang]?.label ?? record.language}</dd></div>
             <div><dt>Blink check</dt><dd>{record.liveCheck ? 'Passed' : 'Turned off in Settings'}</dd></div>

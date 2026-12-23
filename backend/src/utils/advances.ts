@@ -48,3 +48,14 @@ export function planRecovery(advances: AdvanceDue[], available: PayPots, periodE
 
   return { lines, deducted: deducted / 100, owed: owed / 100 };
 }
+
+/**
+ * What all of a worker's open advances take back together: so much a month, and so much at once.
+ * Null with fewer than two, when the advance's own line already says it all.
+ */
+export function totalCut(advances: { monthlyDeduction: number | null; owed: number }[]): { monthly: number; once: number } | null {
+  const open = advances.filter((a) => a.owed > 0);
+  if (open.length < 2) return null;
+  const sum = (rows: typeof open) => rows.reduce((s, a) => s + Math.min(paise(a.monthlyDeduction ?? a.owed), paise(a.owed)), 0) / 100;
+  return { monthly: sum(open.filter((a) => a.monthlyDeduction)), once: sum(open.filter((a) => !a.monthlyDeduction)) };
+}

@@ -492,6 +492,7 @@ export interface Advance {
   /** what the worker said when last shown it, or null if never asked */
   answer: { agreed: boolean; at: string } | null;
 }
+export type AdvanceCut = { monthly: number; once: number };
 export type AdvanceAnswerRecord = {
   agreed: boolean;
   at: string;
@@ -499,6 +500,8 @@ export type AdvanceAnswerRecord = {
   monthlyDeduction: number | null;
   takeFrom: 'salary' | 'ot';
   totalOwed: number;
+  /** all open advances together; null when only one was open */
+  cut: AdvanceCut | null;
   language: string;
   liveCheck: boolean;
   askedBy: string | null;
@@ -518,7 +521,7 @@ export const removeAdvance = (id: string) =>
   fetchJson<{ message: string }>(`/advances/${id}`, { method: 'DELETE' });
 export const answerAdvance = (
   id: string,
-  data: { agreed: boolean; totalOwed: number; language: string; confidence: number | null; liveCheck: boolean; snapshot: string | undefined }
+  data: { agreed: boolean; totalOwed: number; cut: AdvanceCut | null; language: string; confidence: number | null; liveCheck: boolean; snapshot: string | undefined }
 ) => fetchJson<{ agreed: boolean; at: string }>(`/advances/${id}/answer`, { method: 'POST', body: JSON.stringify(data) });
 export const getAdvanceAnswer = (id: string) => fetchJson<AdvanceAnswerRecord>(`/advances/${id}/answer`);
 
