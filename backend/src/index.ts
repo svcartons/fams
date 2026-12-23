@@ -29,6 +29,7 @@ import { resolveCompany } from './core/resolveCompany';
 import { captureFailures, intake, owner, reportServerFault } from './owner/routes';
 import { pilotIntake } from './owner/pilots';
 import { firstCompany } from './core/registry';
+import { originSecretReady, proxyAddress } from './utils/proxyAddress';
 import { runAsCompany } from './core/tenant';
 import { checkRowSecurity } from './db';
 
@@ -42,6 +43,11 @@ initSocket(httpServer);
 const PORT = process.env.PORT || 3007;
 
 // Global Middleware
+// Who is asking comes first: every limit below counts by address
+app.use(proxyAddress);
+if (process.env.NODE_ENV === 'production' && !originSecretReady()) {
+  logger.warn('ORIGIN_SECRET is not set (32 characters or more): visitors through the website may share one address in the rate limits');
+}
 app.use(rateLimitMiddleware);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));

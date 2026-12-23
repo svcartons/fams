@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import { hashPassword } from './passwords';
 import prisma from '../db';
 import { reserveUsername } from '../core/registry';
 
@@ -25,7 +25,7 @@ export async function applyAdminPasswordResetFromEnv(): Promise<void> {
     return;
   }
 
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await hashPassword(password);
 
   const existing = await prisma.user.findFirst({
     where: { username: { equals: username, mode: 'insensitive' } },
@@ -39,6 +39,7 @@ export async function applyAdminPasswordResetFromEnv(): Promise<void> {
         authProvider: 'local',
         mfaEnabled: false,
         mfaSecret: null,
+        sessionVersion: { increment: 1 },
       },
     });
     await prisma.auditLog.create({
