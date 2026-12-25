@@ -25,6 +25,7 @@ import {
   Eye,
   EyeOff,
   Smartphone,
+  HardDriveDownload,
 } from "lucide-react";
 import {
   getSettings,
@@ -51,6 +52,7 @@ import {
   type PayrollExportRecord,
 } from "../../api/client";
 import { useAuth } from "../hooks/useAuth";
+import { BackupSettings } from "../../modules/backup";
 import { useLocation, useNavigate } from "react-router";
 import { SETTINGS_GROUPS, sectionFromSearch, settingsHref, type SettingsSection } from "./settingsSections";
 import { PwaInstallButton } from "./PwaInstallButton";
@@ -76,6 +78,7 @@ const sectionIcons: Record<Section, React.ReactNode> = {
   security: <Shield size={16} />,
   notifications: <Bell size={16} />,
   profile: <UserCircle size={16} />,
+  backup: <HardDriveDownload size={16} />,
   danger: <AlertTriangle size={16} />,
 };
 
@@ -94,6 +97,7 @@ const sectionMeta: Record<Section, string> = {
   security: "Sign-in limits, the tablet key and the audit log.",
   notifications: "Who is told what, and how.",
   payroll: "Rounding, currency and past salary files.",
+  backup: "Keep a daily copy of your data on your own computer.",
   danger: "Remove workers' data. This cannot be undone.",
   terminals: "Put the check-in screen on a tablet at the entrance.",
 };
@@ -2405,6 +2409,7 @@ export function Settings() {
       </span>
     ),
     terminals: <TerminalsSection />,
+    backup: <BackupSettings />,
   };
 
   const activeItem = navGroups
@@ -2414,6 +2419,7 @@ export function Settings() {
   const showSaveButton =
     active !== "danger" &&
     active !== "profile" &&
+    active !== "backup" &&
     active !== "terminals";
 
   return (

@@ -10,6 +10,7 @@ export type SettingsSection =
   | "security"
   | "notifications"
   | "payroll"
+  | "backup"
   | "danger"
   | "terminals";
 
@@ -20,6 +21,7 @@ export const SETTINGS_GROUPS: { label: string; items: { id: SettingsSection; lab
       { id: "operational", label: "Hours and pay rules" },
       { id: "shifts", label: "Shifts" },
       { id: "payroll", label: "Salary" },
+      { id: "backup", label: "Backup" },
     ],
   },
   {

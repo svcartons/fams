@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, Outlet } from 'react-router';
 import { Toaster } from 'sonner';
 import { useAuth } from './hooks/useAuth';
 import { canReview, loadPunchReview } from '../modules/review';
+import { DailyBackup } from '../modules/backup';
 import { Navigation } from './components/Navigation';
 import { TourOrchestrator } from './components/tour/TourOrchestrator';
 
@@ -32,7 +33,7 @@ function AuthRedirect({ children }: { children: React.ReactNode }) {
 }
 
 function ProtectedShell() {
-  const { isAuthenticated, user, authReady } = useAuth();
+  const { isAuthenticated, isAdmin, user, authReady } = useAuth();
   const [tourDismissed, setTourDismissed] = useState(false);
   const handleTourComplete = useCallback(() => setTourDismissed(true), []);
 
@@ -57,6 +58,7 @@ function ProtectedShell() {
         <Navigation />
         <main className="fams-app-main flex-1 min-h-0 min-w-0">
           <div className="fams-app-scroll size-full overflow-y-auto pb-16 md:pb-0">
+            {isAdmin && <DailyBackup />}
             <Outlet />
           </div>
         </main>

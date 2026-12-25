@@ -1,5 +1,6 @@
 /** The software owner's private page. It has its own password and token, apart from any company. */
 import { useCallback, useEffect, useState } from 'react';
+import { RestoreBackup } from './RestoreBackup';
 
 type Report = {
   id: number; source: string; severity: 'high' | 'medium' | 'low'; status: string;
@@ -146,6 +147,8 @@ export function OwnerDashboard() {
             </li>
           ))}
         </ul>
+
+        <RestoreBackup token={token} />
 
         <h2 className="text-[15px] font-semibold text-[var(--text)] mt-6">Problems</h2>
         {summary && (

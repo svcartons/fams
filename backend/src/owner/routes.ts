@@ -4,9 +4,12 @@
  * These run before any company is chosen, so a broken company can still report.
  */
 import { createHash, timingSafeEqual } from 'crypto';
-import { NextFunction, Request, Response, Router } from 'express';
+import express, { NextFunction, Request, Response, Router } from 'express';
 import jwt from 'jsonwebtoken';
+import { companyById } from '../core/registry';
 import { sessionSecret, verifySession } from '../core/session';
+import { BadBackup, readBackup, restoreBackup } from '../modules/backup';
+import { logger } from '../utils/logger';
 import { getBearerToken, getRequestToken } from '../utils/requestToken';
 import { limiter } from './limiter';
 import { listPilots, markCalled } from './pilots';
@@ -169,5 +172,31 @@ owner.patch('/pilots/:id', async (req: Request, res: Response) => {
     res.status(found ? 200 : 404).json({ ok: found });
   } catch {
     res.status(500).json({ error: 'Could not save' });
+  }
+});
+
+const backupFile = express.raw({ type: 'application/octet-stream', limit: '60mb' });
+let restoring = false;
+
+/** Reads a company's backup file. Nothing is changed unless `?company=` names the company it goes back to. */
+owner.post('/restore', backupFile, async (req: Request, res: Response) => {
+  if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'Choose a backup file' });
+  if (restoring) return res.status(429).json({ error: 'A restore is already running' });
+  restoring = true;
+  try {
+    const { zipped, summary } = await readBackup(req.body);
+    const target = await companyById(summary.company);
+    if (!target) return res.status(400).json({ error: `Company ${summary.company} (${summary.name}) does not exist here` });
+    if (req.query.company === undefined) return res.json({ ...summary, currentName: target.name });
+    if (Number(req.query.company) !== target.id) return res.status(400).json({ error: 'That file belongs to another company' });
+    await restoreBackup(zipped, target.id);
+    logger.warn('company restored from backup', { company: target.id, from: summary.createdAt });
+    res.json({ ok: true });
+  } catch (err) {
+    if (err instanceof BadBackup) return res.status(400).json({ error: err.message });
+    logger.error('restore failed', { message: (err as Error)?.message });
+    res.status(500).json({ error: 'The restore did not work. Nothing was changed.' });
+  } finally {
+    restoring = false;
   }
 });
