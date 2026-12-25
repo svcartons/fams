@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import net from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { farAway } from './lib/farDatabase.mjs';
 import { asCompany, throwawayDatabase } from './lib/testDatabase.mjs';
 
 const require = createRequire(import.meta.url);
@@ -16,24 +16,6 @@ const jwt = require('jsonwebtoken');
 const JWT_SECRET = 'corrections-test-secret-corrections-test';
 const PORT = 3013;
 const U = `http://127.0.0.1:${PORT}/api`;
-
-let delay = 0;
-/** Passes everything on to the database, late. */
-async function farAway(url) {
-  const to = new URL(url);
-  const { hostname, port } = to;
-  const late = (a, b) => a.on('data', (d) => setTimeout(() => b.writable && b.write(d), delay));
-  const link = net.createServer((client) => {
-    const server = net.connect(Number(port), hostname);
-    late(client, server);
-    late(server, client);
-    for (const s of [client, server]) s.on('error', () => {}).on('close', () => { client.destroy(); server.destroy(); });
-  });
-  await new Promise((r) => link.listen(0, '127.0.0.1', r));
-  to.hostname = '127.0.0.1';
-  to.port = String(link.address().port);
-  return { url: to.toString(), close: () => link.close() };
-}
 
 async function slowDatabase() {
   const made = await throwawayDatabase('corrections_slow');
@@ -78,10 +60,10 @@ async function slowDatabase() {
     });
 
     const far = await forgotten('FAR');
-    delay = 75;
+    link.delay = 75;
     const r = await add(far);
     const again = await add(await forgotten('FAR2'));
-    delay = 0;
+    link.delay = 0;
     console.log(`    first ${r.status} after ${r.ms} ms, next ${again.status} after ${again.ms} ms`, await saved(far));
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(again.status, 201, JSON.stringify(again.body));

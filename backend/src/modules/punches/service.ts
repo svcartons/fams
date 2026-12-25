@@ -1,8 +1,9 @@
 /** Recording punches, live and from the offline queue. */
-import type { Prisma, Shift, Worker } from '@prisma/client';
+import type { Prisma, Shift } from '@prisma/client';
 import prisma, { deviceEvent, workerCode } from '../../db';
 import { getSettingsMap } from '../../utils/settingsCache';
 import { sendWebhookNotification } from '../../utils/notifications';
+import { afterReply } from '../../utils/afterReply';
 import { writeAuditLog } from '../../utils/audit';
 import { computeDayWork } from '../../utils/attendanceCalc';
 import { checkoutDeadline, eventShiftTimes, shiftDateFor, shiftEndAt } from '../../utils/shiftTimes';
@@ -28,21 +29,6 @@ export type SyncResult = {
 const HISTORY_MS = 48 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Any punch for this worker less than the cooldown before or after `at`. */
-export function findRecentPunch(workerId: string, at: Date, db: Prisma.TransactionClient = prisma) {
-  return db.attendanceEvent.findFirst({
-    where: {
-      workerId,
-      timestamp: {
-        gt: new Date(at.getTime() - AUTO_PUNCH_COOLDOWN_MS),
-        lt: new Date(at.getTime() + AUTO_PUNCH_COOLDOWN_MS),
-      },
-    },
-    orderBy: { timestamp: 'desc' },
-    include: { worker: true },
-  });
-}
-
 /**
  * Runs `fn` while no other punch for this worker is being decided. Do all of its work through `tx`:
  * a query outside it is saved even when this fails, and takes four trips to the database, not one.
@@ -50,12 +36,17 @@ export function findRecentPunch(workerId: string, at: Date, db: Prisma.Transacti
 export function withWorkerLock<T>(workerId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   return prisma.$transaction(
     async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${workerId}))`;
+      await lockWorker(tx, workerId);
       return fn(tx);
     },
-    { maxWait: 10_000, timeout: 20_000 },
+    LOCK_LIMITS,
   );
 }
+
+const LOCK_LIMITS = { maxWait: 10_000, timeout: 20_000 };
+
+const lockWorker = (tx: Prisma.TransactionClient, workerId: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${workerId}))`;
 
 type NewPunch = {
   requested: PunchType | 'auto';
@@ -70,45 +61,54 @@ type NewPunch = {
   extraFlags: string[];
 };
 
-/** Decides what a punch means and stores it, one punch per worker at a time. */
-async function storePunch(worker: Worker & { shift: Shift | null }, p: NewPunch) {
-  return withWorkerLock(worker.id, async (tx) => {
-    if (p.requested === 'auto' || p.requested === 'lunch-break') {
-      const recent = await findRecentPunch(worker.id, p.at, tx);
-      if (recent) return { kind: 'duplicate' as const, event: recent };
-    }
-    const events = await tx.attendanceEvent.findMany({
-      where: { workerId: worker.id, timestamp: { gte: new Date(p.at.getTime() - HISTORY_MS), lte: p.at } },
-      orderBy: { timestamp: 'asc' },
-    });
-    const decision: PunchDecision = decidePunch({ requested: p.requested, events, at: p.at, shift: worker.shift });
-    if (!decision.ok) return { kind: 'refused' as const, error: decision.error };
+/** What a punch needs of its worker. Not the photo or face data, which are large and slow to fetch. */
+const punchWorker = { id: true, employeeCode: true, name: true, department: true, role: true, isActive: true, shift: true } as const;
 
-    const later = await tx.attendanceEvent.findFirst({
-      where: { workerId: worker.id, timestamp: { gt: p.at, lte: new Date(p.at.getTime() + DAY_MS) } },
-    });
-    const event = await tx.attendanceEvent.create({
-      data: {
-        workerId: worker.id,
-        eventType: decision.eventType,
-        method: p.method,
-        confidence: p.confidence,
-        timestamp: p.at,
-        occurredAt: p.at,
-        receivedAt: new Date(),
-        workDate: decision.workDate,
-        shiftStart: decision.shiftStart,
-        shiftEnd: decision.shiftEnd,
-        actorId: p.actorId,
-        clientEventId: p.clientEventId,
-        deviceSequence: p.deviceSequence,
-        syncStatus: 'accepted',
-        ...mergeReview(p.review, [...decision.flags, ...(later ? ['out_of_order'] : []), ...p.extraFlags]),
-      },
-      include: { worker: true },
-    });
-    return { kind: 'created' as const, event, decision };
+/**
+ * Decides what a punch means and stores it. The worker must be locked in `tx`.
+ * The database is far from the server, so everything needed is read in one query.
+ */
+async function storePunch(tx: Prisma.TransactionClient, worker: { id: string; isActive: boolean; shift: Shift | null }, p: NewPunch) {
+  const at = p.at.getTime();
+  const nearby = { timestamp: { gte: new Date(at - HISTORY_MS), lte: new Date(at + DAY_MS) } };
+  const found = await tx.attendanceEvent.findMany({
+    where: { workerId: worker.id, ...(p.clientEventId ? { OR: [nearby, { clientEventId: p.clientEventId }] } : nearby) },
+    orderBy: { timestamp: 'asc' },
   });
+
+  const sent = p.clientEventId ? found.find((e) => e.clientEventId === p.clientEventId) : undefined;
+  if (sent) return { kind: 'duplicate' as const, event: sent };
+  // Never 403: the kiosk reads that as a revoked token
+  if (!worker.isActive) return { kind: 'refused' as const, status: 409, error: 'Worker is deactivated' };
+  if (p.requested === 'auto' || p.requested === 'lunch-break') {
+    const recent = found.filter((e) => Math.abs(e.timestamp.getTime() - at) < AUTO_PUNCH_COOLDOWN_MS).pop();
+    if (recent) return { kind: 'duplicate' as const, event: recent };
+  }
+
+  const events = found.filter((e) => e.timestamp.getTime() <= at);
+  const decision: PunchDecision = decidePunch({ requested: p.requested, events, at: p.at, shift: worker.shift });
+  if (!decision.ok) return { kind: 'refused' as const, status: 400, error: decision.error };
+
+  const event = await tx.attendanceEvent.create({
+    data: {
+      workerId: worker.id,
+      eventType: decision.eventType,
+      method: p.method,
+      confidence: p.confidence,
+      timestamp: p.at,
+      occurredAt: p.at,
+      receivedAt: new Date(),
+      workDate: decision.workDate,
+      shiftStart: decision.shiftStart,
+      shiftEnd: decision.shiftEnd,
+      actorId: p.actorId,
+      clientEventId: p.clientEventId,
+      deviceSequence: p.deviceSequence,
+      syncStatus: 'accepted',
+      ...mergeReview(p.review, [...decision.flags, ...(found.length > events.length ? ['out_of_order'] : []), ...p.extraFlags]),
+    },
+  });
+  return { kind: 'created' as const, event, decision };
 }
 
 /** A punch the server will not take is written down, so a supervisor can add it by hand if it was real. */
@@ -336,18 +336,8 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
     return refuse(400, 'Attendance events cannot be more than 5 minutes in the future').catch(() => ({ status: 500, body: { error: 'Failed to log event' } }));
   }
 
-  if (clientEventId) {
-    const existingEvent = await prisma.attendanceEvent.findUnique({ where: deviceEvent(clientEventId) });
-    if (existingEvent) return { status: 200, body: { ...existingEvent, syncStatus: 'duplicate' } };
-  }
-
   try {
-    const worker = await prisma.worker.findUnique({ where: workerCode(employeeCode), include: { shift: true } });
-    if (!worker) return await refuse(404, 'Worker not found');
-    // Never 403: the kiosk reads that as a revoked token
-    if (!worker.isActive) return await refuse(409, 'Worker is deactivated');
-
-    const stored = await storePunch(worker, {
+    const punch: NewPunch = {
       requested: eventType,
       at: occurredAt,
       method: method ?? 'face',
@@ -356,31 +346,39 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
       clientEventId,
       review: isTerminal ? reviewFields(input) : {},
       extraFlags: isTerminal ? oldPunchFlags(occurredAt, new Date(), false) : [],
-    });
-    if (stored.kind === 'duplicate') return { status: 200, body: { ...stored.event, syncStatus: 'duplicate' } };
-    if (stored.kind === 'refused') return await refuse(400, stored.error);
+    };
+    const saved = await prisma.$transaction(async (tx) => {
+      const worker = await tx.worker.findUnique({ where: workerCode(employeeCode), select: punchWorker });
+      if (!worker) return null;
+      await lockWorker(tx, worker.id);
+      return { worker, stored: await storePunch(tx, worker, punch) };
+    }, LOCK_LIMITS);
+    if (!saved) return await refuse(404, 'Worker not found');
+    const { worker, stored } = saved;
+    if (stored.kind === 'refused') return await refuse(stored.status, stored.error);
+    const { shift: _shift, ...person } = worker;
+    if (stored.kind === 'duplicate') return { status: 200, body: { ...stored.event, worker: person, syncStatus: 'duplicate' } };
     const { event, decision } = stored;
     const finalEventType = decision.eventType;
     const workDate = decision.workDate;
 
+    // The punch is saved: the kiosk is told now, and the rest follows
     if (isTerminal) {
-      await savePunchPhoto({
+      afterReply('punch photo', () => savePunchPhoto({
         workerId: worker.id, eventId: event.id, kind: 'punch', snapshot: input.snapshot, takenAt: occurredAt, deviceIp: actor.ipAddress,
-      });
+      }));
     }
-
-    await writeAuditLog({
+    afterReply('punch audit', () => writeAuditLog({
       actor: actorName,
       action: method === 'manual' ? 'Manual Event' : 'Face Recognition',
       target: `${worker.name} (${worker.employeeCode})`,
       details: `${finalEventType} via ${method ?? 'face'}${confidence ? ` (confidence: ${confidence}%)` : ''} [${workDate}]`,
       ipAddress: actor.ipAddress,
-    });
-
+    }));
     emitWorkerScanned(worker, event, finalEventType);
-
-    const settings = await getSettingsMap();
-    if (finalEventType === 'checked-out' && settings.notif_overtime_alert === 'true') {
+    if (finalEventType === 'checked-out') afterReply('overtime alert', async () => {
+      const settings = await getSettingsMap();
+      if (settings.notif_overtime_alert !== 'true') return;
       const todayEvents = await prisma.attendanceEvent.findMany({
         where: { workerId: worker.id, workDate },
         orderBy: { timestamp: 'asc' },
@@ -393,10 +391,16 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
           `⏱️ **Overtime**\nWorker \`${worker.name}\` (${employeeCode}) worked ${worked.toFixed(1)}h (threshold ${payroll.overtimeThreshold}h).`,
         ).catch(() => {});
       }
-    }
+    });
 
-    return { status: 201, body: { ...event, syncStatus: 'accepted', lunch: decision.lunch } };
-  } catch (err) {
+    return { status: 201, body: { ...event, worker: person, syncStatus: 'accepted', lunch: decision.lunch } };
+  } catch (err: any) {
+    // The same device event under another worker's name
+    if (err?.code === 'P2002' && clientEventId) {
+      const existing = await prisma.attendanceEvent.findUnique({ where: deviceEvent(clientEventId) }).catch(() => null);
+      if (existing) return { status: 200, body: { ...existing, syncStatus: 'duplicate' } };
+    }
+    console.error('[Punch]', err?.message);
     return { status: 500, body: { error: 'Failed to log event' } };
   }
 }
@@ -464,7 +468,7 @@ export async function syncPunches(events: any[], actor: PunchActor) {
         continue;
       }
 
-      const stored = await storePunch(worker, {
+      const stored = await withWorkerLock(worker.id, (tx) => storePunch(tx, worker, {
         requested: eventType,
         at: eventTimestamp,
         method: method ?? 'face',
@@ -474,7 +478,7 @@ export async function syncPunches(events: any[], actor: PunchActor) {
         deviceSequence: deviceSequence == null ? null : Number(deviceSequence),
         review: reviewFields(e),
         extraFlags: oldPunchFlags(eventTimestamp, new Date(), true),
-      });
+      }));
       if (stored.kind === 'duplicate') {
         done('skipped', 'Punched within the last 3 minutes');
         continue;

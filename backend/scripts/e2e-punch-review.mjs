@@ -35,6 +35,9 @@ for (const [key, value] of Object.entries(settings)) {
   await db.systemSetting.upsert({ where: { companyId_key: { companyId: 1, key } }, update: { value }, create: { key, value } });
 }
 await db.punchSnapshot.deleteMany();
+for (const role of ['admin', 'hr', 'supervisor']) {
+  await db.user.upsert({ where: { id: `e2e-${role}` }, update: {}, create: { id: `e2e-${role}`, username: `e2e-${role}`, name: role, role } });
+}
 await db.attendanceEvent.deleteMany();
 await db.worker.deleteMany({ where: { employeeCode: { in: ['R1', 'R2'] } } });
 const w1 = await db.worker.create({ data: { employeeCode: 'R1', name: 'Review One', department: 'x' } });
@@ -60,9 +63,18 @@ try {
   const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
   const punch = (extra) => call('/attendance', { token: kiosk, body: { employeeCode: 'R1', eventType: 'auto', method: 'face', confidence: 60, ...extra } });
 
+  /** The photo is saved just after the reply. */
+  const photoOf = async (r) => {
+    for (let i = 0; !(await db.punchSnapshot.findUnique({ where: { eventId: r.body.id } })); i++) {
+      assert.ok(i < 50, 'photo not saved');
+      await sleep(100);
+    }
+  };
+
   // A punch that passed on the second try keeps an encrypted photo and waits for review
   const first = await punch({ occurredAt: ago(30), snapshot: JPEG, livenessAttempts: 2, matchDistance: 0.3, threshold: 0.55, livenessEnabled: true });
   assert.equal(first.status, 201, JSON.stringify(first.body));
+  await photoOf(first);
   const event = await db.attendanceEvent.findUnique({ where: { id: first.body.id }, include: { snapshot: true } });
   assert.equal(event.reviewStatus, 'pending');
   assert.equal(event.reviewReasons, 'retried');
@@ -143,12 +155,14 @@ try {
 
   // Rejecting with an expired photo still works
   const expired = await punch({ occurredAt: ago(10), snapshot: JPEG, livenessAttempts: 3 });
+  await photoOf(expired);
   await db.punchSnapshot.deleteMany({ where: { eventId: expired.body.id } });
   assert.equal((await call(`/review/${expired.body.id}/reject`, { token: sup, body: { reason: 'no photo' } })).status, 200);
 
   // Retention: old photos go, and an unreviewed punch is accepted with an audit note
   const old = await punch({ occurredAt: ago(5), snapshot: JPEG, livenessAttempts: 2 });
   assert.equal(old.status, 201, JSON.stringify(old.body));
+  await photoOf(old);
   await db.punchSnapshot.update({ where: { eventId: old.body.id }, data: { takenAt: new Date(Date.now() - 61 * 86400000) } });
   const total = await db.punchSnapshot.count();
   const { enforceSnapshotRetention } = require('../dist/modules/punches/jobs.js');

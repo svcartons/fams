@@ -18,6 +18,7 @@ const U = `http://127.0.0.1:${PORT}/api`;
 const CODES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
 
 await db.punchSnapshot.deleteMany();
+await db.user.upsert({ where: { id: 'e2e-admin' }, update: {}, create: { id: 'e2e-admin', username: 'e2e-admin', name: 'Admin', role: 'admin' } });
 await db.attendanceEvent.deleteMany();
 await db.manualCorrection.deleteMany();
 await db.worker.deleteMany({ where: { employeeCode: { in: CODES } } });

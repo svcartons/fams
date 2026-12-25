@@ -23,6 +23,7 @@ import { rateLimitMiddleware } from './middleware/rateLimitMiddleware';
 import { ensureKioskTokenSetting } from './utils/ensureKioskToken';
 import { isAllowedOrigin } from './utils/allowedOrigins';
 import { applyAdminPasswordResetFromEnv } from './utils/adminPasswordReset';
+import { afterReplyDone } from './utils/afterReply';
 import { getLogLevel, logger } from './utils/logger';
 import { configureTrustProxy } from './utils/helpers';
 import { sessionSecret } from './core/session';
@@ -189,6 +190,9 @@ async function gracefulShutdown(signal: string) {
       resolve();
     });
   });
+
+  // Photos and audit entries of the last punches
+  await afterReplyDone();
 
   logger.info('shutdown complete', { signal });
   process.exit(0);
