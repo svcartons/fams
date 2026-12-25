@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "FAMS Face Trial",
+    "slug": "fams-face-trial",
+    "version": "0.1.0",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "platforms": ["android"],
+    "android": {
+      "package": "com.fams.facetrial",
+      "allowBackup": false,
+      "permissions": ["android.permission.CAMERA"],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
+    }
+  }
+}
