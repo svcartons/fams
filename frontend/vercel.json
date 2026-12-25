@@ -80,6 +80,14 @@
       "destination": "/welcome/pilot/index.html"
     },
     {
+      "source": "/welcome/features",
+      "destination": "/welcome/features/index.html"
+    },
+    {
+      "source": "/welcome/features/",
+      "destination": "/welcome/features/index.html"
+    },
+    {
       "source": "/((?!assets/|welcome/pilot/assets/).*)",
       "destination": "/index.html"
     }
