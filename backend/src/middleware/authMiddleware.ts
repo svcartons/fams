@@ -3,7 +3,7 @@ import prisma, { settingKey } from '../db';
 import { sessionSecret, verifySession } from '../core/session';
 import { hasDatabase } from '../core/tenant';
 import { getRequestToken, SESSION_COOKIE } from '../utils/requestToken';
-import { getSettingsMap } from '../utils/settingsCache';
+import { getSavedSettings, getSettingsMap } from '../utils/settingsCache';
 import crypto from 'crypto';
 
 export interface AuthUser {
@@ -99,8 +99,11 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
 
   // 2. Browser kiosk credential (`fams-kiosk-*` from Settings → regenerate)
   try {
-    const kioskSetting = await prisma.systemSetting.findUnique({ where: settingKey('sec_kiosk_token') });
-    if (tokensMatch(token, kioskSetting?.value)) {
+    // The remembered settings first; a token they do not know may be a new one, so then the database
+    const known =
+      tokensMatch(token, (await getSavedSettings()).sec_kiosk_token) ||
+      tokensMatch(token, (await prisma.systemSetting.findUnique({ where: settingKey('sec_kiosk_token') }))?.value);
+    if (known) {
       if (terminalScopeDenied(req, res)) return;
       // @ts-ignore
       req.user = { id: 'kiosk', username: 'Kiosk Terminal', role: 'terminal', authType: 'terminal' } as AuthUser;
@@ -184,9 +187,8 @@ export const requireAdmin = (req: Request, res: Response, next: NextFunction) =>
 export const httpsEnforcementMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   if (!hasDatabase()) return next();
   try {
-    const forceHttpsSetting = await prisma.systemSetting.findUnique({ where: settingKey('sec_force_https') });
-    
-    if (forceHttpsSetting?.value === 'true') {
+    // Saved as on, not the default: a company that never saved it is not redirected
+    if ((await getSavedSettings()).sec_force_https === 'true') {
       // Allow local loopbacks and local LAN IPs (192.168.x.x, 172.x.x.x, 10.x.x.x) without redirection
       const isLocal = req.hostname === 'localhost' || 
                       req.hostname === '127.0.0.1' || 
