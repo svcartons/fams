@@ -36,8 +36,8 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
-            // The owner's reports and the audit log are never kept on the device or shown from an old copy
-            urlPattern: /^\/api\/(owner|reports|audit)(?:\/|$)/,
+            // The owner's reports, the audit log and backup files are never kept in the browser's cache
+            urlPattern: /^\/api\/(owner|reports|audit|backup)(?:\/|$)/,
             handler: 'NetworkOnly',
           },
           {

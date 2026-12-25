@@ -21,7 +21,7 @@ export function Privacy() {
       <article className="max-w-2xl mx-auto p-5 pb-12">
         <Link to="/" className="fams-auth-link text-[13px]">← Back</Link>
         <h1 className="text-[22px] font-semibold text-[var(--text)] mt-3">Privacy policy</h1>
-        <p className="text-[12px] text-[var(--muted)]">FAMS, Factory Attendance Management · Last updated 22 December 2026</p>
+        <p className="text-[12px] text-[var(--muted)]">FAMS, Factory Attendance Management · Last updated 25 December 2026</p>
 
         <Section title="Who is responsible">
           <p>The employer or factory using FAMS decides what is recorded about its workers and why. The provider of FAMS runs the software for them.</p>
@@ -56,6 +56,7 @@ export function Privacy() {
           <List items={[
             'The database and servers of the hosting services this system runs on.',
             'A paired kiosk receives face templates so it can recognise workers. Punches made without internet stay on the tablet until they are sent.',
+            'A daily backup file on your employer’s own computer, if they turn it on. It is encrypted, holds face templates and face photos but no punch photos, and only the provider of FAMS can open it.',
             'Email or web addresses your administrator sets for alerts, which can include worker names.',
             'Google, which serves the fonts, and provides Google Sign-In where it is used.',
           ]} />
@@ -68,7 +69,7 @@ export function Privacy() {
             'When a worker is removed, their face template and photos are deleted at once. Their name, attendance and pay records stay.',
             'Attendance, pay and security records are kept until your employer asks for them to be removed.',
             'Error reports are limited to 2,000. The oldest fixed ones are deleted first.',
-            'Deleted data can remain in backups until those backups expire.',
+            'Deleted data can remain in backups until those backups expire. On your employer’s computer the newest 30 daily files are kept.',
           ]} />
         </Section>
 
