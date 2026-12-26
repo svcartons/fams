@@ -67,4 +67,11 @@ assert.deepEqual([plain.advance, plain.leave], [null, null]);
 
 assert.deepEqual(readFactory({ name: ' A Mills ', address: '' }), { name: 'A Mills', address: '' });
 for (const bad of [null, {}, { name: '', address: '' }, { name: 'x'.repeat(81), address: '' }, { name: 'x', address: 'y'.repeat(161) }, { name: 5, address: '' }]) assert.equal(readFactory(bad), null);
+// Links: the company is found from the link, and only an Indian mobile can be sent to
+const { companyOf, newToken, whatsappNumber } = require('../dist/modules/payslips/links.js');
+assert.equal(companyOf(newToken(42)), 42);
+assert.equal(new Set(Array.from({ length: 200 }, () => newToken(1))).size, 200);
+for (const bad of [null, {}, '', '42', 'x-' + 'a'.repeat(32), '1-short', `1-${'a'.repeat(33)}`, "1-' OR 1=1 --aaaaaaaaaaaaaaaaaaaaa"]) assert.equal(companyOf(bad), null);
+for (const ok of ['9876543210', '+91 98765 43210', '098765-43210', '919876543210']) assert.equal(whatsappNumber(ok), '919876543210', ok);
+for (const bad of [null, '', '12345', '1234567890', '98765432101', '+1 415 555 0172']) assert.equal(whatsappNumber(bad), null, String(bad));
 console.log('payslip rules: ok');

@@ -1,10 +1,10 @@
 /** One A4 payslip, in the layout the owner approved (docs/payslip-design). Letters carry the meaning, so it reads the same in black and white. */
-import type { Payslip, PayslipLine, PayslipMonth } from './api';
+import type { Payslip, PayslipLine, SheetData } from './api';
 import { clock, inWords, money, period, weekdayOf, WORDS, type Lang, type Mark } from './text';
 
 const TINT: Partial<Record<Mark, string>> = { W: 'is-off', L: 'is-leave', h: 'is-leave', U: 'is-leave', H: 'is-holiday' };
 
-export function PayslipSheet({ slip, data, lang }: { slip: Payslip; data: PayslipMonth; lang: Lang }) {
+export function PayslipSheet({ slip, data, lang }: { slip: Payslip; data: SheetData; lang: Lang }) {
   const t = WORDS[lang];
   const lines = slip.earned.length + slip.taken.length;
   const used = (Object.keys(t.marks) as Mark[]).filter((m) => slip.days.includes(m));

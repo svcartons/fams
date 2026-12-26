@@ -1,6 +1,6 @@
 // What a payslip says: money, words, dates, in both languages.
 import assert from 'node:assert/strict';
-import { clock, inWords, lastMonth, money, period, weekdayOf, WORDS } from '../src/modules/payslips/text.ts';
+import { clock, inWords, lastMonth, money, period, SHARED_WORDS, shareMessage, weekdayOf, WORDS } from '../src/modules/payslips/text.ts';
 
 assert.deepEqual([money(18520), money(1250000), money(459.38), money(0), money(700.5)], ['₹18,520', '₹12,50,000', '₹459.38', '₹0', '₹700.50']);
 const en = (n) => inWords(n, 'en');
@@ -27,4 +27,9 @@ assert.equal(lastMonth(new Date('2026-12-31T19:00:00Z')), '2026-12', 'already Ja
 const shape = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v.length : typeof v === 'object' ? shape(v) : typeof v]));
 assert.deepEqual(shape(WORDS.hi), shape(WORDS.en), 'both languages say everything');
 for (const l of ['en', 'hi']) assert.equal(new Set(Object.values(WORDS[l].marks).map((m) => m[0])).size, 9, 'no letter means two things');
+assert.deepEqual(shape(SHARED_WORDS.hi), shape(SHARED_WORDS.en));
+for (const l of ['en', 'hi']) {
+  const text = shareMessage('Anand', '2027-01', 'A Mills', 'https://x/p#1-abc.en', l);
+  assert.ok(text.includes('https://x/p#1-abc.en') && text.includes('2027') && !/[₹]|rupee|रुपय/.test(text), 'the message never says how much');
+}
 console.log('payslip words: ok');

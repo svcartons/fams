@@ -6,14 +6,15 @@ import { createGunzip } from 'zlib';
 
 /**
  * Every company table, parents before children, so a restore can insert in this order.
- * Punch photos stay out: they are large and are deleted after 60 days anyway.
+ * Punch photos stay out: they are large and are deleted after 60 days anyway. Payslip links stay out
+ * too: they stop after 14 days, and a restore should not bring one back.
  */
 export const BACKUP_TABLES = [
   'Shift', 'Worker', 'User', 'MobileTerminal', 'AttendanceEvent', 'DailyOverride', 'LeaveDay', 'ManualCorrection',
   'AuditLog', 'SystemSetting', 'PayrollExport', 'PayItem', 'Advance', 'AdvanceRepayment', 'AdvanceAgreement',
   'FestivalPlan', 'FestivalAnswer',
 ] as const;
-export const LEFT_OUT = ['PunchSnapshot'];
+export const LEFT_OUT = ['PunchSnapshot', 'PayslipLink'];
 
 /** File: START, 12-byte IV, locked data, 16-byte tag, END. The app checks START and END before saving. */
 export const START = Buffer.from('FAMSBAK1');

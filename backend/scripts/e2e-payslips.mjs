@@ -103,9 +103,58 @@ try {
   assert.ok(!('payroll_slip_name' in (await call('GET', '/settings')).body), 'not given to someone who has not signed in');
   assert.equal(await one.db.auditLog.count({ where: { action: 'Payslip Details Changed' } }), 1);
 
+  // --- A private link ---
+  const share = (body, token = boss) => call('POST', '/payslips/share', token, { employeeCode: 'W1', month, language: 'hi', ...body });
+  const open = (token, digits) => call('POST', '/payslips/shared', null, { token, digits });
+  assert.equal((await share({}, null)).status, 401);
+  assert.equal((await share({}, kiosk)).status, 403);
+  assert.equal((await share({})).body.code, 'NO_PHONE');
+  await one.db.worker.updateMany({ where: { employeeCode: { in: ['W1', 'W2'] } }, data: { phone: '+91 98765 43210' } });
+  await two.db.worker.updateMany({ data: { phone: '9876543210' } });
+  assert.equal((await share({ month: '2026-10' })).body.code, 'NO_PAYSLIP');
+  assert.equal((await share({}, rival)).body.code, 'NO_PAYSLIP', 'the other company has its own W1');
+  const first = (await share({})).body;
+  assert.equal(first.phone, '919876543210');
+  assert.ok(!JSON.stringify(await one.db.payslipLink.findMany()).includes(first.token), 'the link itself is not stored');
+  assert.equal((await slips()).body.links.W1, 'sent');
+
+  const seen = await open(first.token, '3210');
+  assert.equal(seen.status, 200);
+  assert.deepEqual([seen.body.payslip.employeeCode, seen.body.payslip.toPay, seen.body.language], ['W1', w1.toPay, 'hi']);
+  assert.ok(!/W2|W3/.test(JSON.stringify(seen.body)), 'one worker only');
+  assert.equal((await slips()).body.links.W1, 'opened');
+  assert.equal((await open(first.token, '3210')).status, 200, 'it can be opened again');
+  assert.equal(await one.db.auditLog.count({ where: { action: 'Payslip Opened' } }), 1);
+
+  // Sent again: the old link stops
+  const second = (await share({})).body;
+  assert.equal((await open(first.token, '3210')).body.code, 'GONE');
+  // Changing the company number, or any letter, opens nothing
+  assert.equal((await open(second.token.replace(/^\d+/, String(companyId + 1)), '3210')).body.code, 'GONE');
+  assert.equal((await open(`${second.token.slice(0, -1)}${second.token.endsWith('A') ? 'B' : 'A'}`, '3210')).body.code, 'GONE');
+  for (const bad of ['', '321', '32100', 3210, null, '३२१०']) assert.equal((await open(second.token, bad)).status, 400);
+
+  // Five wrong tries, even at the same moment, stop it for good
+  assert.deepEqual((await open(second.token, '0000')).body.left, 4);
+  assert.equal((await open(second.token, '3210')).status, 200, 'a right answer clears the count');
+  const tries = await Promise.all(Array.from({ length: 12 }, (_, n) => open(second.token, String(1000 + n))));
+  assert.ok(tries.every((r) => r.status === 401 || r.status === 404) && tries.filter((r) => r.status === 401).length <= 5);
+  assert.equal((await open(second.token, '3210')).body.code, 'GONE', 'the right digits come too late');
+
+  // Too old
+  const third = (await share({ employeeCode: 'W2' })).body;
+  assert.equal((await open(third.token, '3210')).body.payslip.employeeCode, 'W2');
+  await one.db.payslipLink.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+  assert.equal((await open(third.token, '3210')).body.code, 'GONE');
+  const fourth = (await share({ employeeCode: 'W2' })).body;
+
   // Reopened, they are gone until it is closed again
   assert.equal((await call('POST', `/settings/payroll-exports/${closed.body.id}/unfinalize`, boss)).status, 200);
   assert.equal((await slips()).body.closed, false);
+  assert.equal((await open(fourth.token, '3210')).body.code, 'REOPENED');
+  await ownerDatabase.company.update({ where: { id: companyId }, data: { status: 'disabled' } });
+  await new Promise((r) => setTimeout(r, 30_500)); // the list of companies is remembered for 30 seconds
+  assert.equal((await open(fourth.token, '3210')).body.code, 'GONE', 'a switched-off company shows nothing');
   console.log('payslips end to end: ok');
 } finally {
   server.kill('SIGKILL');

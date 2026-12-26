@@ -4,7 +4,7 @@ import { Toaster } from 'sonner';
 import { useAuth } from './hooks/useAuth';
 import { canReview, loadPunchReview } from '../modules/review';
 import { DailyBackup } from '../modules/backup';
-import { loadPayslips } from '../modules/payslips';
+import { loadPayslips, loadSharedPayslip } from '../modules/payslips';
 import { Navigation } from './components/Navigation';
 import { TourOrchestrator } from './components/tour/TourOrchestrator';
 
@@ -23,6 +23,7 @@ const Setup = React.lazy(() => import('./components/Setup').then(m => ({ default
 const Landing = React.lazy(() => import('./components/landing/Landing').then(m => ({ default: m.Landing })));
 const PunchReview = React.lazy(loadPunchReview);
 const Payslips = React.lazy(loadPayslips);
+const SharedPayslip = React.lazy(loadSharedPayslip);
 const LeaveAndHolidays = React.lazy(() => import('../modules/leave').then(m => ({ default: m.LeaveAndHolidays })));
 const Privacy = React.lazy(() => import('./components/Privacy').then(m => ({ default: m.Privacy })));
 const NotFound = React.lazy(() => import('./components/NotFound').then(m => ({ default: m.NotFound })));
@@ -98,6 +99,7 @@ export default function App() {
           <Route path="/login" element={<AuthRedirect><Login /></AuthRedirect>} />
           <Route path="/forgot-password" element={<AuthRedirect><ForgotPassword /></AuthRedirect>} />
           <Route path="/setup" element={<AuthRedirect><Setup /></AuthRedirect>} />
+          <Route path="/p" element={<SharedPayslip />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/owner" element={<OwnerDashboard />} />
           <Route path="/register" element={<AuthRedirect><Register /></AuthRedirect>} />

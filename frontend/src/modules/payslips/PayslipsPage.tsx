@@ -1,14 +1,14 @@
 /** Payslips for a closed month: pick a worker, see the sheet, print one or all. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router';
-import { ChevronLeft, Pencil, Printer, Search } from 'lucide-react';
+import { ChevronLeft, MessageCircle, Pencil, Printer, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../app/hooks/useAuth';
 import { EmptyState, PageShell } from '../../app/components/layout/PageShell';
-import { getPayslips, saveFactory, type Payslip, type PayslipMonth } from './api';
+import { getPayslips, saveFactory, sharePayslip, type Payslip, type PayslipMonth } from './api';
 import { PayslipSheet } from './PayslipSheet';
-import { lastMonth, money, monthName, type Lang } from './text';
+import { lastMonth, money, monthName, shareMessage, type Lang } from './text';
+import { usePrint } from './usePrint';
 import './payslips.css';
 
 const LANG_KEY = 'fams_payslip_language';
@@ -25,7 +25,10 @@ export function PayslipsPage() {
   const [find, setFind] = useState('');
   const [lang, setLang] = useState<Lang>(savedLang);
   const [editing, setEditing] = useState(false);
-  const [printing, setPrinting] = useState<Payslip[] | null>(null);
+  const [sending, setSending] = useState(false);
+  /** Shown when the browser would not open WhatsApp by itself */
+  const [chat, setChat] = useState<{ employeeCode: string; url: string } | null>(null);
+  const { print: printSheets, sheets } = usePrint(data, lang);
 
   const latest = useRef(0);
   const load = useCallback(async () => {
@@ -60,31 +63,36 @@ export function PayslipsPage() {
     list.current.style.setProperty('--h', `${row.offsetHeight}px`);
   });
 
-  // Only the sheets go to the printer: they are drawn beside the app, and the app is hidden while printing
-  useEffect(() => {
-    if (!printing) return;
-    const title = document.title;
-    document.title = printing.length === 1 ? `Payslip ${printing[0].employeeCode} ${printing[0].name} ${month}` : `Payslips ${month}`;
-    document.documentElement.classList.add('ps-printing');
-    const done = () => setPrinting(null);
-    window.addEventListener('afterprint', done);
-    let stopped = false;
-    void document.fonts.ready.then(() => requestAnimationFrame(() => { if (!stopped) window.print(); }));
-    return () => {
-      stopped = true;
-      window.removeEventListener('afterprint', done);
-      document.documentElement.classList.remove('ps-printing');
-      document.title = title;
-    };
-  }, [printing, month]);
-
-  const print = (sheets: Payslip[]) => {
+  const named = () => {
     if (!data?.factory.name) {
       if (isAdmin) setEditing(true);
       toast.error(isAdmin ? 'Add your factory name first. It is printed at the top.' : 'Ask an admin to add the factory name first.');
-      return;
+      return false;
     }
-    setPrinting(sheets);
+    return true;
+  };
+  const print = (list: Payslip[]) => { if (named()) printSheets(list); };
+
+  const send = async (s: Payslip) => {
+    if (!data || !named()) return;
+    // Opened at once, while this is still the person's click, or the browser blocks it
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    setSending(true);
+    setChat(null);
+    try {
+      const { token, phone } = await sharePayslip(s.employeeCode, month, lang);
+      const link = `${window.location.origin}/p#${token}.${lang}`;
+      const url = `https://wa.me/${phone}?text=${encodeURIComponent(shareMessage(s.name, month, data.factory.name, link, lang))}`;
+      setData((d) => d && { ...d, links: { ...d.links, [s.employeeCode]: 'sent' } });
+      if (tab) tab.location.href = url;
+      else setChat({ employeeCode: s.employeeCode, url });
+    } catch (err) {
+      tab?.close();
+      toast.error((err as Error).message);
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -130,7 +138,7 @@ export function PayslipsPage() {
                   {shown.map((s) => (
                     <li key={s.employeeCode}>
                       <button type="button" aria-current={s === slip ? 'true' : undefined} onClick={() => setPicked(s.employeeCode)}>
-                        <span><strong>{s.name}</strong><small>{s.employeeCode}</small></span><b>{money(s.toPay)}</b>
+                        <span><strong>{s.name}</strong><small>{s.employeeCode}{data.links[s.employeeCode] && <em>{data.links[s.employeeCode] === 'opened' ? 'Seen by worker' : 'Link made'}</em>}</small></span><b>{money(s.toPay)}</b>
                       </button>
                     </li>
                   ))}
@@ -142,6 +150,8 @@ export function PayslipsPage() {
                   <div className="ps-one">
                     {isAdmin && !editing && <button type="button" className="fams-btn fams-btn-outline" onClick={() => setEditing(true)}><Pencil size={14} aria-hidden="true" />Factory name</button>}
                     <button type="button" className="fams-btn fams-btn-outline" onClick={() => print([slip])}><Printer size={15} aria-hidden="true" />Print or save PDF</button>
+                    <button type="button" className="fams-btn fams-btn-primary" disabled={sending} onClick={() => void send(slip)}><MessageCircle size={15} aria-hidden="true" />{sending ? 'Making the link…' : data.links[slip.employeeCode] ? 'Send again' : 'Send on WhatsApp'}</button>
+                    {chat?.employeeCode === slip.employeeCode && <a className="ps-chat" href={chat.url} target="_blank" rel="noreferrer" onClick={() => setChat(null)}>The link is ready. Open WhatsApp</a>}
                   </div>
                   {/* A new key lays a new sheet on the desk */}
                   <div className="ps-paper" key={`${slip.employeeCode}-${lang}`}><PayslipSheet slip={slip} data={data} lang={lang} /></div>
@@ -151,7 +161,7 @@ export function PayslipsPage() {
           )}
         </>
       )}
-      {printing && data && createPortal(<div className="ps-print">{printing.map((s) => <PayslipSheet key={s.employeeCode} slip={s} data={data} lang={lang} />)}</div>, document.body)}
+      {sheets}
     </PageShell>
   );
 }

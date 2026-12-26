@@ -14,10 +14,14 @@ export type Payslip = {
   leave: { used: number; left: number } | null;
 };
 export type Factory = { name: string; address: string };
-export type PayslipMonth = {
-  month: string; closed: boolean; frozen: boolean; factory: Factory;
-  holidays: { date: string; name: string }[]; payslips: Payslip[]; held: string[];
+/** What a sheet needs besides the payslip itself */
+export type SheetData = { month: string; factory: Factory; holidays: { date: string; name: string }[] };
+export type PayslipMonth = SheetData & {
+  closed: boolean; frozen: boolean; payslips: Payslip[]; held: string[];
+  /** Workers with a working link for this month */
+  links: Record<string, 'sent' | 'opened'>;
 };
+export type Shared = SheetData & { payslip: Payslip };
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getStoredSessionToken();
@@ -31,3 +35,18 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 export const getPayslips = (month: string) => call<PayslipMonth>(`?month=${month}`);
 export const saveFactory = (factory: Factory) => call<Factory>('/factory', { method: 'PUT', body: JSON.stringify(factory) });
+export const sharePayslip = (employeeCode: string, month: string, language: string) =>
+  call<{ token: string; phone: string }>('/share', { method: 'POST', body: JSON.stringify({ employeeCode, month, language }) });
+
+export class SharedError extends Error {
+  constructor(readonly code: string, readonly left?: number) {
+    super(code);
+  }
+}
+/** Opens a payslip from its private link. No sign-in is sent. */
+export async function openShared(token: string, digits: string): Promise<Shared> {
+  const res = await fetch('/api/payslips/shared', { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, digits }) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new SharedError(body.code ?? 'FAILED', body.left);
+  return body as Shared;
+}

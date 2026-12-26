@@ -57,6 +57,7 @@ export function Privacy() {
             'The database and servers of the hosting services this system runs on.',
             'A paired kiosk receives face templates so it can recognise workers. Punches made without internet stay on the tablet until they are sent.',
             'A daily backup file on your employer’s own computer, if they turn it on. It is encrypted, holds face templates and face photos but no punch photos, and only the provider of FAMS can open it.',
+            'WhatsApp, when your employer sends you a link to your payslip. The message has your name, the month and the link, not your pay. The link needs the last 4 digits of your phone number and stops after 14 days.',
             'Email or web addresses your administrator sets for alerts, which can include worker names.',
             'Google, which serves the fonts, and provides Google Sign-In where it is used.',
           ]} />

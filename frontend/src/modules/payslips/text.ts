@@ -45,6 +45,32 @@ export const WORDS: Record<Lang, Words> = {
   },
 };
 
+/** The page a worker opens from WhatsApp. */
+export const SHARED_WORDS: Record<Lang, {
+  title: string; ask: string; open: string; opening: string; save: string; gone: string; goneHelp: string;
+  wrong: (left: number) => string; wait: string; reopened: string; failed: string;
+}> = {
+  en: {
+    title: 'Your payslip', ask: 'Type the last 4 digits of your phone number', open: 'Open payslip', opening: 'Opening…', save: 'Save or print',
+    gone: 'This link does not work any more', goneHelp: 'Ask your supervisor to send your payslip again.',
+    wrong: (n) => `Those digits do not match. You have ${n} ${n === 1 ? 'try' : 'tries'} left.`, wait: 'Too many tries. Wait 15 minutes.',
+    reopened: 'This payslip is being corrected. Try again later.', failed: 'Could not open it. Check the internet and try again.',
+  },
+  hi: {
+    title: 'आपकी वेतन पर्ची', ask: 'अपने फ़ोन नंबर के आखिरी 4 अंक लिखें', open: 'वेतन पर्ची खोलें', opening: 'खुल रही है…', save: 'सेव या प्रिंट करें',
+    gone: 'यह लिंक अब काम नहीं करता', goneHelp: 'अपने सुपरवाइज़र से वेतन पर्ची दोबारा भेजने को कहें।',
+    wrong: (n) => `अंक मेल नहीं खाते। ${n} कोशिश बाकी है।`, wait: 'बहुत बार कोशिश हुई। 15 मिनट रुकें।',
+    reopened: 'यह वेतन पर्ची सुधारी जा रही है। बाद में देखें।', failed: 'नहीं खुली। इंटरनेट देखें और फिर कोशिश करें।',
+  },
+};
+
+/** The WhatsApp message. It never says how much: a message can be seen on a locked phone. */
+export function shareMessage(name: string, month: string, factory: string, link: string, lang: Lang): string {
+  return lang === 'hi'
+    ? `नमस्ते ${name}, ${monthName(month, lang)} की आपकी वेतन पर्ची तैयार है:\n${link}\n\nखोलने के लिए इस फ़ोन नंबर के आखिरी 4 अंक लिखें। लिंक 14 दिन चलेगा।\n${factory}`
+    : `Hello ${name}, your payslip for ${monthName(month, lang)} is ready:\n${link}\n\nTo open it, type the last 4 digits of this phone number. The link works for 14 days.\n${factory}`;
+}
+
 /** Whole rupees as ₹18,520; paise only when there are some. */
 export function money(rupees: number): string {
   const paise = Math.round(rupees * 100);

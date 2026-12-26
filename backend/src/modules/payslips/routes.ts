@@ -5,6 +5,7 @@ import { getIp } from '../../utils/helpers';
 import { logger } from '../../utils/logger';
 import { getSettingsMap } from '../../utils/settingsCache';
 import { readFactory } from './rules';
+import { linksFor, NotShared, shareLink } from './links';
 import { payslipsFor, saveFactory } from './service';
 
 const router = Router();
@@ -27,10 +28,24 @@ router.get('/', async (req, res) => {
   const month = String(req.query.month ?? '');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'Pick a month' });
   try {
-    res.json(await payslipsFor(month));
+    const [data, links] = await Promise.all([payslipsFor(month), linksFor(month)]);
+    res.json({ ...data, links });
   } catch (err) {
     logger.error('payslips failed', { message: (err as Error)?.message });
     res.status(500).json({ error: 'Could not load the payslips' });
+  }
+});
+
+// Makes a link for one worker. Whoever may see the payslip may send it.
+router.post('/share', async (req, res) => {
+  const { employeeCode, month, language } = req.body ?? {};
+  if (typeof employeeCode !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month)) || !['en', 'hi'].includes(language)) return res.status(400).json({ error: 'Pick a worker and a month' });
+  try {
+    res.status(201).json(await shareLink(employeeCode, month, language, { name: (req as any).user.username, ipAddress: getIp(req) }));
+  } catch (err) {
+    if (err instanceof NotShared) return res.status(err.status).json({ error: err.message, ...(err.code && { code: err.code }) });
+    logger.error('payslip link failed', { message: (err as Error)?.message });
+    res.status(500).json({ error: 'Could not make the link' });
   }
 });
 
