@@ -72,11 +72,11 @@ export async function generatePayrollExportFile(opts: {
   const snapPath = snapshotPathFor(filename);
 
   const header =
-    'employeeCode,name,department,daysPresent,incompleteDays,regularHours,otHours,basePay,otPay,gross,tax,net,advanceDeducted,finalPay,advanceOwed,currency\n';
+    'employeeCode,name,department,daysPresent,incompleteDays,regularHours,otHours,basePay,otPay,gross,tax,net,advanceDeducted,finalPay,advanceOwed,currency,paidHolidays,holidayPay,leaveDays,paidLeaveDays,leavePay\n';
   const body = report.records
     .map(
       (r) =>
-        `${r.employeeCode},"${r.name.replace(/"/g, '""')}",${r.department},${r.daysPresent},${r.incompleteDays},${r.totalRegularHours},${r.overtimeHours},${r.baseSalary},${r.overtimePay},${r.salary},${r.tax},${r.net},${r.advanceDeducted},${r.finalPay},${r.advanceOwed},${currency}`,
+        `${r.employeeCode},"${r.name.replace(/"/g, '""')}",${r.department},${r.daysPresent},${r.incompleteDays},${r.totalRegularHours},${r.overtimeHours},${r.baseSalary},${r.overtimePay},${r.salary},${r.tax},${r.net},${r.advanceDeducted},${r.finalPay},${r.advanceOwed},${currency},${r.paidHolidays},${r.holidayPay},${r.leaveDays},${r.paidLeaveDays},${r.leavePay}`,
     )
     .join('\n');
   fs.writeFileSync(filepath, header + body, 'utf-8');

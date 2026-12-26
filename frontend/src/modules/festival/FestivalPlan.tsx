@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Minus, Phone, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { DataPanel, ErrorState, PageShell, SkeletonRows } from '../../app/components/layout/PageShell';
+import { DataPanel, SkeletonRows } from '../../app/components/layout/PageShell';
+import { useShownAgain } from '../../app/components/ui/TabPane';
 import { Modal } from '../../app/components/ui/FormField';
-import { endFestivalPlan, getFestival, setFestivalAnswer, setFestivalNeeded, startFestivalPlan, type FestivalAnswer, type FestivalData, type FestivalWorker } from './api';
+import { addHolidays, endFestivalPlan, getFestival, setFestivalAnswer, setFestivalNeeded, startFestivalPlan, type FestivalAnswer, type FestivalData, type FestivalWorker } from './api';
 import { count, daysLate, expected, isLate, isShort } from './plan';
+import { LoadError } from '../leave/LoadError';
 import './festival.css';
 
 type Running = Extract<FestivalData, { plan: { id: string } }>;
@@ -20,7 +23,10 @@ const dayWord = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
 const nextDay = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 const message = (err: unknown) => (err as Error)?.message || 'Something went wrong';
 
-export function FestivalPlan() {
+/** The second tab of Leave and holidays. `actions` is the place on the page for its button. */
+export function FestivalPlan({ active, actions }: { active: boolean; actions: HTMLElement | null }) {
+  // The question about holidays opens by itself once, when a plan has just been started
+  const [justStarted, setJustStarted] = useState(false);
   const [data, setData] = useState<FestivalData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,18 +41,21 @@ export function FestivalPlan() {
     []
   );
 
+  useEffect(() => void load(), [load]);
+  // The other tab may have changed the holidays
+  useShownAgain(active, load);
   // Answers arrive from the kiosk while this is open
   useEffect(() => {
-    void load();
+    if (!active) return;
     const id = setInterval(() => !document.hidden && void load(), REFRESH_MS);
     return () => clearInterval(id);
-  }, [load]);
+  }, [active, load]);
 
   if (!data) {
-    if (error) return <ErrorState title="Unable to load the festival plan" message={error} onRetry={load} />;
-    return <PageShell title="Festival plan"><SkeletonRows label="Loading the festival plan" /></PageShell>;
+    return error ? <LoadError message={error} onRetry={() => void load()} /> : <SkeletonRows label="Loading the festival plan" />;
   }
-  return data.plan ? <RunningPlan data={data} reload={load} /> : <StartPlan today={data.today} workerCount={data.workerCount} onStarted={load} />;
+  return data.plan ? <RunningPlan key={data.plan.id} actions={active ? actions : null} data={data} reload={load} askHolidays={justStarted} />
+    : <StartPlan today={data.today} workerCount={data.workerCount} onStarted={async () => { setJustStarted(true); await load(); }} />;
 }
 
 function StartPlan({ today, workerCount, onStarted }: { today: string; workerCount: number; onStarted: () => Promise<void> }) {
@@ -74,8 +83,8 @@ function StartPlan({ today, workerCount, onStarted }: { today: string; workerCou
   };
 
   return (
-    <PageShell title="Festival plan" description="The kiosk asks each worker when they leave and when they will be back. You see how many are coming each day.">
-      <DataPanel title="Start a plan">
+      <DataPanel title="Start a festival plan">
+        <p className="fams-fp-about">The kiosk asks each worker when they leave and when they will be back. You see how many are coming each day.</p>
         <form onSubmit={submit} className="fams-fp-form">
           <label className={field}>
             Festival
@@ -102,15 +111,16 @@ function StartPlan({ today, workerCount, onStarted }: { today: string; workerCou
           <button type="submit" disabled={busy} className="fams-btn fams-btn-primary">{busy ? 'Starting…' : 'Start asking'}</button>
         </form>
       </DataPanel>
-    </PageShell>
   );
 }
 
-function RunningPlan({ data, reload }: { data: Running; reload: () => Promise<void> }) {
+function RunningPlan({ actions, data, reload, askHolidays }: { actions: HTMLElement | null; data: Running; reload: () => Promise<void>; askHolidays: boolean }) {
   const { today, plan, days, workers } = data;
   const [needed, setNeeded] = useState(plan.needed);
   const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState<FestivalWorker | null>(null);
+  const toAdd = data.holidaysToAdd ?? [];
+  const [asking, setAsking] = useState(askHolidays && toAdd.length > 0);
   const total = workers.length;
   const after = today > plan.closedTo;
 
@@ -165,11 +175,16 @@ function RunningPlan({ data, reload }: { data: Running; reload: () => Promise<vo
   const barPx = (n: number) => (total ? Math.round((n / total) * CHART_PX) : 0);
 
   return (
-    <PageShell
-      title={plan.name}
-      description={`Factory closed ${closed}.${today < plan.askFrom ? ` The kiosk starts asking on ${fmt(plan.askFrom)}.` : ''}`}
-      actions={<button type="button" className="fams-btn fams-btn-outline" onClick={end}>End plan</button>}
-    >
+    <>
+      {actions && createPortal(<button type="button" className="fams-btn fams-btn-outline" onClick={end}>End plan</button>, actions)}
+      <h2 className="fams-fp-name">{plan.name}</h2>
+      <p className="fams-fp-when">Factory closed {closed}.{today < plan.askFrom ? ` The kiosk starts asking on ${fmt(plan.askFrom)}.` : ''}</p>
+      {toAdd.length > 0 && (
+        <div className="fams-alert fams-fp-holidays" role="status">
+          <p>{toAdd.length === 1 ? '1 closed day is' : `${toAdd.length} closed days are`} not in your holidays yet.</p>
+          <button type="button" className="fams-btn fams-btn-outline" onClick={() => setAsking(true)}>Add as holidays</button>
+        </div>
+      )}
       <section className="fams-card fams-fp-lead">
         <div>
           <h2>{headline}</h2>
@@ -263,8 +278,9 @@ function RunningPlan({ data, reload }: { data: Running; reload: () => Promise<vo
         </DataPanel>
       </div>
 
+      {asking && toAdd.length > 0 && <HolidaysDialog name={plan.name} dates={toAdd} onClose={() => setAsking(false)} onAdded={reload} />}
       {editing && <AnswerDialog worker={editing} data={data} onClose={() => setEditing(null)} onSave={(a) => setAnswer(editing, a)} />}
-    </PageShell>
+    </>
   );
 }
 
@@ -278,6 +294,45 @@ function WorkerRows({ workers, note, onChange }: { workers: FestivalWorker[]; no
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The closed days, offered as holidays so nobody has to enter them twice. Nothing is added without an answer. */
+function HolidaysDialog({ name, dates, onClose, onAdded }: { name: string; dates: string[]; onClose: () => void; onAdded: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const add = async (paid: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { added } = await addHolidays({ dates, name, paid });
+      toast.success(added ? `${dayWord(added)} added as ${paid ? 'paid' : 'unpaid'} holidays` : 'These days are already holidays');
+      onClose();
+      await onAdded();
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={dates.length === 1 ? 'Add this day as a holiday?' : 'Add these days as holidays?'}
+      onClose={onClose}
+      footer={(
+        <>
+          <button type="button" disabled={busy} onClick={onClose} className="fams-btn fams-btn-outline">Not now</button>
+          <button type="button" disabled={busy} onClick={() => void add(false)} className="fams-btn fams-btn-outline">Unpaid</button>
+          <button type="button" disabled={busy} onClick={() => void add(true)} className="fams-btn fams-btn-primary">Paid</button>
+        </>
+      )}
+    >
+      <div className="fams-fp-ask">
+        <ul>{dates.map((d) => <li key={d}>{fmt(d)}</li>)}</ul>
+        <p><b>Paid:</b> every worker gets a day’s wage for {dates.length === 1 ? 'this day' : 'each of these days'}.</p>
+        <p><b>Unpaid:</b> nobody is marked absent, and nobody is paid unless they work.</p>
+        {error && <p className="fams-fp-error" role="alert">{error}</p>}
+      </div>
+    </Modal>
   );
 }
 

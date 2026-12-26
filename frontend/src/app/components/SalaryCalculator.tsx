@@ -1,6 +1,7 @@
 import { Person } from './ui/PersonAvatar';
 import { Download, Edit2, Check, X, ChevronDown, ChevronUp, Lock, Unlock } from 'lucide-react';
-import { useState, useEffect, Fragment } from 'react';
+import { useState, useEffect, useRef, Fragment } from 'react';
+import { useShownAgain } from './ui/TabPane';
 import { toast } from 'sonner';
 import {
   getSalaryReport,
@@ -37,7 +38,17 @@ function currencySymbol(code?: string) {
   return '₹';
 }
 
-export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
+/** Pay for days not worked, which is part of the gross but not of the base. */
+function offLine(r: SalaryRecord, sym: string) {
+  const parts = [
+    r.paidHolidays ? `${r.paidHolidays} paid holiday${r.paidHolidays === 1 ? '' : 's'}` : '',
+    r.leaveDays ? `${r.leaveDays} leave${r.paidLeaveDays === r.leaveDays ? '' : ` (${r.paidLeaveDays ?? 0} paid)`}` : '',
+  ].filter(Boolean);
+  const pay = (r.holidayPay ?? 0) + (r.leavePay ?? 0);
+  return parts.join(', ') + (pay ? ` · + ${sym}${pay.toLocaleString('en-IN')}` : '');
+}
+
+export function SalaryCalculator({ embedded = false, active = true }: { embedded?: boolean; active?: boolean }) {
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
   const [records, setRecords] = useState<SalaryRecord[]>([]);
   const [totalPayout, setTotalPayout] = useState(0);
@@ -62,8 +73,8 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
   const [editingDay, setEditingDay] = useState<DayOverrideEdit | null>(null);
 
   const [isUpdating, setIsUpdating] = useState(false);
-  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const { user } = useAuth();
+  const [hasPermission, setHasPermission] = useState<boolean | null>(user?.role === 'admin' ? true : null);
   const sym = currencySymbol(currency);
 
   useEffect(() => {
@@ -83,11 +94,15 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
       });
   }, [user?.role]);
 
+  const asked = useRef(0);
   const fetchData = async (month: string) => {
+    // Only the newest question's answer is shown
+    const mine = ++asked.current;
     try {
       setLoading(true);
       setError(null);
       const data = await getSalaryReport(month);
+      if (mine !== asked.current) return;
       setRecords(data.records);
       setTotalPayout(data.totalPayout);
       setTotalTax(data.totalTax ?? data.records.reduce((s, r) => s + (r.tax ?? 0), 0));
@@ -98,17 +113,21 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
       setFinalizedExportId(data.finalizedExportId ?? null);
       if (data.currency) setCurrency(data.currency);
     } catch (err: any) {
-      setError(err.message ?? 'Failed to load salary report');
+      if (mine === asked.current) setError(err.message ?? 'Failed to load salary report');
     } finally {
-      setLoading(false);
+      if (mine === asked.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     if (hasPermission === true) {
+      // Another month starts empty; coming back to this tab keeps what is shown while it refreshes
+      setRecords([]);
       fetchData(selectedMonth);
     }
   }, [selectedMonth, hasPermission]);
+  useShownAgain(active, () => { if (hasPermission) void fetchData(selectedMonth); });
+  const waiting = loading && records.length === 0;
 
   const handleExportFinalize = async () => {
     if (!canExport) {
@@ -298,6 +317,7 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
               ...r,
               incompleteDays: r.incompleteDays ?? 0,
               totalRegularHours: r.totalRegularHours ?? 0,
+              daysOnLeave: r.dailyBreakdown.filter(d => d.status === 'leave').length,
             })), period),
           )}
           disabled={loading || records.length === 0}
@@ -346,46 +366,46 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
       )}
       <div className="fams-stat-bar mb-4">
         <div className="fams-stat-cell">
-          <p className="fams-stat-value text-lg">{loading ? '—' : records.length}</p>
+          <p className="fams-stat-value text-lg">{waiting ? '—' : records.length}</p>
           <p className="fams-stat-label">workers</p>
         </div>
         <div className="fams-stat-cell">
-          <p className="fams-stat-value text-lg">{loading ? '—' : totalRegHours.toFixed(1)}</p>
+          <p className="fams-stat-value text-lg">{waiting ? '—' : totalRegHours.toFixed(1)}</p>
           <p className="fams-stat-label">regular hours</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg">
-            {loading ? '—' : records.reduce((s, r) => s + r.overtimeHours, 0).toFixed(1)}
+            {waiting ? '—' : records.reduce((s, r) => s + r.overtimeHours, 0).toFixed(1)}
           </p>
           <p className="fams-stat-label">OT hours</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg fams-mono">
-            {loading ? '—' : `${sym}${totalPayout.toLocaleString('en-IN')}`}
+            {waiting ? '—' : `${sym}${totalPayout.toLocaleString('en-IN')}`}
           </p>
           <p className="fams-stat-label">gross</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg fams-mono">
-            {loading ? '—' : `${sym}${totalTax.toLocaleString('en-IN')}`}
+            {waiting ? '—' : `${sym}${totalTax.toLocaleString('en-IN')}`}
           </p>
           <p className="fams-stat-label">tax (flat %)</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg fams-mono">
-            {loading ? '—' : `${sym}${totalNet.toLocaleString('en-IN')}`}
+            {waiting ? '—' : `${sym}${totalNet.toLocaleString('en-IN')}`}
           </p>
           <p className="fams-stat-label">net</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg fams-mono">
-            {loading ? '—' : `${sym}${totalAdvance.toLocaleString('en-IN')}`}
+            {waiting ? '—' : `${sym}${totalAdvance.toLocaleString('en-IN')}`}
           </p>
           <p className="fams-stat-label">advances taken off</p>
         </div>
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg fams-mono">
-            {loading ? '—' : `${sym}${totalFinal.toLocaleString('en-IN')}`}
+            {waiting ? '—' : `${sym}${totalFinal.toLocaleString('en-IN')}`}
           </p>
           <p className="fams-stat-label">to pay</p>
         </div>
@@ -504,6 +524,7 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
                             {record.daysPresent} days · daily wage {sym}
                             {record.dailyWage.toLocaleString('en-IN')}/day
                           </span>
+                          {offLine(record, sym) && <span className="text-[11px] text-[var(--muted)]">{offLine(record, sym)}</span>}
                         </div>
                       </td>
                       <td>
@@ -617,6 +638,9 @@ export function SalaryCalculator({ embedded = false }: { embedded?: boolean }) {
                                       day: 'numeric',
                                       month: 'short',
                                     })}
+                                    {(day.status === 'holiday' || day.status === 'leave') && (
+                                      <span className="ml-1">{day.status === 'holiday' ? 'Paid holiday' : day.dayPay > 0 ? 'Paid leave' : 'Unpaid leave'}</span>
+                                    )}
                                     {day.status === 'incomplete' && (
                                       <span className="ml-1 text-[var(--danger)]">• incomplete</span>
                                     )}

@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router';
 import { PageShell } from './layout/PageShell';
 import { DailyReport } from './DailyReport';
 import { SalaryCalculator } from './SalaryCalculator';
+import { TabPane } from './ui/TabPane';
+import { SlidingTabs } from './ui/SlidingTabs';
 import { PrintButton } from './ui/PrintButton';
 import { usePayrollPermission } from '../hooks/usePayrollPermission';
 import { useAuth } from '../hooks/useAuth';
@@ -46,26 +48,14 @@ export function Reports() {
       actions={<PrintButton />}
     >
       {visibleTabs.length > 1 && (
-        <div className="fams-tabs fams-no-print">
-          {visibleTabs.map(t => (
-            <button
-              key={t.id}
-              type="button"
-              data-active={tab === t.id}
-              className="fams-tab"
-              onClick={() => setParams({ tab: t.id })}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <SlidingTabs name="Reports" tabs={visibleTabs} active={tab} onPick={(id) => setParams({ tab: id })} />
       )}
-      {payrollAllowed === null && tab === 'payroll' ? (
-        <div className="py-12 text-center text-[13px] text-[var(--muted)]">Loading reports…</div>
-      ) : tab === 'attendance' || payrollAllowed === false ? (
-        <DailyReport embedded />
-      ) : (
-        <SalaryCalculator embedded />
+      <TabPane active={tab === 'attendance' || payrollAllowed === false}>
+        <DailyReport embedded active={tab === 'attendance' || payrollAllowed === false} />
+      </TabPane>
+      {payrollAllowed === null && tab === 'payroll' && <div className="py-12 text-center text-[13px] text-[var(--muted)]">Loading reports…</div>}
+      {payrollAllowed && (
+        <TabPane active={tab === 'payroll'}><SalaryCalculator embedded active={tab === 'payroll'} /></TabPane>
       )}
     </PageShell>
   );

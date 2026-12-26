@@ -7,11 +7,13 @@ const CHIPS = {
   'checked-out': ['Out', 'out'],
   absent:        ['Absent', 'check'],
   'not-in-yet':  ['Not in yet', 'late'],
+  holiday:       ['Holiday', 'out'],
+  leave:         ['On leave', 'out'],
   offline:       ['Offline', 'late'],
 } as const;
 
 /** "Absent" only once the shift is over; until then the worker may still come. */
-export const shownStatus = (w: Pick<LiveWorker, 'status' | 'notInYet'>) => (w.notInYet ? 'not-in-yet' : w.status);
+export const shownStatus = (w: Pick<LiveWorker, 'status' | 'notInYet' | 'off'>) => w.off ?? (w.notInYet ? 'not-in-yet' : w.status);
 
 export function StatusBadge({ status }: { status: keyof typeof CHIPS; size?: 'sm' | 'md' }) {
   const [label, tone] = CHIPS[status] ?? [status, 'out'];
