@@ -77,7 +77,9 @@ router.put('/', authenticateToken, async (req: Request, res: Response) => {
       return res.status(403).json({ error: 'Admin access required to change settings' });
     }
 
-    const body = req.body as Record<string, string>;
+    // The Settings screen sends back everything it loaded. The holidays and leave days have their own
+    // screen, and an old copy of them must not undo what was changed there since.
+    const { holiday_calendar: _holidays, paid_leave_days: _days, ...body } = req.body as Record<string, string>;
     const problem = await settingsProblem(body, String((req as any).user.id));
     if (problem) return res.status(409).json({ error: problem });
     console.log(`[Settings Save] Updating ${Object.keys(body).length} keys sequentially...`);

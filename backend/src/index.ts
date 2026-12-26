@@ -16,6 +16,7 @@ import signupRoutes from './routes/signup';
 import { punchRoutes } from './modules/punches';
 import { reviewRoutes } from './modules/review';
 import { festivalRoutes } from './modules/festival';
+import { leaveRoutes } from './modules/leave';
 import { backupRoutes } from './modules/backup';
 import { createServer } from 'http';
 import { closeSocketServer, initSocket } from './socket';
@@ -133,6 +134,7 @@ app.use('/api/shifts', authenticateToken, shiftsRoutes);
 app.use('/api/advances', authenticateToken, authorizeRoles('admin', 'supervisor'), advanceRoutes);
 app.use('/api/review', authenticateToken, authorizeRoles('admin', 'supervisor'), reviewRoutes);
 app.use('/api/festival', authenticateToken, festivalRoutes);
+app.use('/api/leave', authenticateToken, authorizeRoles('admin', 'supervisor'), leaveRoutes);
 app.use('/api/backup', authenticateToken, backupRoutes);
 
 // Root — browsers often probe http://LAPTOP_IP:3007/ before /api/health

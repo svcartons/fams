@@ -62,11 +62,14 @@ model Worker {
   updatedAt        DateTime           @updatedAt
   attendanceEvents AttendanceEvent[]
   dailyOverrides   DailyOverride[]
+  leaveDays        LeaveDay[]
   advances         Advance[]
   festivalAnswers  FestivalAnswer[]
   corrections      ManualCorrection[]
   user             User?
   shiftId          String?
+  /// The day the worker was taken off the list, YYYY-MM-DD
+  leftOn           String?
   shift            Shift?             @relation(fields: [shiftId], references: [id])
 
   @@unique([companyId, employeeCode])
@@ -129,6 +132,24 @@ model PunchSnapshot {
 
   @@index([workerId, takenAt])
   @@index([createdAt])
+}
+
+/// One worker's leave on one day. `size` is 1 or 0.5; `paid` is how much of it is paid.
+model LeaveDay {
+  id        String   @id @default(cuid())
+  companyId Int      @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id])
+  workerId  String
+  date      String
+  size      Float
+  paid      Float
+  note      String?
+  createdBy String?
+  createdAt DateTime @default(now())
+  worker    Worker   @relation(fields: [companyId, workerId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([workerId, date])
+  @@index([companyId, date])
 }
 
 model DailyOverride {
@@ -277,6 +298,7 @@ model Company {
   attendanceEvents  AttendanceEvent[]
   punchSnapshots    PunchSnapshot[]
   dailyOverrides    DailyOverride[]
+  leaveDays         LeaveDay[]
   manualCorrections ManualCorrection[]
   auditLogs         AuditLog[]
   shifts            Shift[]

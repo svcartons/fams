@@ -6,6 +6,7 @@ import { fullShiftHours, readBulkPresent } from '../utils/bulkPresent';
 import { countWorkingDays } from '../utils/workingDays';
 import { writeAuditLog } from '../utils/audit';
 import { getSettingsMap } from '../utils/settingsCache';
+import { offOn, type DayOffReason } from '../utils/dayOff';
 import { buildPayrollSettings, dayRules, type PayrollSettings } from '../utils/payrollRules';
 import { computeDayWork, type DayEvent } from '../utils/attendanceCalc';
 import {
@@ -24,20 +25,23 @@ async function getPayrollSettings() {
 
 /** `marked`: an administrator set the day's hours (for example, marked present after a power cut). */
 function buildDaySummaryForWorkers(
-  workers: Array<{ attendanceEvents: DayEvent[]; marked?: boolean }>,
+  workers: Array<{ attendanceEvents: DayEvent[]; marked?: boolean; off?: DayOffReason | null }>,
   ps: PayrollSettings,
 ) {
   let complete = 0;
   let incomplete = 0;
   let absent = 0;
   let present = 0;
+  // On leave or a holiday: neither present nor absent, and not expected
+  let off = 0;
 
   for (const w of workers) {
     const day = computeDayWork(w.attendanceEvents, dayRules(ps));
     if (day.status === 'absent' && w.marked) {
       complete += 1;
       present += 1;
-    } else if (day.status === 'absent') absent += 1;
+    } else if (day.status === 'absent' && w.off) off += 1;
+    else if (day.status === 'absent') absent += 1;
     else if (day.status === 'complete') {
       complete += 1;
       present += 1;
@@ -48,9 +52,10 @@ function buildDaySummaryForWorkers(
   }
 
   const total = workers.length;
-  const attendancePct = total > 0 ? parseFloat(((present / total) * 100).toFixed(1)) : 0;
+  const expected = total - off;
+  const attendancePct = expected > 0 ? parseFloat(((present / expected) * 100).toFixed(1)) : 0;
 
-  return { total, complete, incomplete, absent, present, attendancePct };
+  return { total, complete, incomplete, absent, present, off, attendancePct };
 }
 
 // GET /api/report/daily?date=YYYY-MM-DD
@@ -60,7 +65,9 @@ router.get('/daily', async (req: Request, res: Response) => {
     const workDateStr =
       dateStr && dateStr.match(/^\d{4}-\d{2}-\d{2}$/) ? dateStr : await getTodayWorkDate();
 
-    const ps = await getPayrollSettings();
+    const settings = await getSettingsMap();
+    const ps = buildPayrollSettings(settings);
+    const off = await offOn(workDateStr, settings);
     const now = new Date();
 
     const workers = await prisma.worker.findMany({
@@ -131,6 +138,7 @@ router.get('/daily', async (req: Request, res: Response) => {
         totalPresence: totalPresenceMs > 0 ? durationStr(totalPresenceMs) : '0h 0m',
         netWork: netWorkMs > 0 ? durationStr(netWorkMs) : '0h 0m',
         status: dayWork.status,
+        off: dayWork.status === 'absent' ? off(w.employeeCode) : null,
         isActive: w.isActive,
         /** Hours an administrator set for the day, which pay uses instead of the punches */
         overrideHours: w.dailyOverrides[0]?.hours ?? null,
@@ -142,7 +150,7 @@ router.get('/daily', async (req: Request, res: Response) => {
     });
 
     const summary = buildDaySummaryForWorkers(
-      workers.map((w) => ({ attendanceEvents: w.attendanceEvents, marked: w.dailyOverrides.length > 0 })),
+      workers.map((w) => ({ attendanceEvents: w.attendanceEvents, marked: w.dailyOverrides.length > 0, off: off(w.employeeCode) })),
       ps,
     );
 
@@ -184,6 +192,7 @@ router.get('/month-summary', async (req: Request, res: Response) => {
           },
           select: { date: true },
         },
+        leaveDays: { where: { size: 1, date: { startsWith: `${y}-${String(m).padStart(2, '0')}-` } }, select: { date: true } },
       },
     });
 
@@ -202,6 +211,7 @@ router.get('/month-summary', async (req: Request, res: Response) => {
       const dayWorkers = workers.map((w) => ({
         attendanceEvents: w.attendanceEvents.filter((e) => e.workDate === date),
         marked: w.dailyOverrides.some((o) => o.date === date),
+        off: ps.holidays.includes(date) ? ('holiday' as const) : w.leaveDays.some((l) => l.date === date) ? ('leave' as const) : null,
       }));
       const summary = buildDaySummaryForWorkers(dayWorkers, ps);
       days.push({ date, ...summary });

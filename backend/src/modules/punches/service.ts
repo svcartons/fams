@@ -2,6 +2,7 @@
 import type { Prisma, Shift } from '@prisma/client';
 import prisma, { deviceEvent, workerCode } from '../../db';
 import { getSettingsMap } from '../../utils/settingsCache';
+import { offOn } from '../../utils/dayOff';
 import { sendWebhookNotification } from '../../utils/notifications';
 import { afterReply } from '../../utils/afterReply';
 import { writeAuditLog } from '../../utils/audit';
@@ -252,7 +253,8 @@ export const liveWorkers = (now: Date) => prisma.worker.findMany({
 /** Today's status per worker (resets each work day). Pass `workers` when they are already loaded. */
 export async function liveStatus(now: Date = new Date(), loaded?: Awaited<ReturnType<typeof liveWorkers>>) {
   const todayWorkDate = calendarDate(now);
-  const [settings, workers] = await Promise.all([getSettingsMap(), loaded ?? liveWorkers(now)]);
+  const settings = await getSettingsMap();
+  const [workers, off] = await Promise.all([loaded ?? liveWorkers(now), offOn(todayWorkDate, settings)]);
   const payroll = buildPayrollSettings(settings);
 
   return workers.map((w: any) => {
@@ -278,6 +280,7 @@ export async function liveStatus(now: Date = new Date(), loaded?: Awaited<Return
       duration = 'Out';
     }
     const today = computeDayWork(dayEvents, dayRules(payroll, w.shift), now);
+    const dayOff = status === 'absent' ? off(w.employeeCode) : null;
 
     return {
       id: w.employeeCode,
@@ -285,7 +288,9 @@ export async function liveStatus(now: Date = new Date(), loaded?: Awaited<Return
       department: w.department,
       role: w.role,
       status,
-      notInYet: status === 'absent' && canStillArrive(workDate, now, w.shift),
+      /** Not in, but not expected either: a holiday, or a full day's leave */
+      off: dayOff,
+      notInYet: status === 'absent' && !dayOff && canStillArrive(workDate, now, w.shift),
       lastEvent: latest ? new Date(latest.timestamp).toISOString() : null,
       method: latest?.method ?? '-',
       duration,

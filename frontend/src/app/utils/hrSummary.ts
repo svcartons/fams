@@ -11,12 +11,16 @@ export type HrSummaryInput = {
   incompleteDays: number;
   totalRegularHours: number;
   overtimeHours: number;
+  /** Leave taken, counting half days as half */
+  leaveDays?: number;
+  /** Days with leave and no work, which are not absences */
+  daysOnLeave?: number;
   isActive: boolean;
 };
 
 export const HR_SUMMARY_HEADERS = [
   'Employee Code', 'Employee Name', 'Department', 'Period From', 'Period To',
-  'Working Days', 'Days Present', 'Days Absent', 'Incomplete Days', 'Normal Hours', 'Overtime Hours',
+  'Working Days', 'Days Present', 'Days Absent', 'Incomplete Days', 'Normal Hours', 'Overtime Hours', 'Leave Days',
 ];
 
 export function hrSummaryRows(
@@ -34,9 +38,10 @@ export function hrSummaryRows(
       period.to,
       period.workingDays,
       r.daysPresent,
-      Math.max(0, period.workingDays - r.daysPresent),
+      Math.max(0, period.workingDays - r.daysPresent - (r.daysOnLeave ?? 0)),
       r.incompleteDays,
       r.totalRegularHours,
       r.overtimeHours,
+      r.leaveDays ?? 0,
     ]);
 }

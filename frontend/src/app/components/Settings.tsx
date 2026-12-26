@@ -733,7 +733,7 @@ function OperationalSection({
           />
           <ToggleRow
             title="Pay extra on holidays"
-            description="Work on a holiday is paid at the holiday rate. Holidays are the dates entered when the company signed up."
+            description="Work on a holiday is paid at the holiday rate. Add holidays on the Leave and holidays page."
             checked={settings.holidayPay !== "false"}
             onChange={(v) => onSettingChange("holidayPay", v ? "true" : "false")}
             last
@@ -1098,6 +1098,13 @@ function PermissionsSection({
       settingKey: "perm_supervisor_correction_approve",
       title: "Approve corrections",
       description: "Accept or reject changes to check-in and check-out times.",
+    },
+    {
+      key: "recordLeave",
+      settingKey: "perm_supervisor_leave",
+      title: "Record leave",
+      description: "Give workers paid or unpaid leave, and remove it. Only admins add holidays.",
+      tag: { label: "Sensitive", color: "amber" },
     },
     {
       key: "manageShifts",

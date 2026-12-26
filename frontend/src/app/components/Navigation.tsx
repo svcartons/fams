@@ -12,12 +12,12 @@ const SUPERVISOR_NAV = [
   { to: '/workers', label: 'Workers', icon: Users },
   { to: '/reports', label: 'Reports', icon: FileText },
   { to: '/corrections', label: 'Corrections', icon: Edit, showPending: true },
+  { to: '/leave', label: 'Leave and holidays', icon: CalendarDays },
 ] as const;
 
 const REVIEW_NAV = { to: '/review', label: 'Review', icon: ScanFace } as const;
 
 const ADMIN_EXTRA = [
-  { to: '/festival', label: 'Festival plan', icon: CalendarDays },
   { to: '/audit', label: 'Audit log', icon: ScrollText },
   { to: '/settings', label: 'Settings', icon: Settings },
 ] as const;
@@ -154,10 +154,10 @@ export function Navigation() {
         ? 'Reports'
         : location.pathname === '/corrections'
           ? 'Corrections'
+          : location.pathname === '/leave'
+            ? 'Leave and holidays'
           : location.pathname === '/review'
             ? 'Punch review'
-          : location.pathname === '/festival'
-            ? 'Festival plan'
           : location.pathname === '/audit'
             ? 'Audit log'
             : location.pathname === '/settings'

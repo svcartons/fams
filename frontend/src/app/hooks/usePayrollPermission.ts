@@ -4,7 +4,7 @@ import { useAuth } from './useAuth';
 
 export function usePayrollPermission() {
   const { isAdmin } = useAuth();
-  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [allowed, setAllowed] = useState<boolean | null>(isAdmin ? true : null);
 
   useEffect(() => {
     if (isAdmin) {

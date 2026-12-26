@@ -120,6 +120,8 @@ router.get('/', handle('Could not load the festival plan', async (_req, res) => 
     today: day,
     plan: { id: plan.id, name: plan.name, askFrom: plan.askFrom, closedFrom: plan.closedFrom, closedTo: plan.closedTo, needed: plan.needed },
     days: planDays(plan, day, off),
+    // Closed days not yet in the holiday calendar; the owner is asked whether to add them
+    holidaysToAdd: workingDays(plan.closedFrom, plan.closedTo, off),
     lastDays: workingDays(day, addDays(plan.closedFrom, -1), off),
     backDays: workingDays(day > opens ? day : opens, addDays(plan.closedTo, RETURN_WINDOW_DAYS), off),
     workers: workers.map((w) => ({

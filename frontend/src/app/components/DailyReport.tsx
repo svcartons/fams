@@ -1,5 +1,6 @@
 import { Download, UserCheck } from 'lucide-react';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { useShownAgain } from './ui/TabPane';
 import { getDailyReport, type DailyRecord } from '../../api/client';
 import { Person } from './ui/PersonAvatar';
 import { PageShell, DataPanel } from './layout/PageShell';
@@ -9,7 +10,7 @@ import { PrintButton } from './ui/PrintButton';
 import { useAuth } from '../hooks/useAuth';
 import { MarkPresentDialog, markable } from './MarkPresentDialog';
 
-export function DailyReport({ embedded = false }: { embedded?: boolean }) {
+export function DailyReport({ embedded = false, active = true }: { embedded?: boolean; active?: boolean }) {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
   const [records, setRecords] = useState<DailyRecord[]>([]);
   const [summary, setSummary] = useState({
@@ -21,10 +22,14 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
 
+  const asked = useRef(0);
   const fetchData = async (date: string) => {
+    // Only the newest question's answer is shown
+    const mine = ++asked.current;
     try {
       setLoading(true);
       const data = await getDailyReport(date);
+      if (mine !== asked.current) return;
       setRecords(data.records);
       setSummary({
         total: data.summary.total,
@@ -40,13 +45,16 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
       });
       setError(null);
     } catch (err: any) {
-      setError(err.message ?? 'Failed to load daily report');
+      if (mine === asked.current) setError(err.message ?? 'Failed to load daily report');
     } finally {
-      setLoading(false);
+      if (mine === asked.current) setLoading(false);
     }
   };
 
-  useEffect(() => { fetchData(selectedDate); }, [selectedDate]);
+  // Another day starts empty; coming back to this tab keeps what is shown while it refreshes
+  useEffect(() => { setRecords([]); fetchData(selectedDate); }, [selectedDate]);
+  useShownAgain(active, () => void fetchData(selectedDate));
+  const waiting = loading && records.length === 0;
 
   const columns: DataTableColumn<DailyRecord>[] = useMemo(() => [
     {
@@ -76,6 +84,7 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
         <span className="inline-flex flex-wrap gap-1">
           {row.overrideHours != null && row.status === 'absent'
             ? <span className="fams-chip is-in" title="Hours set by an administrator">Marked {row.overrideHours}h</span>
+            : row.off ? <span className="fams-chip is-out">{row.off === 'leave' ? 'On leave' : 'Holiday'}</span>
             : <span className={`fams-chip capitalize is-${row.status === 'complete' ? 'in' : row.status === 'absent' ? 'check' : 'late'}`}>{row.status}</span>}
           {row.overrideHours != null && row.status !== 'absent' && <span className="fams-chip is-in" title="Hours set by an administrator">Set {row.overrideHours}h</span>}
           {row.late && <span className="fams-chip is-late">Late {row.lateMinutes}m</span>}
@@ -113,7 +122,7 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
           <button
             type="button"
             onClick={() => setMarking(true)}
-            disabled={loading || markable(records).length === 0}
+            disabled={waiting || markable(records).length === 0}
             title={markable(records).length === 0 ? 'No absent workers to mark for this day' : undefined}
             className="fams-btn fams-btn-outline"
           >
@@ -153,14 +162,14 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
 
       <div data-tour="report-summary" className="fams-stat-bar mb-4">
         <div className="fams-stat-cell">
-          <p className="fams-stat-value">{loading ? '—' : `${summary.attendancePct}%`}</p>
+          <p className="fams-stat-value">{waiting ? '—' : `${summary.attendancePct}%`}</p>
           <p className="fams-stat-label">attendance</p>
         </div>
         {[
-          { label: 'total', value: loading ? '—' : summary.total },
-          { label: 'complete', value: loading ? '—' : summary.complete },
-          { label: 'incomplete', value: loading ? '—' : summary.incomplete },
-          { label: 'absent', value: loading ? '—' : summary.absent },
+          { label: 'total', value: waiting ? '—' : summary.total },
+          { label: 'complete', value: waiting ? '—' : summary.complete },
+          { label: 'incomplete', value: waiting ? '—' : summary.incomplete },
+          { label: 'absent', value: waiting ? '—' : summary.absent },
         ].map(s => (
           <div key={s.label} className="fams-stat-cell">
             <p className="fams-stat-value text-lg">{s.value}</p>
@@ -174,7 +183,7 @@ export function DailyReport({ embedded = false }: { embedded?: boolean }) {
           columns={columns}
           data={records}
           rowKey={row => row.employeeCode}
-          loading={loading}
+          loading={waiting}
           emptyTitle="No records for this date"
           footer={`${records.length} worker${records.length === 1 ? '' : 's'}`}
         />

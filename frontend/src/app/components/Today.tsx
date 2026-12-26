@@ -18,7 +18,7 @@ import { useAuth } from '../hooks/useAuth';
 import { recall, remember } from '../utils/lastSeen';
 
 type DashboardData = Awaited<ReturnType<typeof getDashboard>>;
-type StatusFilter = 'all' | LiveWorker['status'] | 'not-in-yet' | 'on-break' | 'missed-punch';
+type StatusFilter = 'all' | LiveWorker['status'] | 'not-in-yet' | 'off' | 'on-break' | 'missed-punch';
 
 type WorkerFlag = { kind: 'danger' | 'warning'; label: string };
 
@@ -256,7 +256,7 @@ export function Today() {
     return workers.filter(w => {
       const match = w.name.toLowerCase().includes(q) || w.id.toLowerCase().includes(q) || w.department.toLowerCase().includes(q);
       const statusMatch = statusFilter === 'all'
-        || (statusFilter === 'on-break' ? w.status.includes('break') : statusFilter === 'missed-punch' ? missedPunchIds.has(w.id) : shownStatus(w) === statusFilter);
+        || (statusFilter === 'on-break' ? w.status.includes('break') : statusFilter === 'missed-punch' ? missedPunchIds.has(w.id) : statusFilter === 'off' ? !!w.off : shownStatus(w) === statusFilter);
       return match && statusMatch;
     });
   }, [workers, search, statusFilter, missedPunchIds]);
@@ -331,18 +331,22 @@ export function Today() {
     return <ErrorState message={error} onRetry={fetchAll} />;
   }
 
-  const presentPct = kpi && kpi.total > 0
-    ? ((kpi.present / kpi.total) * 100).toFixed(1)
+  // On leave or a holiday, so not expected today
+  const offCount = workers.filter(w => w.off).length;
+  const expected = kpi ? Math.max(0, kpi.total - offCount) : 0;
+  const presentPct = kpi && expected > 0
+    ? ((kpi.present / expected) * 100).toFixed(1)
     : '—';
 
   const notInYetCount = workers.filter(w => w.notInYet).length;
   const absentCount = workers.filter(w => shownStatus(w) === 'absent').length;
 
   const statFilters: { label: string; value: StatusFilter; count: string | number; accent?: string }[] = [
-    { label: 'Expected', value: 'all', count: kpi?.total ?? '—' },
+    { label: 'Expected', value: 'all', count: kpi ? expected : '—' },
     { label: 'Present', value: 'checked-in', count: kpi?.present ?? '—' },
     ...(notInYetCount > 0 ? [{ label: 'Not in yet', value: 'not-in-yet' as const, count: notInYetCount, accent: 'var(--warning)' }] : []),
     ...(absentCount > 0 || notInYetCount === 0 ? [{ label: 'Absent', value: 'absent' as const, count: kpi ? absentCount : '—', accent: absentCount ? 'var(--danger)' : undefined }] : []),
+    ...(offCount > 0 ? [{ label: 'On leave or holiday', value: 'off' as const, count: offCount }] : []),
     { label: 'On break', value: 'on-break', count: kpi?.onBreak ?? '—' },
     { label: 'Attendance', value: 'all', count: `${presentPct}%` },
   ];
@@ -431,6 +435,7 @@ export function Today() {
                 <option value="checked-out">Checked out</option>
                 <option value="not-in-yet">Not in yet</option>
                 <option value="absent">Absent</option>
+                <option value="off">On leave or holiday</option>
               </select>
               {(search || statusFilter !== 'all') && (
                 <button

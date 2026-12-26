@@ -115,6 +115,12 @@ try {
   assert.equal((await screen()).plan.needed, 3);
   assert.equal((await call('GET', '/festival', two.admin)).body.plan, null);
 
+  // Closed days not yet in the holiday calendar are offered once
+  assert.deepEqual((await screen()).holidaysToAdd, [day(5), day(6)]);
+  assert.deepEqual((await call('POST', '/leave/holidays', one.admin, { dates: [day(5), day(6)], name: 'Pongal', paid: false })).body, { added: 2 });
+  assert.deepEqual((await screen()).holidaysToAdd, []);
+  assert.equal((await screen()).days.filter((d) => d.closed).length, 2);
+
   // Move the plan into the past: a check-in or hours after the closure mean the worker is back
   await one.db.festivalPlan.updateMany({ data: { askFrom: day(-20), closedFrom: day(-8), closedTo: day(-6) } });
   await one.db.festivalAnswer.updateMany({ where: { going: true }, data: { lastDay: day(-9), backDay: day(-2) } });

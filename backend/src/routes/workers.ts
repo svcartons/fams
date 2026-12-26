@@ -3,7 +3,7 @@ import prisma, { settingKey, workerCode } from '../db';
 import { getIp } from '../utils/helpers';
 import { authenticateToken } from '../middleware/authMiddleware';
 import { sendWebhookNotification } from '../utils/notifications';
-import { currentStatus, deleteWorkerPhotos, getTodayWorkDate, statusEventsWhere } from '../modules/punches';
+import { calendarDate, currentStatus, deleteWorkerPhotos, getTodayWorkDate, statusEventsWhere } from '../modules/punches';
 import { encryptBiometric } from '../utils/biometricCrypto';
 import { encryptPhoto } from '../utils/facePhotos';
 import { assertWorkDateEditable, buildSalaryPeriodReport } from '../utils/salaryPeriod';
@@ -312,11 +312,15 @@ router.delete('/:id', authenticateToken, async (req: Request, res: Response) => 
       where: workerCode(String(id)),
       data: { 
         isActive: false,
+        // Removing them twice keeps the first date
+        leftOn: worker.leftOn ?? calendarDate(new Date()),
         faceDescriptor: null,
         avatarPhoto: null
       }
     });
     await deleteWorkerPhotos(worker.id);
+    // Leave that has not begun is not paid to someone who has left
+    await prisma.leaveDay.deleteMany({ where: { workerId: worker.id, date: { gt: calendarDate(new Date()) } } });
     
     await prisma.auditLog.create({
       data: {

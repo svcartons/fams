@@ -1,4 +1,5 @@
 import { settingBool, settingNum } from './settingsDefaults';
+import { readHolidays } from './holidays';
 import type { DayRules } from './attendanceCalc';
 import type { ShiftTimes } from './shiftTimes';
 
@@ -20,24 +21,18 @@ export type PayrollSettings = {
   weeklyOffDays: number[];
   holidayPay: boolean;
   nightDiff: boolean;
+  /** Every holiday, for the higher wage when someone works on it */
   holidays: string[];
+  /** Holidays that pay a day's wage to everyone, worked or not */
+  paidHolidays: string[];
   /** Minutes after the shift start a check-in still counts as on time */
   gracePeriodMs: number;
   /** Minutes before the shift end a final check-out still counts as a full shift */
   earlyCheckoutMs: number;
 };
 
-export function parseHolidayCalendar(raw: string | undefined): string[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((d) => typeof d === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
 export function buildPayrollSettings(settings: Record<string, string>): PayrollSettings {
+  const calendar = readHolidays(settings.holiday_calendar) ?? [];
   return {
     overtimeThreshold: settingNum(settings, 'overtimeThreshold', 10),
     deductBreaks: settingBool(settings, 'deductBreaks', true),
@@ -55,7 +50,8 @@ export function buildPayrollSettings(settings: Record<string, string>): PayrollS
     weeklyOffDays: (settings.weekly_off_days ?? '0,6').split(',').filter(Boolean).map(Number),
     holidayPay: settingBool(settings, 'holidayPay', true),
     nightDiff: settingBool(settings, 'nightDiff', false),
-    holidays: parseHolidayCalendar(settings.holiday_calendar),
+    holidays: calendar.map((h) => h.date),
+    paidHolidays: calendar.filter((h) => h.paid).map((h) => h.date),
     gracePeriodMs: Math.max(0, settingNum(settings, 'gracePeriod', 10)) * 60000,
     earlyCheckoutMs: Math.max(0, settingNum(settings, 'earlyCheckout', 15)) * 60000,
   };

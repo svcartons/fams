@@ -5,7 +5,7 @@ import { FormField, FormInput, Modal } from './ui/FormField';
 
 /** Workers who can be marked present: active, no punches and no hours set for the day. */
 export function markable(records: DailyRecord[]): DailyRecord[] {
-  return records.filter(r => r.isActive && r.status === 'absent' && r.overrideHours == null);
+  return records.filter(r => r.isActive && r.status === 'absent' && r.off !== 'leave' && r.overrideHours == null);
 }
 
 /**

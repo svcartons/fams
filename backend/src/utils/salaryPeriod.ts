@@ -4,6 +4,8 @@ import { buildPayrollSettings, computeDailyPayFromSplit, dayRules } from './payr
 import { computeDayWork, dayShiftTimes, splitRegularAndOvertime } from './attendanceCalc';
 import { shiftHours } from './shiftTimes';
 import { calendarDate } from '../modules/punches';
+import { offPay } from '../modules/leave/rules';
+import type { Prisma } from '@prisma/client';
 import { planRecovery, type PayPots } from './advances';
 
 export type SalaryDayBreakdown = {
@@ -13,9 +15,13 @@ export type SalaryDayBreakdown = {
   hours: number;
   regularPay: number;
   overtimePay: number;
+  /** Added for a paid holiday, or for paid leave */
+  holidayPay: number;
+  leavePay: number;
   dayPay: number;
   tax: number;
   net: number;
+  /** complete, incomplete or absent; a day without work may also be holiday or leave */
   status: string;
   isOverridden: boolean;
 };
@@ -33,6 +39,12 @@ export type SalaryWorkerRecord = {
   baseSalary: number;
   overtimeHours: number;
   overtimePay: number;
+  paidHolidays: number;
+  holidayPay: number;
+  /** Days of leave taken, and how many of them are paid */
+  leaveDays: number;
+  paidLeaveDays: number;
+  leavePay: number;
   salary: number;
   tax: number;
   net: number;
@@ -153,6 +165,13 @@ export async function buildSalaryPeriodReport(opts: {
   const ps = buildPayrollSettings(settings);
   const now = new Date();
   const currency = settings.payroll_currency || 'INR';
+  // Holidays and leave are paid once their day has come. A closed month keeps the days it was closed with.
+  const closed = opts.periodLabel
+    ? await prisma.payrollExport.findFirst({ where: { period: opts.periodLabel, status: 'finalized', finalizedAt: { not: null } }, orderBy: { generatedAt: 'desc' }, select: { finalizedAt: true } })
+    : null;
+  const reached = calendarDate(closed?.finalizedAt ?? now);
+  const lastDay = opts.to < reached ? opts.to : reached;
+  const holidays = ps.paidHolidays.filter((d) => d >= opts.from && d <= lastDay);
 
   const workers = await prisma.worker.findMany({
     where: {
@@ -160,6 +179,8 @@ export async function buildSalaryPeriodReport(opts: {
         { isActive: true },
         // A removed worker is still paid for days set by hand, not only days they punched
         { dailyOverrides: { some: { date: { gte: opts.from, lte: opts.to } } } },
+        { leaveDays: { some: { date: { gte: opts.from, lte: lastDay } } } },
+        ...(holidays.length ? [{ leftOn: { gte: holidays[0] } }] : []),
         {
           attendanceEvents: {
             some: {
@@ -191,6 +212,7 @@ export async function buildSalaryPeriodReport(opts: {
       dailyOverrides: {
         where: { date: { gte: opts.from, lte: opts.to } },
       },
+      leaveDays: { where: { date: { gte: opts.from, lte: lastDay } } },
     },
     orderBy: { employeeCode: 'asc' },
   });
@@ -220,6 +242,15 @@ export async function buildSalaryPeriodReport(opts: {
       for (const o of w.dailyOverrides) {
         if (!eventsByDay.has(o.date)) eventsByDay.set(o.date, []);
       }
+      const leaveOn = new Map(w.leaveDays.map((l) => [l.date, l]));
+      for (const date of leaveOn.keys()) if (!eventsByDay.has(date)) eventsByDay.set(date, []);
+      // A holiday is paid to those on the books that day: from joining, and for someone who left, until their last day
+      const known = [...eventsByDay.keys()].sort();
+      const joined = calendarDate(w.createdAt);
+      const start = known.length && known[0] < joined ? known[0] : joined;
+      const end = w.isActive ? lastDay : w.leftOn ?? known[known.length - 1] ?? '';
+      const myHolidays = new Set(holidays.filter((d) => d >= start && d <= end));
+      for (const date of myHolidays) if (!eventsByDay.has(date)) eventsByDay.set(date, []);
 
       let totalBaseSalary = 0;
       let totalOvertimePay = 0;
@@ -228,6 +259,10 @@ export async function buildSalaryPeriodReport(opts: {
       let totalTax = 0;
       let totalNet = 0;
       let daysPresent = 0;
+      let holidayPay = 0;
+      let leavePay = 0;
+      let leaveDays = 0;
+      let paidLeaveDays = 0;
       let incompleteDays = 0;
 
       const dailyBreakdown: SalaryDayBreakdown[] = [];
@@ -249,6 +284,15 @@ export async function buildSalaryPeriodReport(opts: {
 
         const pay = computeDailyPayFromSplit(regularHours, overtimeHours, date, w, ps, fullShift);
         const hours = regularHours + overtimeHours;
+        const isHoliday = myHolidays.has(date);
+        // Leave on a day that became a paid holiday is given back
+        const leave = isHoliday ? undefined : leaveOn.get(date);
+        const off = offPay({ basePay: pay.basePay, dailyWage: w.dailyWage, paidHoliday: isHoliday, leave });
+        if (off.holidayPay || off.leavePay) {
+          pay.gross = parseFloat((pay.gross + off.holidayPay + off.leavePay).toFixed(2));
+          pay.tax = parseFloat((pay.gross * (ps.payrollTaxRate / 100)).toFixed(2));
+          pay.net = parseFloat((pay.gross - pay.tax).toFixed(2));
+        }
 
         if (dayWork.status === 'incomplete') {
           incompleteDays += 1;
@@ -262,14 +306,20 @@ export async function buildSalaryPeriodReport(opts: {
           hours: parseFloat(hours.toFixed(2)),
           regularPay: pay.basePay,
           overtimePay: pay.otPay,
+          holidayPay: off.holidayPay,
+          leavePay: off.leavePay,
           dayPay: pay.gross,
           tax: pay.tax,
           net: pay.net,
-          status: dayWork.status,
+          status: dayWork.status !== 'absent' || hours > 0 ? dayWork.status : isHoliday ? 'holiday' : leave ? 'leave' : dayWork.status,
           isOverridden: !!override,
         });
 
-        if (hours > 0 || dayWork.hasCheckIn) {
+        holidayPay += off.holidayPay;
+        leavePay += off.leavePay;
+        leaveDays += leave?.size ?? 0;
+        paidLeaveDays += leave?.paid ?? 0;
+        if (hours > 0 || dayWork.hasCheckIn || isHoliday || leave) {
           if (hours > 0) daysPresent += 1;
           totalBaseSalary += pay.basePay;
           totalOvertimePay += pay.otPay;
@@ -293,7 +343,12 @@ export async function buildSalaryPeriodReport(opts: {
         baseSalary: parseFloat(totalBaseSalary.toFixed(2)),
         overtimeHours: parseFloat(totalOvertimeHours.toFixed(2)),
         overtimePay: parseFloat(totalOvertimePay.toFixed(2)),
-        salary: parseFloat((totalBaseSalary + totalOvertimePay).toFixed(2)),
+        paidHolidays: myHolidays.size,
+        holidayPay: parseFloat(holidayPay.toFixed(2)),
+        leaveDays,
+        paidLeaveDays,
+        leavePay: parseFloat(leavePay.toFixed(2)),
+        salary: parseFloat((totalBaseSalary + totalOvertimePay + holidayPay + leavePay).toFixed(2)),
         tax: parseFloat(totalTax.toFixed(2)),
         net: parseFloat(totalNet.toFixed(2)),
         isActive: w.isActive,
@@ -410,6 +465,19 @@ export async function recordAdvanceRepayments(period: string, periodEnd: string,
     await tx.advanceRepayment.createMany({ data: rows });
   });
 }
+
+/** The dates of every closed month or period. */
+export async function finalizedPeriods(db: Prisma.TransactionClient = prisma): Promise<{ period: string; from: string; to: string }[]> {
+  const rows = await db.payrollExport.findMany({ where: { finalizedAt: { not: null }, status: 'finalized' }, select: { period: true } });
+  return rows.flatMap(({ period }) => {
+    const bounds = parsePeriodLabelBounds(period);
+    return bounds ? [{ period, ...bounds }] : [];
+  });
+}
+
+/** The closed period that any of these dates falls in, if there is one. */
+export const finalizedPeriodOf = async (dates: string[], db?: Prisma.TransactionClient) =>
+  (await finalizedPeriods(db)).find((p) => dates.some((d) => d >= p.from && d <= p.to))?.period ?? null;
 
 /** Find an active finalized payroll export covering a workDate. */
 export async function findFinalizedExportCovering(workDate: string) {

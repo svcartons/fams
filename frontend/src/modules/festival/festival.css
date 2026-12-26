@@ -1,4 +1,7 @@
 /* Festival plan screen */
+.fams-fp-about { padding: 16px 20px 0; max-width: 62ch; font-size: 14px; color: var(--muted); }
+.fams-fp-name { font-size: 20px; font-weight: 650; line-height: 1.25; letter-spacing: -.015em; }
+.fams-fp-when { margin: 4px 0 16px; font-size: 14px; color: var(--muted); }
 .fams-fp-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; align-items: end; padding: 20px; }
 .fams-fp-form .fams-btn { justify-self: start; }
 .fams-fp-error { grid-column: 1 / -1; font-size: 13.5px; color: var(--danger); }
@@ -47,6 +50,10 @@ button.fams-fp-day:hover { background: var(--gray-50); }
 .fams-fp-going legend { margin-bottom: 8px; font-weight: 600; }
 .fams-fp-going label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .fams-fp-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.fams-fp-holidays { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 18px; }
+.fams-fp-ask { display: grid; gap: 10px; font-size: 14px; line-height: 1.5; }
+.fams-fp-ask ul { display: flex; flex-wrap: wrap; gap: 6px; max-height: 160px; overflow-y: auto; }
+.fams-fp-ask li { padding: 4px 11px; border-radius: 999px; background: var(--accent-soft); font-size: 13px; }
 @media (max-width: 900px) { .fams-fp-two { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {
   .fams-fp-list li { padding-inline: 14px; }

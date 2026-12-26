@@ -308,6 +308,8 @@ export interface LiveWorker {
   status: 'checked-in' | 'tea-break' | 'lunch-break' | 'checked-out' | 'absent';
   /** No punch, but the shift is not over: late or still to come, not absent */
   notInYet?: boolean;
+  /** Not in and not expected: a holiday, or a full day's leave */
+  off?: 'holiday' | 'leave' | null;
   lastEvent: string | null; // ISO timestamp string
   method: string;
   duration: string;
@@ -418,6 +420,8 @@ export interface DailyRecord {
   totalPresence: string;
   netWork: string;
   status: 'complete' | 'incomplete' | 'absent';
+  /** Not absent: a holiday, or a full day's leave */
+  off?: 'holiday' | 'leave' | null;
   isActive: boolean;
   /** Hours an administrator set for the day; pay uses these instead of the punches */
   overrideHours?: number | null;
@@ -543,6 +547,8 @@ export type FestivalData =
       today: string;
       plan: FestivalPlan;
       days: { date: string; closed: boolean }[];
+      /** Closed days that are not in the holiday calendar */
+      holidaysToAdd?: string[];
       lastDays: string[];
       backDays: string[];
       workers: FestivalWorker[];
@@ -566,6 +572,33 @@ export const answerFestivalQuestion = (data: { planId: string; employeeCode: str
   fetchJson<{ answer: FestivalAnswer }>('/festival/answer', { method: 'POST', body: JSON.stringify(data) });
 
 // --- Salary Report ---
+// --- Leave and holidays ---
+export type Holiday = { date: string; name: string; paid: boolean };
+export type LeaveDay = { id: string; employeeCode: string; name: string; date: string; size: number; /** How much of the day is paid */ paid: number; note: string | null; by: string | null };
+export type LeaveData = {
+  today: string;
+  year: string;
+  allowance: number;
+  weeklyOffDays: number[];
+  holidays: Holiday[];
+  /** Months whose pay is closed */
+  closed: { from: string; to: string }[];
+  workers: { employeeCode: string; name: string; department: string; used: number; left: number }[];
+  leave: LeaveDay[];
+};
+export type LeaveInput = { employeeCode: string; from: string; to: string; half: boolean; paid: boolean; note?: string };
+export type LeavePreview = { days: number; paid: number; unpaid: number; left: number; skipped: { date: string; why: 'weekly-off' | 'holiday' }[] };
+
+export const getLeave = (year?: string) => fetchJson<LeaveData>(`/leave${year ? `?year=${year}` : ''}`);
+export const previewLeave = (data: LeaveInput) => fetchJson<LeavePreview>('/leave', { method: 'POST', body: JSON.stringify({ ...data, preview: true }) });
+export const recordLeave = (data: LeaveInput) => fetchJson<LeavePreview>('/leave', { method: 'POST', body: JSON.stringify(data) });
+export const removeLeave = (ids: string[]) => fetchJson<{ removed: number }>('/leave/remove', { method: 'POST', body: JSON.stringify({ ids }) });
+export const saveHoliday = ({ date, ...data }: Holiday) => fetchJson<{ ok: true }>(`/leave/holidays/${date}`, { method: 'PUT', body: JSON.stringify(data) });
+/** Adds several days at once; days that are already holidays are left alone. */
+export const addHolidays = (data: { dates: string[]; name: string; paid: boolean }) => fetchJson<{ added: number }>('/leave/holidays', { method: 'POST', body: JSON.stringify(data) });
+export const removeHoliday = (date: string) => fetchJson<{ ok: true }>(`/leave/holidays/${date}`, { method: 'DELETE' });
+export const savePaidLeaveDays = (days: number) => fetchJson<{ ok: true }>('/leave/allowance', { method: 'PUT', body: JSON.stringify({ days }) });
+
 export interface SalaryRecord {
   employeeCode: string;
   name: string;
@@ -579,6 +612,11 @@ export interface SalaryRecord {
   baseSalary: number;
   overtimeHours: number;
   overtimePay: number;
+  paidHolidays?: number;
+  holidayPay?: number;
+  leaveDays?: number;
+  paidLeaveDays?: number;
+  leavePay?: number;
   salary: number; // Gross payout
   tax?: number;
   net?: number;
@@ -596,7 +634,7 @@ export interface SalaryRecord {
     dayPay: number;
     tax?: number;
     net?: number;
-    status: 'complete' | 'incomplete' | 'absent';
+    status: 'complete' | 'incomplete' | 'absent' | 'holiday' | 'leave';
     isOverridden: boolean;
   }>;
 }
@@ -692,6 +730,7 @@ export interface SystemSettings {
   perm_supervisor_send_notifications?: string;
   perm_supervisor_manage_holidays?: string;
   perm_supervisor_view_audit?: string;
+  perm_supervisor_leave?: string;
   perm_supervisor_kiosk_config?: string;
 
   // AI & Kiosk

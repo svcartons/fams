@@ -10,10 +10,12 @@ const rows = hrSummaryRows(records, { from: '2026-12-01', to: '2026-12-31', work
 
 assert.deepEqual(HR_SUMMARY_HEADERS, [
   'Employee Code', 'Employee Name', 'Department', 'Period From', 'Period To',
-  'Working Days', 'Days Present', 'Days Absent', 'Incomplete Days', 'Normal Hours', 'Overtime Hours',
+  'Working Days', 'Days Present', 'Days Absent', 'Incomplete Days', 'Normal Hours', 'Overtime Hours', 'Leave Days',
 ]);
 assert.equal(rows.length, 2); // a worker who left and did not work this month is left out
-assert.deepEqual(rows[0], ['W-1', 'Asha', 'Packing', '2026-12-01', '2026-12-31', 26, 20, 6, 1, 160, 6.5]);
+assert.deepEqual(rows[0], ['W-1', 'Asha', 'Packing', '2026-12-01', '2026-12-31', 26, 20, 6, 1, 160, 6.5, 0]);
+// Leave is not absence; a half day beside half a day's work was already counted as present
+assert.deepEqual(hrSummaryRows([{ ...records[0], leaveDays: 2.5, daysOnLeave: 2 }], { from: '2026-12-01', to: '2026-12-31', workingDays: 26 })[0].slice(7), [4, 1, 160, 6.5, 2.5]);
 // Working on weekly offs can make present exceed working days; absent never goes below zero
 assert.deepEqual(rows[1].slice(5, 8), [26, 27, 0]);
 
