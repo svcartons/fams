@@ -154,6 +154,8 @@ export function Navigation() {
         ? 'Reports'
         : location.pathname === '/corrections'
           ? 'Corrections'
+          : location.pathname === '/payslips'
+            ? 'Payslips'
           : location.pathname === '/leave'
             ? 'Leave and holidays'
           : location.pathname === '/review'

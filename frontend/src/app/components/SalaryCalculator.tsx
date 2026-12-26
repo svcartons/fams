@@ -1,5 +1,5 @@
 import { Person } from './ui/PersonAvatar';
-import { Download, Edit2, Check, X, ChevronDown, ChevronUp, Lock, Unlock } from 'lucide-react';
+import { Download, Edit2, Check, X, ChevronDown, ChevronUp, FileText, Lock, Unlock } from 'lucide-react';
 import { useState, useEffect, useRef, Fragment } from 'react';
 import { useShownAgain } from './ui/TabPane';
 import { toast } from 'sonner';
@@ -326,6 +326,11 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
         >
           <Download className="w-3.5 h-3.5" /> HR summary CSV
         </button>
+      )}
+      {finalized && (
+        <Link to={`/payslips?month=${selectedMonth}`} className="fams-btn fams-btn-outline">
+          <FileText className="w-3.5 h-3.5" /> Payslips
+        </Link>
       )}
       {finalized && user?.role === 'admin' && finalizedExportId && (
         <button type="button" onClick={handleUnfinalize} className="fams-btn fams-btn-outline">

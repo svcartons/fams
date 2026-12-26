@@ -1,0 +1,138 @@
+/* The sheet is the owner-approved A4 design. The screen around it is a desk: the sheet is what moves, once, when picked. */
+@font-face { font-family: 'Anek Payslip'; src: url('/welcome/fonts/anek-latin.woff2') format('woff2'); font-weight: 400 600; font-stretch: 100% 112%; unicode-range: U+0020-007E, U+00A0, U+00A9, U+00B7, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2212; }
+@font-face { font-family: 'Anek Payslip'; src: url('/welcome/fonts/anek-rupee.woff2') format('woff2'); font-weight: 400 600; font-stretch: 100% 112%; unicode-range: U+20B9; }
+@font-face { font-family: 'Anek Payslip'; src: url('/welcome/fonts/anek-latin-ext.woff2') format('woff2'); font-weight: 400 600; font-stretch: 100% 112%; unicode-range: U+00A1-00A8, U+00AA-00B6, U+00B8-00FF; }
+
+.ps-bar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
+.ps-bar h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; color: var(--text); }
+.ps-back { display: inline-flex; align-items: center; gap: 2px; margin-left: -4px; font-size: 13px; color: var(--muted); }
+.ps-back svg { transition: transform .18s ease-out; }
+.ps-back:hover { color: var(--accent); } .ps-back:hover svg { transform: translateX(-2px); }
+.ps-tools input[type='month'] { width: 172px; }
+.ps-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ps-tools .fams-btn:active, .ps-one .fams-btn:active { transform: scale(.97); }
+
+.ps-lang { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 99px; background: var(--gray-200); }
+.ps-lang::before { content: ''; position: absolute; inset: 3px 50% 3px 3px; border-radius: 99px; background: var(--surface); box-shadow: 0 1px 3px rgb(15 23 42 / .16); transition: transform .26s cubic-bezier(.3, 1.25, .5, 1); }
+.ps-lang[data-lang='hi']::before { transform: translateX(100%); }
+.ps-lang button { position: relative; min-height: 34px; padding: 0 14px; font-size: 13px; font-weight: 500; color: var(--muted); transition: color .2s; }
+.ps-lang button[aria-pressed='true'] { color: var(--text); }
+.ps-lang button:focus-visible, .ps-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
+
+.ps-factory { display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 14px; align-items: end; margin-bottom: 18px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.ps-factory label { display: grid; gap: 5px; font-size: 13px; color: var(--muted); }
+.ps-factory > div { display: flex; gap: 8px; }
+
+.ps-desk { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 22px; align-items: start; }
+.ps-list { position: sticky; top: 16px; display: flex; flex-direction: column; max-height: calc(100dvh - 32px); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); overflow: hidden; }
+.ps-find { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--border); color: var(--muted); }
+.ps-find input { width: 100%; min-height: 46px; background: none; outline: none; font-size: 14px; color: var(--text); }
+.ps-find:focus-within { color: var(--accent); }
+.ps-list ul { position: relative; padding: 6px; overflow-y: auto; }
+.ps-list ul::before { content: ''; position: absolute; inset: 0 6px auto; height: var(--h, 0); border-radius: 10px; background: var(--accent-soft); transform: translateY(var(--y, 0)); transition: transform .24s cubic-bezier(.2, .8, .2, 1); }
+.ps-list li button { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 52px; padding: 7px 10px; text-align: left; font-size: 14px; color: var(--text); }
+.ps-list li span { display: grid; min-width: 0; line-height: 1.3; }
+.ps-list li strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.ps-list li small { font-size: 12px; color: var(--muted); }
+.ps-list li b { font-weight: 500; font-variant-numeric: tabular-nums; transition: color .2s, transform .2s ease-out; }
+.ps-list li button:hover b { transform: translateX(-2px); }
+.ps-list [aria-current] strong, .ps-list [aria-current] b { color: var(--accent); }
+.ps-none { padding: 18px; font-size: 13px; color: var(--muted); }
+
+.ps-preview { min-width: 0; container-type: inline-size; }
+.ps-one { display: flex; justify-content: flex-end; gap: 8px; max-width: 210mm; margin: 0 auto 12px; }
+.ps-wait { min-height: 320px; background: linear-gradient(100deg, var(--surface) 40%, var(--gray-100) 50%, var(--surface) 60%) 0 0 / 220% 100%; animation: ps-wait 1.4s linear infinite; }
+
+/* The sheet */
+.ps-sheet { --ink: #1d1d1f; --quiet: #55555c; --line: #d2d2d7; display: flex; flex-direction: column; width: 100%; max-width: 210mm; min-height: 297mm; margin: 0 auto; padding: 16mm 17mm 12mm; background: #fff; color: var(--ink); font: 400 11pt/1.4 'Anek Payslip', 'Nirmala UI', 'Noto Sans Devanagari', 'Kohinoor Devanagari', system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* The app sets its own font on headings and other elements */
+.ps-sheet :is(*, h2, h3, h4) { font-family: inherit; }
+.ps-paper .ps-sheet { border-radius: 4px; box-shadow: 0 1px 2px rgb(15 23 42 / .08), 0 24px 60px -30px rgb(15 23 42 / .38); }
+.ps-sheet h2, .ps-sheet h3, .ps-pay b { font-weight: 600; font-stretch: 112%; letter-spacing: -.015em; line-height: 1.15; }
+.ps-sheet h2, .ps-sheet h3 { font-size: 18pt; }
+.ps-sheet[lang='hi'] :is(h2, h3, h4) { letter-spacing: 0; line-height: 1.35; }
+.ps-muted, .ps-sheet dt { color: var(--quiet); }
+.ps-head { display: flex; justify-content: space-between; gap: 10mm; padding-bottom: 5mm; border-bottom: .7mm solid var(--ink); }
+.ps-head > div { min-width: 0; overflow-wrap: anywhere; }
+.ps-head > div + div { flex: none; text-align: right; }
+.ps-who { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 10mm; align-items: end; padding-block: 8mm 7mm; }
+.ps-who h4 { font-size: 17pt; font-weight: 600; line-height: 1.2; }
+.ps-who dl { display: grid; grid-template-columns: auto 1fr; gap: 1mm 5mm; margin-top: 2.5mm; }
+.ps-pay { text-align: right; }
+.ps-pay b { display: block; margin-block: 1mm 1.5mm; color: #1d4ed8; font-size: 40pt; line-height: .95; letter-spacing: -.035em; }
+.ps-pay p { max-width: 96mm; margin-left: auto; text-wrap: balance; }
+.ps-sub { font-size: 12pt; font-weight: 600; }
+.ps-days { display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); margin-top: 2.5mm; border: .25mm solid var(--line); border-radius: 1.5mm; overflow: hidden; text-align: center; }
+.ps-days li { display: grid; padding-block: 1mm 1.2mm; border-left: .25mm solid var(--line); line-height: 1.3; }
+.ps-days li:first-child { border-left: 0; }
+.ps-days small { font-size: 6.5pt; color: var(--quiet); }
+.ps-days span { font-size: 8pt; color: var(--quiet); }
+.ps-days b { font-size: 10pt; font-weight: 600; }
+.ps-sheet[lang='hi'] .ps-days b { font-size: 8pt; line-height: 1.6; }
+.ps-days .is-off { background: #f1f1f4; } .ps-days .is-off b { font-weight: 400; color: var(--quiet); }
+.ps-days .is-leave { background: #fbe7c8; } .ps-days .is-holiday { background: #d6e2ff; }
+.ps-key { display: flex; flex-wrap: wrap; gap: 0 6mm; margin-top: 2mm; font-size: 9.5pt; color: var(--quiet); }
+.ps-key b { font-weight: 600; color: var(--ink); }
+.ps-sheet table { width: 100%; margin-top: 8mm; border-collapse: collapse; }
+.ps-sheet :is(th, td) { padding: 2mm 0 2mm 3mm; border-bottom: .25mm solid var(--line); text-align: right; font-weight: 400; }
+.ps-sheet th:first-child { padding-left: 0; text-align: left; }
+.ps-sheet thead th { font-size: 9.5pt; color: var(--quiet); border-color: var(--ink); }
+.ps-sheet thead th:first-child { font-size: 12pt; font-weight: 600; color: var(--ink); }
+.ps-sheet .ps-gap th { padding-top: 5mm; border-color: var(--ink); font-size: 12pt; font-weight: 600; }
+.ps-sheet td:last-child { font-weight: 600; white-space: nowrap; }
+.ps-sheet .ps-total :is(th, td) { border: 0; font-weight: 600; }
+.ps-sheet .ps-net :is(th, td) { padding-block: 3mm; border-block: .7mm solid var(--ink); font-size: 14pt; font-weight: 600; }
+.ps-left { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; margin-top: 8mm; }
+.ps-left dl div { display: flex; justify-content: space-between; gap: 4mm; padding-top: 1.2mm; }
+.ps-left dd { font-weight: 600; white-space: nowrap; }
+/* Every line there can be, still on one page */
+.ps-sheet.ps-full { padding-block: 13mm 10mm; }
+.ps-full .ps-who { padding-block: 5mm 4mm; }
+.ps-full table, .ps-full .ps-left { margin-top: 5mm; }
+.ps-full :is(th, td) { padding-block: 1.3mm; }
+.ps-full .ps-gap th { padding-top: 3.5mm; }
+.ps-full .ps-net :is(th, td) { padding-block: 2.2mm; }
+.ps-sheet.ps-full .ps-sign { padding-top: 12mm; }
+.ps-full .ps-foot { margin-top: 4mm; }
+.ps-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; margin-top: auto; padding-top: 18mm; }
+.ps-sign p { padding-top: 2mm; border-top: .25mm solid var(--ink); font-size: 10pt; color: var(--quiet); }
+.ps-foot { display: flex; justify-content: space-between; gap: 10mm; margin-top: 6mm; font-size: 9pt; color: var(--quiet); }
+
+@container (max-width: 600px) {
+  .ps-paper .ps-sheet { min-height: 0; padding: 24px 18px; }
+  .ps-paper .ps-head { gap: 16px; } .ps-paper .ps-sheet :is(h2, h3) { font-size: 15pt; }
+  .ps-paper :is(.ps-who, .ps-left) { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .ps-paper .ps-pay { text-align: left; } .ps-paper .ps-pay p { margin-left: 0; }
+  .ps-paper .ps-days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .ps-paper .ps-days li { border-top: .25mm solid var(--line); }
+  .ps-paper .ps-days li:first-child { grid-column-start: var(--first); border-left: .25mm solid var(--line); }
+}
+@media (max-width: 960px) {
+  .ps-desk, .ps-factory { grid-template-columns: minmax(0, 1fr); }
+  .ps-list { position: static; max-height: 268px; }
+}
+@media (max-width: 600px) { .ps-factory { align-items: stretch; } .ps-lang button { min-height: 44px; } }
+
+/* Motion: a sheet is laid down, then its month fills in. Nothing loops, nothing moves by itself afterwards. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  .ps-paper { animation: ps-lay .32s cubic-bezier(.2, .8, .2, 1) both; transform-origin: 50% 0; }
+  .ps-paper .ps-days b { animation: ps-mark .2s ease-out both; animation-delay: calc(90ms + var(--i) * 9ms); }
+  .ps-paper .ps-pay b { animation: ps-amount .34s .06s cubic-bezier(.2, .8, .2, 1) both; }
+  .ps-factory { animation: ps-lay .24s ease-out both; }
+}
+@media (prefers-reduced-motion: reduce) { .ps-wait { animation: none; } .ps-lang::before, .ps-list ul::before, .ps-list li b, .ps-back svg { transition: none; } }
+@keyframes ps-lay { from { opacity: 0; transform: translateY(10px) scale(.994); } }
+@keyframes ps-mark { from { opacity: 0; transform: translateY(3px); } }
+@keyframes ps-amount { from { opacity: 0; transform: translateX(8px); } }
+@keyframes ps-wait { to { background-position: -220% 0; } }
+
+/* Print: only the sheets, one to a page */
+.ps-print { display: none; }
+@page payslip { size: A4; margin: 0; }
+@media print {
+  html.ps-printing, html.ps-printing body { height: auto; overflow: visible; background: #fff; }
+  html.ps-printing body > :not(.ps-print) { display: none !important; }
+  html.ps-printing .ps-print { display: block; }
+  .ps-print .ps-sheet { page: payslip; width: 210mm; height: 296.5mm; min-height: 0; overflow: hidden; break-after: page; }
+  .ps-print .ps-sheet:last-child { break-after: auto; }
+}

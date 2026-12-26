@@ -1,0 +1,114 @@
+/**
+ * End to end: every payslip equals the closed month, and only the right people see it. Two companies.
+ * Needs a throwaway Postgres, as test:isolation does. Run: cd backend && npm run test:payslips
+ */
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { asCompany, throwawayDatabase } from './lib/testDatabase.mjs';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { PrismaClient } = require('@prisma/client');
+const PORT = 3033;
+const U = `http://127.0.0.1:${PORT}/api`;
+const database = await throwawayDatabase('payslips');
+Object.assign(process.env, {
+  DATABASE_URL: database.url, MULTI_COMPANY: 'true', PORT: String(PORT), NODE_ENV: 'test', LOG_LEVEL: 'error', TZ: 'UTC',
+  JWT_SECRET: 'payslip-test-secret-payslip-test-secret', BIOMETRIC_ENCRYPTION_KEY: 'payslip-test-key',
+});
+const { createCompany } = require('../dist/core/createCompany.js');
+const { ownerDatabase } = require('../dist/db.js');
+
+const month = '2026-11'; // begins on a Sunday
+const d = (n) => `${month}-${String(n).padStart(2, '0')}`;
+const make = async (n) => {
+  const id = await createCompany({ name: `Factory ${n}`, username: `boss${n}`, password: `boss-password-${n}`, settings: { weekly_off_days: '0', payroll_tax_rate: '3', paid_leave_days: '12', holiday_calendar: JSON.stringify([{ date: d(9), name: 'Diwali', paid: true }]) } });
+  const db = new PrismaClient({ datasources: { db: { url: asCompany(database.url, id) } } });
+  const { id: shiftId } = await db.shift.create({ data: { name: 'Day', startTime: '09:00', endTime: '17:00', capacity: 5 } });
+  for (const [code, wage, ot] of [['W1', 700, 110], ['W2', 533.33, 66.67], ['W3', 650, 0]]) await db.worker.create({ data: { id: `${code}-${n}`, employeeCode: code, name: `${code} of ${n}`, department: 'Packing', dailyWage: wage, overtimeRate: ot, shiftId, createdAt: new Date('2025-01-01') } });
+  return { db };
+};
+const one = await make(1);
+const two = await make(2);
+const punch = (code, n, from, to) => one.db.attendanceEvent.createMany({ data: [['checked-in', from], ['checked-out', to]].filter(([, t]) => t).map(([eventType, t]) => ({ workerId: `${code}-1`, eventType, workDate: d(n), shiftStart: '09:00', shiftEnd: '17:00', timestamp: new Date(`${d(n)}T${t}:00+05:30`) })) });
+for (const n of [2, 3, 4, 5, 6, 7]) { await punch('W1', n, '09:00', '19:00'); await punch('W2', n, '09:20', '14:35'); }
+await punch('W1', 15, '09:00', '17:00'); // a Sunday
+await punch('W1', 16, '09:00', null); // never checked out
+await one.db.leaveDay.createMany({ data: [{ workerId: 'W1-1', date: d(10), size: 1, paid: 1 }, { workerId: 'W1-1', date: d(11), size: 1, paid: 0 }] });
+await one.db.advance.create({ data: { workerId: 'W1-1', date: d(1), amount: 5000, monthlyDeduction: 1500 } });
+
+const server = spawn(process.execPath, ['dist/index.js'], { cwd: root, env: process.env, stdio: ['ignore', 'ignore', 'inherit'] });
+try {
+  for (let i = 0; !(await fetch(`${U}/health`).then((r) => r.ok).catch(() => false)); i++) {
+    assert.ok(i < 100, 'server did not start');
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  const call = async (method, url, token, body) => {
+    const r = await fetch(U + url, { method, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  const signIn = async (username, password) => (await call('POST', '/auth/login', null, { username, password })).body.token;
+  const boss = await signIn('boss1', 'boss-password-1');
+  const rival = await signIn('boss2', 'boss-password-2');
+  const kiosk = (await one.db.systemSetting.findFirst({ where: { key: 'sec_kiosk_token' } })).value;
+  const { companyId } = await one.db.user.create({ data: { username: 'sup1', name: 'Sup', role: 'supervisor', passwordHash: await require('bcryptjs').hash('sup-password-123', 4) } });
+  await ownerDatabase.login.create({ data: { username: 'sup1', companyId } });
+  const sup = await signIn('sup1', 'sup-password-123');
+  const slips = (token = boss) => call('GET', `/payslips?month=${month}`, token);
+
+  // An open month has no payslips
+  assert.deepEqual((({ closed, payslips }) => ({ closed, payslips }))((await slips()).body), { closed: false, payslips: [] });
+  for (const bad of ['', '2026-13', '2026-1', "2026-11'"]) assert.equal((await call('GET', `/payslips?month=${encodeURIComponent(bad)}`, boss)).status, 400);
+
+  const closed = await call('POST', '/settings/payroll-exports', boss, { month, period: month, format: 'csv', finalize: true });
+  assert.equal(closed.status, 200, JSON.stringify(closed.body));
+
+  // Every payslip is the Salary page's figures, to the paisa
+  const salary = (await call('GET', `/report/salary?month=${month}`, boss)).body;
+  const made = (await slips()).body;
+  assert.deepEqual([made.closed, made.held, made.factory.name], [true, [], 'Factory 1']);
+  const paid = salary.records.filter((r) => r.salary > 0);
+  assert.equal(made.payslips.length, paid.length);
+  assert.equal(paid.length, 3, 'even W3, who only has the paid holiday');
+  const p = (n) => Math.round(n * 100);
+  for (const r of paid) {
+    const s = made.payslips.find((x) => x.employeeCode === r.employeeCode);
+    assert.deepEqual([s.totalEarned, s.toPay], [r.salary, r.finalPay], r.employeeCode);
+    assert.equal(s.earned.reduce((n, l) => n + p(l.amount), 0), p(r.salary));
+    assert.equal(p(s.totalEarned) - s.taken.reduce((n, l) => n + p(l.amount), 0), p(r.finalPay));
+  }
+  const w1 = made.payslips.find((s) => s.employeeCode === 'W1');
+  assert.deepEqual([1, 2, 9, 10, 11, 12, 15, 16].map((n) => w1.days[n - 1]), ['W', 'P', 'H', 'L', 'U', 'A', 'P', 'M']);
+  assert.deepEqual(w1.advance, { before: 5000, left: 3500 });
+  assert.deepEqual(w1.leave, { used: 2, left: 11 });
+
+  // Who may see them
+  assert.equal((await slips(null)).status, 401);
+  assert.equal((await slips(kiosk)).status, 403);
+  assert.equal((await slips(sup)).status, 200);
+  await call('PUT', '/settings', boss, { perm_supervisor_salary_view: 'false' });
+  assert.equal((await slips(sup)).status, 403, 'the owner has hidden salaries');
+  await call('PUT', '/settings', boss, { perm_supervisor_salary_view: 'true' });
+  assert.deepEqual((await slips(rival)).body.payslips, [], 'another company sees none of this');
+
+  // The name printed on top
+  assert.equal((await call('PUT', '/payslips/factory', sup, { name: 'X', address: '' })).status, 403);
+  assert.equal((await call('PUT', '/payslips/factory', boss, { name: ' ', address: '' })).status, 400);
+  assert.equal((await call('PUT', '/payslips/factory', boss, { name: 'Test Mills', address: 'Peenya, Bengaluru' })).status, 200);
+  assert.deepEqual((await slips()).body.factory, { name: 'Test Mills', address: 'Peenya, Bengaluru' });
+  assert.equal((await slips(rival)).body.factory.name, 'Factory 2');
+  assert.ok(!('payroll_slip_name' in (await call('GET', '/settings')).body), 'not given to someone who has not signed in');
+  assert.equal(await one.db.auditLog.count({ where: { action: 'Payslip Details Changed' } }), 1);
+
+  // Reopened, they are gone until it is closed again
+  assert.equal((await call('POST', `/settings/payroll-exports/${closed.body.id}/unfinalize`, boss)).status, 200);
+  assert.equal((await slips()).body.closed, false);
+  console.log('payslips end to end: ok');
+} finally {
+  server.kill('SIGKILL');
+  await Promise.all([one.db.$disconnect(), two.db.$disconnect(), ownerDatabase.$disconnect()]);
+  await database.drop();
+}

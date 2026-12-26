@@ -4,6 +4,7 @@ import { Toaster } from 'sonner';
 import { useAuth } from './hooks/useAuth';
 import { canReview, loadPunchReview } from '../modules/review';
 import { DailyBackup } from '../modules/backup';
+import { loadPayslips } from '../modules/payslips';
 import { Navigation } from './components/Navigation';
 import { TourOrchestrator } from './components/tour/TourOrchestrator';
 
@@ -21,6 +22,7 @@ const Register = React.lazy(() => import('./components/Register').then(m => ({ d
 const Setup = React.lazy(() => import('./components/Setup').then(m => ({ default: m.Setup })));
 const Landing = React.lazy(() => import('./components/landing/Landing').then(m => ({ default: m.Landing })));
 const PunchReview = React.lazy(loadPunchReview);
+const Payslips = React.lazy(loadPayslips);
 const LeaveAndHolidays = React.lazy(() => import('../modules/leave').then(m => ({ default: m.LeaveAndHolidays })));
 const Privacy = React.lazy(() => import('./components/Privacy').then(m => ({ default: m.Privacy })));
 const NotFound = React.lazy(() => import('./components/NotFound').then(m => ({ default: m.NotFound })));
@@ -110,6 +112,7 @@ export default function App() {
             <Route path="/salary-calculator" element={<Navigate to="/reports?tab=payroll" replace />} />
             <Route path="/corrections" element={<ManualCorrections />} />
             <Route path="/review" element={<ReviewGate><PunchReview /></ReviewGate>} />
+            <Route path="/payslips" element={<ReviewGate><Payslips /></ReviewGate>} />
             <Route path="/leave" element={<ReviewGate><LeaveAndHolidays /></ReviewGate>} />
             <Route path="/festival" element={<Navigate to="/leave?tab=festival" replace />} />
             <Route path="/audit" element={<AdminGate><AuditLogs /></AdminGate>} />
