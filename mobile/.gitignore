@@ -43,3 +43,6 @@ yarn-error.*
 # Made by tools/convert_models.py from the web kiosk's own models
 modules/face-kit/android/src/main/assets/*.tflite
 modules/face-kit/android/src/main/assets/*.task
+
+# Built app
+*.apk
