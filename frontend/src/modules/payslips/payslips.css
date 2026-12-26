@@ -111,6 +111,7 @@
   .ps-desk, .ps-factory { grid-template-columns: minmax(0, 1fr); }
   .ps-list { position: static; max-height: 268px; }
 }
+@media (max-width: 767px) { .ps-tools input[type='month'] { width: 200px; } }
 @media (max-width: 600px) { .ps-factory { align-items: stretch; } .ps-lang button { min-height: 44px; } }
 
 /* Motion: a sheet is laid down, then its month fills in. Nothing loops, nothing moves by itself afterwards. */
