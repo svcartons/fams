@@ -58,9 +58,15 @@ button.fams-nav-link { width: calc(100% - 24px); }
 .fams-settings-tag { letter-spacing: 0; text-transform: none; font-size: 11px; }
 
 /* Tabs: a segmented control */
-.fams-tabs { width: fit-content; max-width: 100%; overflow-x: auto; gap: 2px; padding: 4px; border: 0; border-radius: 12px; background: #EAE8E4; }
-.fams-tab { margin: 0; padding: 8px 18px; border: 0; border-radius: 9px; white-space: nowrap; transition: background-color .15s, color .15s, box-shadow .15s; }
-.fams-tab[data-active="true"] { background: var(--surface); box-shadow: 0 1px 3px rgb(28 25 23 / .14); }
+.fams-tabs { position: relative; width: fit-content; max-width: 100%; gap: 0; padding: 4px; border: 0; border-radius: 999px; background: #EAE8E4; }
+.fams-tabs-pill { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 999px; background: var(--surface); box-shadow: 0 1px 3px rgb(28 25 23 / .14); }
+/* One weight for all, so choosing a tab does not change its width */
+.fams-tab, .fams-tab[data-active="true"] { position: relative; margin: 0; padding: 8px 20px; border: 0; border-radius: 999px; font-weight: 600; white-space: nowrap; transition: color .2s, transform .25s cubic-bezier(.34, 1.8, .64, 1); }
+.fams-tab:active { transform: scale(.94); }
+.fams-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Only the content changes with the tab; the heading and the tabs stay where they are */
+.fams-tab-pane { animation: fams-pane .2s cubic-bezier(.2, .7, .3, 1); }
+@keyframes fams-pane { from { opacity: .35; transform: translateY(4px); } }
 
 /* Lists, loading */
 .fams-exception-btn:hover { background: #F8F9FD; }
@@ -88,8 +94,8 @@ button.fams-nav-link { width: calc(100% - 24px); }
 .fams-kiosk-badge { border-radius: 999px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .fams-wrap, .fams-modal-overlay, .fams-modal { animation: none; }
-  .fams-btn:active:not(:disabled), .fams-stat-cell-btn:hover { transform: none; }
+  .fams-wrap, .fams-tab-pane, .fams-modal-overlay, .fams-modal { animation: none; }
+  .fams-btn:active:not(:disabled), .fams-stat-cell-btn:hover, .fams-tab:active { transform: none; }
 }
 
 @media print {
