@@ -18,6 +18,7 @@ import { reviewRoutes } from './modules/review';
 import { festivalRoutes } from './modules/festival';
 import { leaveRoutes } from './modules/leave';
 import { payslipRoutes } from './modules/payslips';
+import { payItemRoutes } from './modules/payItems';
 import { backupRoutes } from './modules/backup';
 import { createServer } from 'http';
 import { closeSocketServer, initSocket } from './socket';
@@ -137,6 +138,7 @@ app.use('/api/review', authenticateToken, authorizeRoles('admin', 'supervisor'),
 app.use('/api/festival', authenticateToken, festivalRoutes);
 app.use('/api/leave', authenticateToken, authorizeRoles('admin', 'supervisor'), leaveRoutes);
 app.use('/api/payslips', authenticateToken, payslipRoutes);
+app.use('/api/pay-items', authenticateToken, payItemRoutes);
 app.use('/api/backup', authenticateToken, backupRoutes);
 
 // Root — browsers often probe http://LAPTOP_IP:3007/ before /api/health

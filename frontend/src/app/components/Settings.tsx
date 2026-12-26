@@ -1107,6 +1107,13 @@ function PermissionsSection({
       tag: { label: "Sensitive", color: "amber" },
     },
     {
+      key: "payItems",
+      settingKey: "perm_supervisor_pay_items",
+      title: "Add bonus and deductions",
+      description: "Change what a worker is paid for a month. They must also be able to see salaries.",
+      tag: { label: "Sensitive", color: "amber" },
+    },
+    {
       key: "manageShifts",
       settingKey: "perm_supervisor_manage_shifts",
       title: "Change shifts",

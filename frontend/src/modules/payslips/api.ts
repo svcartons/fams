@@ -1,8 +1,8 @@
 import { getStoredSessionToken } from '../../api/client';
 
 export type DayMark = 'P' | 'h' | 'L' | 'U' | 'H' | 'N' | 'W' | 'A' | 'M' | '';
-export type LineKind = 'fullDays' | 'partDays' | 'offDays' | 'holiday' | 'leave' | 'overtime' | 'tax' | 'advance';
-export type PayslipLine = { kind: LineKind; days?: number; hours?: number; rate?: number; amount: number };
+export type LineKind = 'fullDays' | 'partDays' | 'offDays' | 'holiday' | 'leave' | 'overtime' | 'bonus' | 'tax' | 'advance' | 'deduction';
+export type PayslipLine = { kind: LineKind; reason?: string; days?: number; hours?: number; rate?: number; amount: number };
 export type Payslip = {
   employeeCode: string; name: string; department: string;
   shift: { start: string; end: string } | null;

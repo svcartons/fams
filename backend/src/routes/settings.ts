@@ -269,6 +269,11 @@ router.post('/payroll-exports', authenticateToken, async (req: Request, res: Res
       to: to ? String(to) : undefined,
       format: format ? String(format) : 'csv',
     });
+    // Pay can fall after a deduction was saved, for example when a day is corrected
+    const below = generated.report.records.filter((r) => r.finalPay < 0);
+    if (shouldFinalize && below.length) {
+      return res.status(409).json({ error: `Deductions are more than the pay for ${below.map((r) => r.name).join(', ')}. Remove or lower one, then finalize.`, code: 'BELOW_ZERO' });
+    }
     const calculationHash = crypto.createHash('sha256').update(fs.readFileSync(generated.filepath)).digest('hex');
     const workerCount = generated.workerCount;
     const periodLabel = generated.periodLabel;

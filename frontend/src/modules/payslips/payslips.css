@@ -93,6 +93,13 @@
 .ps-full .ps-gap th { padding-top: 3.5mm; }
 .ps-full .ps-net :is(th, td) { padding-block: 2.2mm; }
 .ps-sheet.ps-full .ps-sign { padding-top: 12mm; }
+/* Nine to twelve lines, the most there can be */
+.ps-sheet.ps-packed { padding-block: 10mm 8mm; }
+.ps-packed .ps-head { padding-bottom: 3mm; }
+.ps-packed :is(table, .ps-left) { margin-top: 3.5mm; }
+.ps-packed :is(th, td) { padding-block: .75mm; }
+.ps-packed .ps-gap th { padding-top: 2.2mm; }
+.ps-sheet.ps-packed .ps-sign { padding-top: 10mm; }
 .ps-full .ps-foot { margin-top: 4mm; }
 .ps-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; margin-top: auto; padding-top: 18mm; }
 .ps-sign p { padding-top: 2mm; border-top: .25mm solid var(--ink); font-size: 10pt; color: var(--quiet); }

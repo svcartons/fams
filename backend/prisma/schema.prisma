@@ -63,6 +63,7 @@ model Worker {
   attendanceEvents AttendanceEvent[]
   dailyOverrides   DailyOverride[]
   leaveDays        LeaveDay[]
+  payItems         PayItem[]
   advances         Advance[]
   festivalAnswers  FestivalAnswer[]
   corrections      ManualCorrection[]
@@ -299,6 +300,7 @@ model Company {
   punchSnapshots    PunchSnapshot[]
   dailyOverrides    DailyOverride[]
   leaveDays         LeaveDay[]
+  payItems          PayItem[]
   manualCorrections ManualCorrection[]
   auditLogs         AuditLog[]
   shifts            Shift[]
@@ -415,5 +417,23 @@ model FestivalAnswer {
   worker     Worker       @relation(fields: [companyId, workerId], references: [companyId, id], onDelete: Cascade)
 
   @@unique([planId, workerId])
+  @@index([workerId])
+}
+
+/// A bonus or a deduction for one worker's month. Not read once the month's figures are stored.
+model PayItem {
+  id        String   @id
+  companyId Int      @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id])
+  workerId  String
+  month     String // YYYY-MM
+  kind      String // bonus | deduction
+  amount    Float
+  reason    String
+  createdBy String?
+  createdAt DateTime @default(now())
+  worker    Worker   @relation(fields: [companyId, workerId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([companyId, month])
   @@index([workerId])
 }

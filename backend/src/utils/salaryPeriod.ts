@@ -7,6 +7,7 @@ import { calendarDate } from '../modules/punches';
 import { offPay } from '../modules/leave/rules';
 import type { Prisma } from '@prisma/client';
 import { planRecovery, type PayPots } from './advances';
+import { finalPay, mostForAdvances, totals, type PayItemKind, type PayItemLine } from '../modules/payItems/rules';
 
 export type SalaryDayBreakdown = {
   date: string;
@@ -48,9 +49,13 @@ export type SalaryWorkerRecord = {
   salary: number;
   tax: number;
   net: number;
+  /** One-off amounts for this month, and their totals. Not part of salary, tax or net. */
+  payItems: PayItemLine[];
+  bonus: number;
+  deductions: number;
   /** taken back from advances this month */
   advanceDeducted: number;
-  /** net minus advanceDeducted: what to hand over */
+  /** net plus bonus, less deductions and advanceDeducted: what to hand over */
   finalPay: number;
   advanceOwed: number;
   isActive: boolean;
@@ -66,12 +71,17 @@ export type SalaryPeriodReport = {
   totalTax: number;
   totalNet: number;
   totalAdvance: number;
+  totalBonus: number;
+  totalDeductions: number;
   totalFinal: number;
   incompleteDayCount: number;
   records: SalaryWorkerRecord[];
 };
 
 export type PeriodBounds = { from: string; to: string; label: string };
+
+/** Bonus, deductions and advances belong to whole months only. */
+const isMonth = (label?: string): label is string => /^\d{4}-\d{2}$/.test(label ?? '');
 
 function pad2(n: number) {
   return String(n).padStart(2, '0');
@@ -181,6 +191,7 @@ export async function buildSalaryPeriodReport(opts: {
         { dailyOverrides: { some: { date: { gte: opts.from, lte: opts.to } } } },
         { leaveDays: { some: { date: { gte: opts.from, lte: lastDay } } } },
         ...(holidays.length ? [{ leftOn: { gte: holidays[0] } }] : []),
+        ...(isMonth(opts.periodLabel) ? [{ payItems: { some: { month: opts.periodLabel } } }] : []),
         {
           attendanceEvents: {
             some: {
@@ -213,6 +224,7 @@ export async function buildSalaryPeriodReport(opts: {
         where: { date: { gte: opts.from, lte: opts.to } },
       },
       leaveDays: { where: { date: { gte: opts.from, lte: lastDay } } },
+      payItems: { where: { month: isMonth(opts.periodLabel) ? opts.periodLabel : '' }, orderBy: { createdAt: 'asc' }, select: { id: true, kind: true, amount: true, reason: true } },
     },
     orderBy: { employeeCode: 'asc' },
   });
@@ -330,6 +342,10 @@ export async function buildSalaryPeriodReport(opts: {
         }
       });
 
+      const payItems = w.payItems.map((i) => ({ ...i, kind: i.kind as PayItemKind }));
+      const { bonus, deductions } = totals(payItems);
+      const net = parseFloat(totalNet.toFixed(2));
+
       return {
         employeeCode: w.employeeCode,
         name: w.name,
@@ -350,25 +366,30 @@ export async function buildSalaryPeriodReport(opts: {
         leavePay: parseFloat(leavePay.toFixed(2)),
         salary: parseFloat((totalBaseSalary + totalOvertimePay + holidayPay + leavePay).toFixed(2)),
         tax: parseFloat(totalTax.toFixed(2)),
-        net: parseFloat(totalNet.toFixed(2)),
+        net,
         isActive: w.isActive,
+        payItems,
+        bonus,
+        deductions,
         advanceDeducted: 0,
-        finalPay: parseFloat(totalNet.toFixed(2)),
+        finalPay: finalPay({ net, bonus, deductions, advanceDeducted: 0 }),
         advanceOwed: 0,
         dailyBreakdown: dailyBreakdown.sort((a, b) => a.date.localeCompare(b.date)),
       };
     }) as SalaryWorkerRecord[])
-    .filter((r) => r.isActive || r.salary > 0);
+    .filter((r) => r.isActive || r.salary > 0 || r.payItems.length > 0);
 
   // Advances come off monthly salaries only
-  if (/^\d{4}-\d{2}$/.test(opts.periodLabel || '')) {
-    await applyAdvances(records, opts.periodLabel!, opts.to);
+  if (isMonth(opts.periodLabel)) {
+    await applyAdvances(records, opts.periodLabel, opts.to);
   }
 
   const totalPayout = records.reduce((sum, r) => sum + r.salary, 0);
   const totalTax = records.reduce((sum, r) => sum + r.tax, 0);
   const totalNet = records.reduce((sum, r) => sum + r.net, 0);
   const totalAdvance = records.reduce((sum, r) => sum + r.advanceDeducted, 0);
+  const totalBonus = records.reduce((sum, r) => sum + r.bonus, 0);
+  const totalDeductions = records.reduce((sum, r) => sum + r.deductions, 0);
   const totalFinal = records.reduce((sum, r) => sum + r.finalPay, 0);
 
   return {
@@ -380,6 +401,8 @@ export async function buildSalaryPeriodReport(opts: {
     totalTax: parseFloat(totalTax.toFixed(2)),
     totalNet: parseFloat(totalNet.toFixed(2)),
     totalAdvance: parseFloat(totalAdvance.toFixed(2)),
+    totalBonus: parseFloat(totalBonus.toFixed(2)),
+    totalDeductions: parseFloat(totalDeductions.toFixed(2)),
     totalFinal: parseFloat(totalFinal.toFixed(2)),
     incompleteDayCount,
     records,
@@ -425,11 +448,12 @@ async function applyAdvances(records: SalaryWorkerRecord[], period: string, peri
         })),
         payPots(record),
         periodEnd,
+        mostForAdvances(record),
       );
       record.advanceDeducted = plan.deducted;
       record.advanceOwed = plan.owed;
     }
-    record.finalPay = Math.round((record.net - record.advanceDeducted) * 100) / 100;
+    record.finalPay = finalPay(record);
   }
 }
 
@@ -458,6 +482,7 @@ export async function recordAdvanceRepayments(period: string, periodEnd: string,
         })),
       payPots(record),
       periodEnd,
+      mostForAdvances(record),
     ).lines.map((l) => ({ ...l, period }));
   });
   await prisma.$transaction(async (tx) => {

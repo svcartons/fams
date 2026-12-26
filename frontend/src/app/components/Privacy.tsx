@@ -21,7 +21,7 @@ export function Privacy() {
       <article className="max-w-2xl mx-auto p-5 pb-12">
         <Link to="/" className="fams-auth-link text-[13px]">← Back</Link>
         <h1 className="text-[22px] font-semibold text-[var(--text)] mt-3">Privacy policy</h1>
-        <p className="text-[12px] text-[var(--muted)]">FAMS, Factory Attendance Management · Last updated 25 December 2026</p>
+        <p className="text-[12px] text-[var(--muted)]">FAMS, Factory Attendance Management · Last updated 27 December 2026</p>
 
         <Section title="Who is responsible">
           <p>The employer or factory using FAMS decides what is recorded about its workers and why. The provider of FAMS runs the software for them.</p>
@@ -35,7 +35,7 @@ export function Privacy() {
             'Attendance: check-in, check-out and break times, and corrections made to them.',
             'Punch photos: a picture taken when a punch is made or refused.',
             'Advances: the amounts you were shown, your answer, and a photo taken when you answered.',
-            'Pay: daily wage, overtime rate and salary exports.',
+            'Pay: daily wage, overtime rate, bonuses and deductions with what they were for, and salary exports.',
             'Accounts: name, username, email if used, and a protected form of the password.',
             'Pilot requests from our website: name, mobile number, factory, city, number of workers, your answers about shifts and pay, and your message, kept by the provider of FAMS to contact you.',
             'Security records: sign-ins and changes made, with the internet (IP) address.',

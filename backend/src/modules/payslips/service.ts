@@ -84,7 +84,7 @@ export async function payslipsFor(month: string): Promise<PayslipsForMonth> {
   const held: string[] = [];
   for (const record of report.records) {
     // Someone with nothing earned and no leave has nothing to be shown
-    if (record.salary === 0 && !record.leaveDays) continue;
+    if (record.salary === 0 && !record.leaveDays && !record.payItems?.length) continue;
     const w = workers.get(record.employeeCode);
     const slip = payslipFor(record, {
       from: report.from, to: report.to, lastDay: closedOn < report.to ? closedOn : report.to, weeklyOffDays, holidays,

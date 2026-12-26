@@ -51,6 +51,7 @@ jobs:
       - run: npm run test:festival
       - run: npm run test:leave
       - run: npm run test:payslips
+      - run: npm run test:pay-items
       - run: npm run test:agreement
 
   frontend:

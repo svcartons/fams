@@ -7,7 +7,9 @@ import type { SalaryDayBreakdown, SalaryWorkerRecord } from '../../utils/salaryP
 /** P worked, h half leave half work, L paid leave, U unpaid leave, H paid holiday, N unpaid holiday, W weekly off, A absent, M check-out missing, '' not counted */
 export type DayMark = 'P' | 'h' | 'L' | 'U' | 'H' | 'N' | 'W' | 'A' | 'M' | '';
 export type PayslipLine = {
-  kind: 'fullDays' | 'partDays' | 'offDays' | 'holiday' | 'leave' | 'overtime' | 'tax' | 'advance';
+  kind: 'fullDays' | 'partDays' | 'offDays' | 'holiday' | 'leave' | 'overtime' | 'bonus' | 'tax' | 'advance' | 'deduction';
+  /** What a bonus or deduction was for, as typed */
+  reason?: string;
   days?: number;
   hours?: number;
   /** Only when quantity times rate is exactly the amount */
@@ -90,13 +92,25 @@ export function payslipFor(record: SalaryWorkerRecord, month: PayslipMonth, work
   add({ kind: 'leave', days: record.paidLeaveDays, rate: rate(record.paidLeaveDays ?? 0, wage, leavePay), amount: leavePay });
   add({ kind: 'overtime', hours: record.overtimeHours, rate: rate(record.overtimeHours, record.overtimeRate, record.overtimePay), amount: record.overtimePay });
 
+  // A month stored before bonuses existed has none of these
+  const items = record.payItems ?? [];
+  const listed = (kind: 'bonus' | 'deduction'): PayslipLine[] => {
+    const mine = items.filter((i) => i.kind === kind);
+    // Many small entries become one line, so the payslip stays on one page
+    return mine.length > 2 ? [{ kind, amount: sum(mine.map((i) => i.amount)) }] : mine.map((i) => ({ kind, reason: i.reason, amount: i.amount }));
+  };
+  const bonus = record.bonus ?? 0;
+  earned.push(...listed('bonus'));
+
   const taken: PayslipLine[] = [];
   if (paise(record.tax) > 0) taken.push({ kind: 'tax', amount: record.tax });
   if (paise(record.advanceDeducted) > 0) taken.push({ kind: 'advance', amount: record.advanceDeducted });
+  taken.push(...listed('deduction'));
 
   const totalTaken = sum(taken.map((l) => l.amount));
-  const addsUp = paise(sum(earned.map((l) => l.amount))) === paise(record.salary)
-    && paise(record.salary) - paise(totalTaken) === paise(record.finalPay);
+  const totalEarned = sum([record.salary, bonus]);
+  const addsUp = paise(sum(earned.map((l) => l.amount))) === paise(totalEarned)
+    && paise(totalEarned) - paise(totalTaken) === paise(record.finalPay);
   if (!addsUp) return null;
 
   const byDate = new Map(record.dailyBreakdown.map((d) => [d.date, d]));
@@ -109,7 +123,7 @@ export function payslipFor(record: SalaryWorkerRecord, month: PayslipMonth, work
     shift: worker.shift ? { start: worker.shift.startTime, end: worker.shift.endTime } : null,
     days: monthDates(month.from, month.to).map((date) => markFor(date, byDate.get(date), month, worker)),
     earned,
-    totalEarned: record.salary,
+    totalEarned,
     taken,
     totalTaken,
     toPay: record.finalPay,

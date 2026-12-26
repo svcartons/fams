@@ -80,6 +80,7 @@ try {
   await one.manualCorrection.create({ data: { workerId: 'w1', requestedBy: 'boss', reason: 'forgot' } });
   await one.payrollExport.create({ data: { period: '2026-11', format: 'csv', workerCount: 2 } });
   await one.mobileTerminal.create({ data: { name: 'Gate', pairingCode: '123456' } });
+  await one.payItem.create({ data: { id: 'i1', workerId: 'w1', month: '2026-12', kind: 'bonus', amount: 500, reason: 'Diwali' } });
   await one.advance.create({ data: { id: 'a1', workerId: 'w1', date: '2026-12-01', amount: 2000 } });
   await one.advanceRepayment.create({ data: { advanceId: 'a1', period: '2026-11', amount: 500 } });
   await one.advanceAgreement.create({ data: { id: 'g1', advanceId: 'a1', agreed: true, amount: 2000, takeFrom: 'salary', totalOwed: 2000, language: 'hi', liveCheck: true, image: 'enc:v1:advphoto' } });

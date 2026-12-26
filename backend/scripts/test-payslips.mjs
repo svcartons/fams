@@ -45,6 +45,17 @@ assert.deepEqual([1, 3, 4, 7, 8, 10, 11, 12, 13, 14, 17, 26].map(on), ['', '', '
 for (const key of ['salary', 'finalPay', 'overtimePay', 'holidayPay', 'leavePay', 'tax', 'advanceDeducted']) {
   assert.equal(payslipFor({ ...record, [key]: record[key] + 0.01 }, month, worker), null, key);
 }
+// Bonus and deductions are lines of their own, and part of the same sum
+const item = (kind, amount, reason) => ({ id: reason, kind, amount, reason });
+const extra = { ...record, payItems: [item('bonus', 1000, 'Diwali'), item('deduction', 250.5, 'Canteen')], bonus: 1000, deductions: 250.5, finalPay: 3949.5 };
+const more = payslipFor(extra, month, worker);
+assert.deepEqual(more.earned.at(-1), { kind: 'bonus', reason: 'Diwali', amount: 1000 });
+assert.deepEqual(more.taken.at(-1), { kind: 'deduction', reason: 'Canteen', amount: 250.5 });
+assert.deepEqual([more.totalEarned, more.totalTaken, more.toPay], [6229.38, 2279.88, 3949.5]);
+for (const key of ['bonus', 'finalPay']) assert.equal(payslipFor({ ...extra, [key]: extra[key] + 0.01 }, month, worker), null, key);
+const many = payslipFor({ ...record, payItems: [1, 2, 3].map((n) => item('bonus', 100, `b${n}`)), bonus: 300, deductions: 0, finalPay: 3500 }, month, worker);
+assert.deepEqual(many.earned.at(-1), { kind: 'bonus', amount: 300 }, 'many become one line');
+
 // A rate is shown only when it explains the amount
 assert.equal(payslipFor({ ...record, overtimeRate: 90 }, month, worker).earned.find((l) => l.kind === 'overtime').rate, undefined);
 // Closed early, or left: no marks after that day
