@@ -52,7 +52,7 @@ import {
   type PayrollExportRecord,
 } from "../../api/client";
 import { useAuth } from "../hooks/useAuth";
-import { EmailCard, SignIns } from "../../modules/recovery";
+import { EmailCard, PasswordHints, SignIns } from "../../modules/recovery";
 import { BackupSettings } from "../../modules/backup";
 import { useLocation, useNavigate } from "react-router";
 import { SETTINGS_GROUPS, sectionFromSearch, settingsHref, type SettingsSection } from "./settingsSections";
@@ -334,7 +334,9 @@ function ProfileSection({
   currentUser,
   logout,
   updateAuthUser: _updateAuthUser,
+  minPassword,
 }: {
+  minPassword: number;
   currentUser: any;
   logout: () => void;
   updateAuthUser: (data: any) => void;
@@ -356,6 +358,8 @@ function ProfileSection({
     e.preventDefault();
     if (pwForm.new !== pwForm.confirm)
       return toast.error("New passwords do not match");
+    if (needsCurrentPassword && pwForm.new === pwForm.current)
+      return toast.error("That is your old password. Choose a different one.");
     setPwLoading(true);
     try {
       await changePassword({
@@ -492,6 +496,7 @@ function ProfileSection({
               </div>
             );
           })}
+          <PasswordHints password={pwForm.new} again={pwForm.confirm} minLen={minPassword} current={needsCurrentPassword ? pwForm.current : undefined} />
           <div>
             <button type="submit" disabled={pwLoading} className="fams-btn fams-btn-primary">
               {pwLoading ? "Saving…" : needsCurrentPassword ? "Change password" : "Set password"}
@@ -2359,6 +2364,7 @@ export function Settings() {
         currentUser={currentUser}
         logout={logout}
         updateAuthUser={updateAuthUser}
+        minPassword={Number(settings?.sec_password_min_len) || 12}
       />
     ),
     operational: (

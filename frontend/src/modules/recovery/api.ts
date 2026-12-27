@@ -15,6 +15,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return reply as T;
 }
 export const askForReset = (username: string) => post<{ ok: true }>('/forgot-password', { username });
+export const checkResetLink = (token: string) => post<{ minLen: number }>('/reset-password/check', { token });
 export const setNewPassword = (token: string, password: string) => post<{ username: string }>('/reset-password', { token, password });
 export const confirmEmail = (token: string) => post<{ email: string }>('/confirm-email', { token });
 
