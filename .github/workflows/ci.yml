@@ -50,6 +50,7 @@ jobs:
       - run: npm run test:wages
       - run: npm run test:festival
       - run: npm run test:leave
+      - run: npm run test:recovery
       - run: npm run test:agreement
 
   frontend:
