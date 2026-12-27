@@ -15,7 +15,7 @@ import { isMultiCompany, runAsCompany } from './tenant';
 /** Sign-in routes ignore any session already held: the person may be changing company. */
 const BY_USERNAME = new Set(['/api/auth/login', '/api/auth/kiosk-unlock', '/api/auth/forgot-password']);
 /** Links from an email say which company they are for; the route checks the rest of the link. */
-const BY_LINK = new Set(['/api/auth/reset-password', '/api/auth/confirm-email']);
+const BY_LINK = new Set(['/api/auth/reset-password', '/api/auth/reset-password/check', '/api/auth/confirm-email']);
 /** Google sign-in is set up from environment variables, which belong to the first company. */
 const FIRST_ONLY = new Set(['/api/auth/google', '/api/auth/kiosk-google']);
 

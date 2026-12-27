@@ -1,6 +1,7 @@
 /**
  * Forgotten passwords, by email. Mounted inside /api/auth.
  *   POST /forgot-password  { username }                 always the same answer
+ *   POST /reset-password/check { token }                whether the link still works, and the shortest password
  *   POST /reset-password   { token, password }          once, within 30 minutes
  *   POST /email            { email, currentPassword }   signed in: sends a link to the new address
  *   POST /confirm-email    { token }                    saves that address
@@ -79,6 +80,28 @@ export function recoveryRoutes(signIn: SignIn): Router {
     afterReply('password reset email', () => sendResetLink(username, ip));
   });
 
+  const holder = (token: string) => prisma.user.findFirst({
+    where: { resetToken: hashOf(token), resetTokenExpiry: { gt: new Date() } },
+    include: { worker: { select: { isActive: true } } },
+  });
+
+  router.post('/reset-password/check', async (req: Request, res: Response) => {
+    const ip = getIp(req);
+    const { token } = req.body ?? {};
+    if (triesPerAddress.blocked(ip)) return res.status(429).json({ error: 'Too many tries. Wait 15 minutes.' });
+    try {
+      const user = typeof token === 'string' && hasDatabase() ? await holder(token) : null;
+      if (!user || user.worker?.isActive === false) {
+        triesPerAddress.hit(ip);
+        return res.status(400).json(GONE);
+      }
+      res.json({ minLen: (await signIn.passwordLength('')).minLen });
+    } catch (err) {
+      logger.error('reset link check failed', { message: (err as Error)?.message });
+      res.status(500).json({ error: 'Could not check the link. Try again.' });
+    }
+  });
+
   router.post('/reset-password', async (req: Request, res: Response) => {
     const ip = getIp(req);
     const { token, password } = req.body ?? {};
@@ -89,7 +112,7 @@ export function recoveryRoutes(signIn: SignIn): Router {
     }
     try {
       const live = { resetToken: hashOf(token), resetTokenExpiry: { gt: new Date() } };
-      const user = await prisma.user.findFirst({ where: live, include: { worker: { select: { isActive: true } } } });
+      const user = await holder(token);
       if (!user || user.worker?.isActive === false) {
         triesPerAddress.hit(ip);
         return res.status(400).json(GONE);

@@ -1,10 +1,11 @@
 /** Opened from the emailed link: choose a new password. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Eye, EyeOff, Lock } from 'lucide-react';
 import { AuthField, AuthInput, AuthLayout, AuthNotice, AuthSubmit } from '../../app/components/layout/AuthLayout';
-import { forgetLink, linkToken, RecoveryError, setNewPassword } from './api';
+import { checkResetLink, forgetLink, linkToken, RecoveryError, setNewPassword } from './api';
 import { BackToSignIn } from './ForgotPassword';
+import { PasswordHints } from './PasswordHints';
 
 export function ResetPassword() {
   const [token] = useState(linkToken);
@@ -15,6 +16,13 @@ export function ResetPassword() {
   const [error, setError] = useState('');
   const [gone, setGone] = useState(!token);
   const [done, setDone] = useState('');
+  const [minLen, setMinLen] = useState(12);
+
+  // An old link says so now, not after a new password has been thought up and typed
+  useEffect(() => {
+    if (!token) return;
+    checkResetLink(token).then((r) => setMinLen(r.minLen), (err) => { if (err instanceof RecoveryError && err.code === 'GONE') setGone(true); });
+  }, [token]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -63,6 +71,7 @@ export function ResetPassword() {
         <AuthField label="New password again" htmlFor="reset-again">
           <AuthInput id="reset-again" icon={Lock} type={show ? 'text' : 'password'} name="confirm-password" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />
         </AuthField>
+        <PasswordHints password={password} again={again} minLen={minLen} />
         <AuthSubmit loading={busy} loadingLabel="Saving…">Change password</AuthSubmit>
       </form>
     </AuthLayout>

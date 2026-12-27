@@ -90,6 +90,9 @@ try {
   assert.ok(!JSON.stringify(await user()).includes(link), 'the link itself is not stored');
   assert.equal((await reset(old, 'a-new-password-1')).body.code, 'GONE', 'only the newest');
   assert.equal((await reset(link.replace(/^\d+/, String(two.id)), 'a-new-password-1')).body.code, 'GONE', 'not for another company');
+  const check = (token) => call('POST', '/reset-password/check', { token });
+  assert.deepEqual((await check(link)).body, { minLen: 12 }, 'says what is needed, and nothing about whose it is');
+  for (const dead of [old, link.replace(/^\d+/, String(two.id)), null, 'x']) assert.equal((await check(dead)).body.code, 'GONE');
   assert.equal((await reset(link, 'short')).body.code, 'SHORT');
   assert.equal((await reset(link, 'x'.repeat(73))).body.code, 'LONG');
   assert.equal((await reset(link, 'boss-password-1')).body.code, 'SAME', 'the old password is refused, and the link still works');
