@@ -97,6 +97,7 @@ try {
   const before = await alerts();
   assert.equal(await status('POST', '/workers', boss, { employeeCode: 'W9', name: 'New', department: 'Packing' }), 201);
   assert.equal(await alerts(), before);
+  assert.equal(await status('PUT', '/workers/W9/check', boss, { agreedOn: '2026-12-01', adult: true }), 200);
   assert.equal(await status('PATCH', '/workers/W9/face', boss, { faceDescriptor: Array(128).fill(0.1) }), 200);
   assert.equal(await alerts(), before + 1);
 

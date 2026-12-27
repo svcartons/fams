@@ -9,7 +9,7 @@ import { createGunzip } from 'zlib';
  * Punch photos stay out: they are large and are deleted after 60 days anyway.
  */
 export const BACKUP_TABLES = [
-  'Shift', 'Worker', 'User', 'MobileTerminal', 'AttendanceEvent', 'DailyOverride', 'LeaveDay', 'ManualCorrection',
+  'Shift', 'Worker', 'User', 'MobileTerminal', 'AttendanceEvent', 'DailyOverride', 'LeaveDay', 'WorkerCheck', 'ManualCorrection',
   'AuditLog', 'SystemSetting', 'PayrollExport', 'Advance', 'AdvanceRepayment', 'AdvanceAgreement',
   'FestivalPlan', 'FestivalAnswer',
 ] as const;

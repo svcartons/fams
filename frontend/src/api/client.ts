@@ -225,7 +225,23 @@ export interface Worker {
   isActive: boolean;
   avatarPhoto?: string | null;
   user?: { username: string, role: string } | null;
+  hasFace?: boolean;
+  check?: WorkerCheck | null;
 }
+
+export type IdType = 'aadhaar' | 'voter' | 'driving' | 'other';
+/** What was confirmed about a worker. Never an ID number or a picture of the card. */
+export interface WorkerCheck {
+  agreedOn: string | null;
+  agreedBy: string | null;
+  adult: boolean;
+  idType: IdType | null;
+  idCheckedBy: string | null;
+  idCheckedAt: string | null;
+}
+
+export const saveWorkerCheck = (employeeCode: string, data: { agreedOn?: string; adult?: true; idType?: IdType; idMatches?: true }) =>
+  fetchJson<WorkerCheck>(`/workers/${employeeCode}/check`, { method: 'PUT', body: JSON.stringify(data) });
 
 export const getWorkers = () => fetchJson<Worker[]>('/workers');
 
