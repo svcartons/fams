@@ -52,6 +52,7 @@ import {
   type PayrollExportRecord,
 } from "../../api/client";
 import { useAuth } from "../hooks/useAuth";
+import { EmailCard, SignIns } from "../../modules/recovery";
 import { BackupSettings } from "../../modules/backup";
 import { useLocation, useNavigate } from "react-router";
 import { SETTINGS_GROUPS, sectionFromSearch, settingsHref, type SettingsSection } from "./settingsSections";
@@ -91,7 +92,7 @@ const sectionMeta: Record<Section, string> = {
   profile: "Your name, password and two-step sign-in.",
   operational: "Lunch, overtime, weekly offs and holiday pay.",
   shifts: "Your shifts and how many workers each one needs.",
-  permissions: "What supervisors can see and change.",
+  permissions: "What supervisors can see and change, and who can sign in.",
   ai_kiosk: "How the entrance tablet recognises faces.",
   biometric: "How face data is captured, kept and deleted.",
   security: "Sign-in limits, the tablet key and the audit log.",
@@ -449,6 +450,8 @@ function ProfileSection({
           </button>
         </div>
       </Card>
+
+      <EmailCard email={currentUser?.email} hasPassword={needsCurrentPassword} />
 
       <Card>
         <CardHeader
@@ -2376,6 +2379,7 @@ export function Settings() {
           settings={settings}
           onSettingChange={handleSettingChange}
         />
+        <div className="mt-5"><SignIns me={currentUser?.id} /></div>
       </span>
     ),
     ai_kiosk: (

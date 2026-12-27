@@ -54,7 +54,7 @@ async function fetchJson<T>(endpoint: string, options?: FetchJsonOptions): Promi
       localStorage.removeItem('fams_user');
       setStoredSessionToken(null);
       window.dispatchEvent(new Event('fams:session-invalidated'));
-      const publicPaths = ['/', '/login', '/setup', '/forgot-password', '/kiosk', '/privacy'];
+      const publicPaths = ['/', '/login', '/setup', '/forgot-password', '/reset-password', '/confirm-email', '/kiosk', '/privacy'];
       if (!publicPaths.includes(window.location.pathname)) {
         window.location.href = '/login';
       }
@@ -77,6 +77,8 @@ export type AuthUser = {
   id: string;
   username: string;
   name: string;
+  /** Where a forgotten-password link is sent */
+  email?: string | null;
   role: string;
   avatarUrl?: string;
   hasSeenOnboarding?: boolean;
@@ -182,6 +184,10 @@ export const changePassword = async (data: any) => {
   if (res?.token) setStoredSessionToken(res.token);
   return res;
 };
+
+/** Sends a link to the new address. It is saved once that link is opened. */
+export const startEmailChange = (email: string, currentPassword: string) =>
+  fetchJson<{ email: string }>('/auth/email', { method: 'POST', body: JSON.stringify({ email, currentPassword }), redirectOnUnauthorized: false });
 
 export const setupMfa = () =>
   fetchJson<{ secret: string; otpauthUrl: string }>('/auth/mfa/setup', { method: 'POST' });

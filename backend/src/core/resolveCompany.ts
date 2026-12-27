@@ -8,11 +8,14 @@ import jwt from 'jsonwebtoken';
 import { getRequestToken } from '../utils/requestToken';
 import { logger } from '../utils/logger';
 import { sessionSecret } from './session';
+import { companyOfLink } from '../modules/recovery/links';
 import { companyById, companyForUsername, firstCompany, type CompanyRecord } from './registry';
 import { isMultiCompany, runAsCompany } from './tenant';
 
 /** Sign-in routes ignore any session already held: the person may be changing company. */
-const BY_USERNAME = new Set(['/api/auth/login', '/api/auth/kiosk-unlock']);
+const BY_USERNAME = new Set(['/api/auth/login', '/api/auth/kiosk-unlock', '/api/auth/forgot-password']);
+/** Links from an email say which company they are for; the route checks the rest of the link. */
+const BY_LINK = new Set(['/api/auth/reset-password', '/api/auth/confirm-email']);
 /** Google sign-in is set up from environment variables, which belong to the first company. */
 const FIRST_ONLY = new Set(['/api/auth/google', '/api/auth/kiosk-google']);
 
@@ -47,9 +50,13 @@ export async function resolveCompany(req: Request, res: Response, next: NextFunc
   if (!isMultiCompany()) return next();
   const path = req.path.replace(/\/+$/, '').toLowerCase();
   try {
-    const signingIn = BY_USERNAME.has(path);
+    const byLink = BY_LINK.has(path);
+    const signingIn = BY_USERNAME.has(path) || byLink;
     let company: CompanyRecord | undefined;
-    if (signingIn) {
+    if (byLink) {
+      const id = companyOfLink(req.body?.token);
+      company = id === null ? undefined : await companyById(id);
+    } else if (signingIn) {
       const username = req.body?.username;
       company = typeof username === 'string' ? await companyForUsername(username) : undefined;
     } else if (FIRST_ONLY.has(path)) {
