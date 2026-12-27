@@ -50,6 +50,7 @@ try {
   await call('POST', '/api/workers', token, { employeeCode: 'NEW1', name: 'New', department: 'x' });
   const photo = 'data:image/jpeg;base64,TkVX';
   const descriptor = Array.from({ length: 128 }, (_, i) => (i % 7) / 10);
+  await call('PUT', '/api/workers/NEW1/check', token, { agreedOn: '2026-12-01', adult: true });
   await call('PATCH', '/api/workers/NEW1/face', token, { faceDescriptor: descriptor, avatarPhoto: photo });
   assert.match((await stored('NEW1')).avatarPhoto, /^enc:v1:/, 'new photo is encrypted');
 

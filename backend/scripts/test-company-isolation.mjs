@@ -73,7 +73,12 @@ const ok = async (...args) => {
 };
 const signIn = (username, password) => call('POST', '/api/auth/login', { body: { username, password } });
 const face = Array.from({ length: 128 }, (_, i) => i / 1000);
-const worker = (employeeCode, name) => ({ employeeCode, name, department: 'Floor', faceDescriptor: face, dailyWage: 500 });
+const worker = (employeeCode, name) => ({ employeeCode, name, department: 'Floor', dailyWage: 500 });
+const addWithFace = async (token, employeeCode, name) => {
+  await ok('POST', '/api/workers', { token, body: worker(employeeCode, name) });
+  await ok('PUT', `/api/workers/${employeeCode}/check`, { token, body: { agreedOn: '2026-12-01', adult: true } });
+  await ok('PATCH', `/api/workers/${employeeCode}/face`, { token, body: { faceDescriptor: face } });
+};
 const codes = (list) => list.map((w) => w.employeeCode).sort();
 
 try {
@@ -81,8 +86,8 @@ try {
   await start(env);
   await ok('POST', '/api/auth/setup', { body: { username: 'boss', password: 'boss-password-1', name: 'Boss' } });
   const oldSession = (await signIn('boss', 'boss-password-1')).body.token;
-  await ok('POST', '/api/workers', { token: oldSession, body: worker('F1', 'First Worker') });
-  await ok('POST', '/api/workers', { token: oldSession, body: worker('F2', 'Only First') });
+  await addWithFace(oldSession, 'F1', 'First Worker');
+  await addWithFace(oldSession, 'F2', 'Only First');
   const oldKiosk = (await ok('GET', '/api/settings/kiosk-bootstrap')).token;
   // A malformed cookie from anyone must not take the server down
   assert.equal((await call('GET', '/api/auth/session', { headers: { cookie: 'fams_session=%' } })).status, 401);
@@ -121,8 +126,8 @@ try {
 
   // Workers
   assert.deepEqual(await ok('GET', '/api/workers', { token: acme }).then((w) => codes(w.workers ?? w)), []);
-  await ok('POST', '/api/workers', { token: acme, body: worker('A1', 'Acme Worker') });
-  await ok('POST', '/api/workers', { token: acme, body: worker('F1', 'Same code, other company') });
+  await addWithFace(acme, 'A1', 'Acme Worker');
+  await addWithFace(acme, 'F1', 'Same code, other company');
   const firstList = await ok('GET', '/api/workers', { token: boss });
   assert.deepEqual(codes(firstList.workers ?? firstList), ['F1', 'F2']);
   assert.equal((await ok('GET', '/api/workers/F1', { token: boss })).name, 'First Worker');
