@@ -677,6 +677,9 @@ router.post('/change-password', authenticateToken, async (req: Request, res: Res
       } finally {
         guess.finish();
       }
+      if (newPassword === currentPassword) {
+        return res.status(400).json({ error: 'That is your old password. Choose a different one.' });
+      }
     }
 
     const passwordHash = await hashPassword(newPassword);

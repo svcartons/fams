@@ -92,6 +92,7 @@ try {
   assert.equal((await reset(link.replace(/^\d+/, String(two.id)), 'a-new-password-1')).body.code, 'GONE', 'not for another company');
   assert.equal((await reset(link, 'short')).body.code, 'SHORT');
   assert.equal((await reset(link, 'x'.repeat(73))).body.code, 'LONG');
+  assert.equal((await reset(link, 'boss-password-1')).body.code, 'SAME', 'the old password is refused, and the link still works');
   // Locked out by wrong guesses, as someone who forgot usually is
   for (let i = 0; i < 5; i++) await signIn('boss1', 'wrong', '198.51.100.7');
   assert.equal((await signIn('boss1', 'boss-password-1', '198.51.100.8')).status, 429);
@@ -134,6 +135,13 @@ try {
   const after = await one.db.user.findUnique({ where: { username: 'sup1' } });
   assert.deepEqual([after.name, after.role], ['Sup', 'supervisor'], 'nothing else about them changed');
   assert.ok((await call('GET', '/users', null, { token: admin })).body.every((u) => !('passwordHash' in u) && !('resetToken' in u)));
+
+  // --- Changing it while signed in: not to the same one either ---
+  const change = (newPassword) => call('POST', '/change-password', { currentPassword: 'super-password-2', newPassword }, { token: supToken });
+  const same = await change('super-password-2');
+  assert.deepEqual([same.status, same.body.error], [400, 'That is your old password. Choose a different one.']);
+  assert.equal((await call('GET', '/session', null, { token: supToken })).status, 200, 'nothing changed');
+  assert.equal((await change('super-password-4')).status, 200);
 
   // --- An email link asked for before a password change is dead ---
   const again = (await signIn('boss1', 'a-new-password-5')).body.token;

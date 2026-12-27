@@ -100,6 +100,12 @@ export function recoveryRoutes(signIn: SignIn): Router {
       // bcrypt reads no more than this, so the rest would be ignored without a word
       if (Buffer.byteLength(password) > 72) return res.status(400).json({ error: 'That password is too long', code: 'LONG' });
 
+      // The old one may be why they are here: someone else knows it. The link still works for another try
+      if (user.passwordHash && (await passwordMatches(password, user.passwordHash))) {
+        triesPerAddress.hit(ip); // or the link could be used to guess the old password
+        return res.status(400).json({ error: 'That is your old password. Choose a different one.', code: 'SAME' });
+      }
+
       const passwordHash = await hashPassword(password);
       // The link is used up in the same step, so two people with it cannot both set a password
       const done = await prisma.user.updateMany({
