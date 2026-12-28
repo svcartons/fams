@@ -64,7 +64,7 @@ try {
   const list = async () => (await call('/advances', admin)).body;
 
   const day = (await row('2026-10')).net / 3;
-  assert.ok(day > 0);
+  assert.equal(day * 3, 3000, 'three eight-hour weekdays at ₹1,000');
   const net = day * 3;
 
   // Bad input and supervisors are refused
@@ -85,13 +85,32 @@ try {
   assert.equal((await list())[0].owed, 5000);
   assert.equal((await row('2026-09')).advanceDeducted, 0);
 
+  // Simulate a failed export insert after recovery was calculated. All changes must roll back.
+  await db.$executeRawUnsafe('ALTER TABLE "PayrollExport" ADD CONSTRAINT fail_close CHECK (period <> \'2026-10\')');
+  assert.equal((await finalize('2026-10')).status, 500);
+  assert.equal(await db.advanceRepayment.count(), 0);
+  assert.equal(await db.payrollExport.count(), 0);
+  assert.equal((await list())[0].owed, 5000);
+  await db.$executeRawUnsafe('ALTER TABLE "PayrollExport" DROP CONSTRAINT fail_close');
+
   // Finalizing takes it off the balance and puts it in the CSV
-  const oct = await finalize('2026-10');
+  const [oct, concurrent] = await Promise.all([finalize('2026-10'), finalize('2026-10')]);
+  assert.equal(concurrent.status, 200, concurrent.text);
+  assert.equal(concurrent.body.id, oct.body.id);
+  assert.equal(await db.payrollExport.count({ where: { status: 'finalized' } }), 1);
   assert.equal(oct.status, 200, oct.text);
   assert.equal((await list())[0].owed, 3000);
   const csv = (await call(`/settings/payroll-exports/${oct.body.id}/download`, admin)).text;
   assert.match(csv, /net,advanceDeducted,finalPay,advanceOwed,currency/);
   assert.match(csv, new RegExp(`,${net},2000,${net - 2000},3000,INR`));
+  const closedPunch = await call('/attendance', admin, {
+    employeeCode: 'ADV1', eventType: 'checked-in', method: 'manual',
+    occurredAt: '2026-10-06T04:30:00.000Z', clientEventId: 'closed-october-punch',
+  });
+  assert.equal(closedPunch.status, 201, closedPunch.text);
+  const savedClosed = await db.attendanceEvent.findFirst({ where: { clientEventId: 'closed-october-punch' } });
+  assert.equal(savedClosed.reviewStatus, 'pending');
+  assert.match(savedClosed.reviewReasons, /month_closed/);
 
   // Finalizing the same month again does not take it twice
   assert.equal((await finalize('2026-10')).status, 200);
@@ -102,8 +121,23 @@ try {
 
   // An advance added later does not change the finalized month
   const late = await give({ amount: 100, date: '2026-10-20' });
-  // The new 100 is owed, but nothing more is taken for October
-  assert.deepEqual(money(await row('2026-10')), [net, 2000, net - 2000, 3100]);
+  // The outstanding balance on the frozen statement must also remain unchanged.
+  await db.worker.update({ where: { id: w.id }, data: { dailyWage: 1234 } });
+  await assert.rejects(db.dailyOverride.updateMany({ where: { date: '2026-10-05' }, data: { hours: 3 } }), /PAYROLL_FINALIZED/);
+  await assert.rejects(db.attendanceEvent.create({ data: { workerId: w.id, eventType: 'checked-in', workDate: '2026-10-05' } }), /PAYROLL_FINALIZED/);
+  await assert.rejects(db.payrollExport.update({ where: { id: oct.body.id }, data: { csvContent: 'changed' } }), /Frozen payroll/);
+  assert.deepEqual(money(await row('2026-10')), [net, 2000, net - 2000, 3000]);
+  const workerSummary = await call('/workers/ADV1/summary?month=2026-10', admin);
+  assert.equal(workerSummary.status, 200, workerSummary.text);
+  assert.equal(workerSummary.body.monthlySalary, net);
+  await db.payrollExport.create({ data: { period: '2026-09', filename: 'missing-legacy.csv', format: 'csv', workerCount: 1, status: 'finalized', finalizedAt: new Date() } });
+  const legacy = await call('/report/salary?month=2026-09', admin);
+  assert.equal(legacy.status, 200, legacy.text);
+  assert.match(legacy.body.warning ?? '', /recalculated/);
+  const legacyWorker = await call('/workers/ADV1/summary?month=2026-09', admin);
+  assert.equal(legacyWorker.status, 200, legacyWorker.text);
+  assert.match(legacyWorker.body.warning ?? '', /recalculated/);
+  await db.worker.update({ where: { id: w.id }, data: { dailyWage: 1000 } });
   assert.deepEqual(money(await row('2026-11')), [net, 2100, net - 2100, 1000]);
   assert.equal((await call(`/advances/${late.body.id}`, admin, undefined, 'DELETE')).status, 200);
 
@@ -142,6 +176,8 @@ try {
   await db.systemSetting.delete({ where: { companyId_key: { companyId: 1, key: 'perm_supervisor_salary_view' } } });
 
   assert.ok(await db.auditLog.findFirst({ where: { actor: 'adv-admin', action: 'Advance Added' } }));
+  assert.equal((await call('/settings/factory-reset', admin, {}, 'POST')).status, 200);
+  assert.equal(await db.payrollExport.count(), 0);
   console.log('salary advance end to end checks passed');
 } finally {
   server.kill();

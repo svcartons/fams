@@ -39,7 +39,7 @@ async function cleanup() {
       await tx.shift.deleteMany();
     });
   }).catch(() => {});
-  await admin.$executeRaw`DELETE FROM companies WHERE id = 2`;
+  // The parent drops this disposable database. Company history must survive worker deletion.
 }
 
 await cleanup(); // a run that crashed may have left company 2 behind
@@ -144,6 +144,7 @@ try {
   pass('400 mixed requests on one pool never crossed');
 } finally {
   await cleanup();
+  assert.ok(await as(two, () => prisma.punchHistory.count({ where: { operation: "DELETE" } })));
   await prisma.$disconnect();
   await admin.$disconnect();
 }

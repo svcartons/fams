@@ -1,6 +1,6 @@
 /** Offline punch queue for the web kiosk (IndexedDB with localStorage fallback). */
-import { companyOfKioskToken, splitByCompany, trimPhotos, type PunchEvidence } from './punch';
-import { getStoredKioskToken } from './token';
+import { companyOfKioskToken, splitByCompany, trimPhotos, type PunchEvidence } from './punch.ts';
+import { getStoredKioskToken } from './token.ts';
 
 export type KioskQueuedEvent = {
   localId: string;
@@ -26,20 +26,37 @@ const LS_KEY = 'fams_kiosk_offline_queue';
 /** localStorage holds about 5 MB; photos give way first, punches never. */
 const LS_PHOTO_CHARS = 3_000_000;
 
-function makeId(): string {
+export function makeId(): string {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return `local-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function validateQueue(value: unknown): KioskQueuedEvent[] {
+  if (!Array.isArray(value) || !value.every(e =>
+    e && ['localId', 'clientEventId', 'employeeCode', 'eventType', 'method', 'timestamp']
+      .every(key => typeof e[key] === 'string' && e[key].trim()) &&
+    Number.isFinite(Date.parse(e.timestamp)) &&
+    (e.company === undefined || (Number.isSafeInteger(e.company) && e.company > 0))
+  )) throw new Error('Invalid saved attendance. Preserve device data for recovery.');
+  return value;
+}
+
 function readLocalStorage(): KioskQueuedEvent[] {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  const raw = localStorage.getItem(LS_KEY);
+  return raw === null ? [] : validateQueue(JSON.parse(raw));
+}
+
+// Prevent two tabs from overwriting each other's fallback queue.
+async function editFallback(edit: (items: KioskQueuedEvent[]) => KioskQueuedEvent[]) {
+  const update = () => {
+    const before = readLocalStorage();
+    const after = edit(before);
+    if (after.length !== before.length || after.some((item, i) => item !== before[i])) {
+      writeLocalStorage(after);
+    }
+  };
+  if (globalThis.navigator?.locks) await navigator.locks.request(LS_KEY, update);
+  else update();
 }
 
 function writeLocalStorage(items: KioskQueuedEvent[]): void {
@@ -55,14 +72,22 @@ function openDb(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
     try {
       const req = indexedDB.open(DB_NAME, 1);
+      let abandoned = false;
+      const timeout = setTimeout(() => { abandoned = true; resolve(null); }, 4000);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE)) {
           db.createObjectStore(STORE, { keyPath: 'localId' });
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onblocked = () => { clearTimeout(timeout); abandoned = true; resolve(null); };
+      req.onsuccess = () => {
+        clearTimeout(timeout);
+        if (abandoned) { req.result.close(); return; }
+        req.result.onversionchange = () => req.result.close();
+        resolve(req.result);
+      };
+      req.onerror = () => { clearTimeout(timeout); resolve(null); };
     } catch {
       resolve(null);
     }
@@ -75,11 +100,14 @@ async function idbGetAll(): Promise<KioskQueuedEvent[] | null> {
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(STORE, 'readonly');
+      tx.onabort = () => resolve(null);
       const req = tx.objectStore(STORE).getAll();
       req.onsuccess = () => resolve((req.result as KioskQueuedEvent[]) || []);
       req.onerror = () => resolve(null);
     } catch {
       resolve(null);
+    } finally {
+      db.close();
     }
   });
 }
@@ -92,9 +120,11 @@ async function idbPut(item: KioskQueuedEvent): Promise<boolean> {
       const tx = db.transaction(STORE, 'readwrite');
       tx.objectStore(STORE).put(item);
       tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
     } catch {
       resolve(false);
+    } finally {
+      db.close();
     }
   });
 }
@@ -108,26 +138,42 @@ async function idbDeleteMany(localIds: string[]): Promise<boolean> {
       const store = tx.objectStore(STORE);
       for (const id of localIds) store.delete(id);
       tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
     } catch {
       resolve(false);
+    } finally {
+      db.close();
     }
   });
 }
 
+export async function readQueueState() {
+  // Failed writes can land in fallback even while IndexedDB reads succeed.
+  const primary = await idbGetAll();
+  let damaged = primary === null && typeof indexedDB !== 'undefined';
+  const items: KioskQueuedEvent[] = [];
+  for (const entry of primary ?? []) {
+    try { items.push(...validateQueue([entry])); } catch { damaged = true; }
+  }
+  try { items.push(...readLocalStorage()); } catch { damaged = true; }
+  return { ...splitByCompany(items, currentCompany()), damaged };
+}
+
 async function allQueued(): Promise<KioskQueuedEvent[]> {
-  return (await idbGetAll()) ?? readLocalStorage();
+  const state = await readQueueState();
+  if (!state.mine.length && state.damaged) throw new Error('Cannot read all saved punches');
+  return state.mine;
 }
 
 const currentCompany = () => companyOfKioskToken(getStoredKioskToken());
 
 /** Only the punches of the company this device is paired with; others stay stored, unsent. */
 export async function getQueuedEvents(): Promise<KioskQueuedEvent[]> {
-  return splitByCompany(await allQueued(), currentCompany()).mine;
+  return allQueued();
 }
 
 export async function getHeldCount(): Promise<number> {
-  return splitByCompany(await allQueued(), currentCompany()).held;
+  return (await readQueueState()).held;
 }
 
 export async function getPendingCount(): Promise<number> {
@@ -160,22 +206,24 @@ export async function enqueueOfflinePunch(event: {
     livenessEnabled: event.livenessEnabled,
   };
 
-  const ok = await idbPut(item);
+  let ok = await idbPut(item);
+  if (!ok && item.snapshot) {
+    const { snapshot: _photo, ...withoutPhoto } = item;
+    ok = await idbPut(withoutPhoto);
+  }
   if (!ok) {
-    const queue = readLocalStorage();
-    queue.push(item);
-    writeLocalStorage(queue);
+    await editFallback(queue => [...queue, item]);
   }
   return item;
 }
 
 export async function removeQueuedByLocalIds(localIds: string[]): Promise<void> {
   if (localIds.length === 0) return;
-  const ok = await idbDeleteMany(localIds);
-  if (!ok) {
-    const ids = new Set(localIds);
-    writeLocalStorage(readLocalStorage().filter((e) => !ids.has(e.localId)));
-  }
+  const ids = new Set(localIds);
+  await idbDeleteMany(localIds);
+  // A corrupt fallback must not prevent clearing acknowledged IndexedDB records.
+  try { readLocalStorage(); } catch { return; }
+  await editFallback(items => items.filter(e => !ids.has(e.localId)));
 }
 
 export async function removeQueuedByClientEventIds(clientEventIds: string[]): Promise<void> {
@@ -192,10 +240,16 @@ export async function markRejected(items: { clientEventId: string; reason: strin
   const changed = (await getQueuedEvents())
     .filter((e) => reasons.has(e.clientEventId))
     .map(({ snapshot: _photo, ...e }) => ({ ...e, rejectedReason: reasons.get(e.clientEventId), rejectedAt: new Date().toISOString() }));
-  for (const item of changed) {
-    if (!(await idbPut(item))) {
-      writeLocalStorage(readLocalStorage().map((e) => (e.localId === item.localId ? item : e)));
-    }
+  const updates = new Map(changed.map(item => [item.localId, item]));
+  let fallbackReadable = true;
+  try { readLocalStorage(); } catch { fallbackReadable = false; }
+  if (fallbackReadable) await editFallback(items => items.map(e => {
+    const replacement = updates.get(e.localId);
+    updates.delete(e.localId);
+    return replacement ?? e;
+  }));
+  for (const item of updates.values()) {
+    if (!(await idbPut(item))) throw new Error('Could not save refusal');
   }
 }
 

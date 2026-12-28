@@ -1,6 +1,7 @@
 /** Recording punches, live and from the offline queue. */
-import type { Prisma, Shift } from '@prisma/client';
-import prisma, { deviceEvent, workerCode } from '../../db';
+import type { AttendanceEvent, Prisma, Shift } from '@prisma/client';
+import prisma, { companyId, deviceEvent, ownerDatabase, workerCode } from '../../db';
+import { findFinalizedExportCovering, parsePeriodLabelBounds } from '../../utils/salaryPeriod';
 import { getSettingsMap } from '../../utils/settingsCache';
 import { offOn } from '../../utils/dayOff';
 import { sendWebhookNotification } from '../../utils/notifications';
@@ -62,23 +63,28 @@ type NewPunch = {
   extraFlags: string[];
 };
 
-/** What a punch needs of its worker. Not the photo or face data, which are large and slow to fetch. */
-const punchWorker = { id: true, employeeCode: true, name: true, department: true, role: true, isActive: true, shift: true } as const;
-
 /**
  * Decides what a punch means and stores it. The worker must be locked in `tx`.
  * The database is far from the server, so everything needed is read in one query.
  */
-async function storePunch(tx: Prisma.TransactionClient, worker: { id: string; isActive: boolean; shift: Shift | null }, p: NewPunch) {
+async function storePunch(tx: Prisma.TransactionClient, worker: { id: string; isActive: boolean; shift: Shift | null }, p: NewPunch, preloaded?: { found: AttendanceEvent[]; retired: boolean; closedPeriods: string[] }) {
   const at = p.at.getTime();
   const nearby = { timestamp: { gte: new Date(at - HISTORY_MS), lte: new Date(at + DAY_MS) } };
-  const found = await tx.attendanceEvent.findMany({
-    where: { workerId: worker.id, ...(p.clientEventId ? { OR: [nearby, { clientEventId: p.clientEventId }] } : nearby) },
+  const found = preloaded?.found ?? await tx.attendanceEvent.findMany({
+    where: p.clientEventId
+      ? { OR: [{ workerId: worker.id, ...nearby }, { clientEventId: p.clientEventId }] }
+      : { workerId: worker.id, ...nearby },
     orderBy: { timestamp: 'asc' },
   });
 
   const sent = p.clientEventId ? found.find((e) => e.clientEventId === p.clientEventId) : undefined;
+  if (sent && sent.workerId !== worker.id) {
+    return { kind: 'refused' as const, status: 409, error: 'Punch ID belongs to a different worker' };
+  }
   if (sent) return { kind: 'duplicate' as const, event: sent };
+  if (p.clientEventId && (preloaded?.retired ?? !!(await tx.punchHistory.findFirst({
+    where: { clientEventId: p.clientEventId, operation: 'DELETE' }, select: { id: true },
+  })))) return { kind: 'refused' as const, status: 400, error: 'This punch was removed after review. Contact a supervisor.' };
   // Never 403: the kiosk reads that as a revoked token
   if (!worker.isActive) return { kind: 'refused' as const, status: 409, error: 'Worker is deactivated' };
   if (p.requested === 'auto' || p.requested === 'lunch-break') {
@@ -90,6 +96,13 @@ async function storePunch(tx: Prisma.TransactionClient, worker: { id: string; is
   const decision: PunchDecision = decidePunch({ requested: p.requested, events, at: p.at, shift: worker.shift });
   if (!decision.ok) return { kind: 'refused' as const, status: 400, error: decision.error };
 
+  if (!preloaded) await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(71861, ${companyId()}::int)`;
+  const closed = preloaded
+    ? preloaded.closedPeriods.some(period => {
+      const bounds = parsePeriodLabelBounds(period);
+      return bounds && decision.workDate >= bounds.from && decision.workDate <= bounds.to;
+    })
+    : !!(await findFinalizedExportCovering(decision.workDate, tx));
   const event = await tx.attendanceEvent.create({
     data: {
       workerId: worker.id,
@@ -106,10 +119,28 @@ async function storePunch(tx: Prisma.TransactionClient, worker: { id: string; is
       clientEventId: p.clientEventId,
       deviceSequence: p.deviceSequence,
       syncStatus: 'accepted',
-      ...mergeReview(p.review, [...decision.flags, ...(found.length > events.length ? ['out_of_order'] : []), ...p.extraFlags]),
+      ...mergeReview(p.review, [...decision.flags, ...(closed ? ['month_closed'] : []), ...(found.length > events.length ? ['out_of_order'] : []), ...p.extraFlags]),
     },
   });
   return { kind: 'created' as const, event, decision };
+}
+
+type FastPunchRow = { worker: any; events: any[]; retired: boolean; closed_periods: string[] };
+
+/** PostgreSQL timestamp columns have no zone; JSON conversion must keep their UTC meaning. */
+const utcTimestamp = (value: string) => new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`);
+
+/** One read takes the worker lock and gathers every fact needed by the decision. */
+async function readPunchState(tx: Prisma.TransactionClient, employeeCode: string, at: Date, clientEventId: string | null) {
+  const [row] = await tx.$queryRaw<FastPunchRow[]>`
+    SELECT worker, events, retired, closed_periods FROM read_locked_punch_state(${companyId()}::integer,
+      ${employeeCode}, ${at}::timestamp, ${clientEventId})`;
+  if (!row) return null;
+  const found = row.events.map((e) => ({ ...e, timestamp: utcTimestamp(e.timestamp), occurredAt: e.occurredAt ? utcTimestamp(e.occurredAt) : null,
+    receivedAt: utcTimestamp(e.receivedAt) })) as AttendanceEvent[];
+  const worker = row.worker;
+  if (worker.shift?.createdAt) worker.shift.createdAt = utcTimestamp(worker.shift.createdAt);
+  return { worker: worker as { id: string; employeeCode: string; name: string; department: string; role: string; isActive: boolean; shift: Shift | null }, found, retired: row.retired, closedPeriods: row.closed_periods };
 }
 
 /** A punch the server will not take is written down, so a supervisor can add it by hand if it was real. */
@@ -316,7 +347,7 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
   }
 
   const isTerminal = actor.role === 'terminal';
-  if (isTerminal && method === 'manual') {
+  if (isTerminal && method && method !== 'face') {
     return { status: 403, body: { error: 'Terminals cannot create manual attendance events' } };
   }
   if (!isTerminal && !['admin', 'hr', 'supervisor'].includes(actor.role)) {
@@ -352,11 +383,10 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
       review: isTerminal ? reviewFields(input) : {},
       extraFlags: isTerminal ? oldPunchFlags(occurredAt, new Date(), false) : [],
     };
-    const saved = await prisma.$transaction(async (tx) => {
-      const worker = await tx.worker.findUnique({ where: workerCode(employeeCode), select: punchWorker });
-      if (!worker) return null;
-      await lockWorker(tx, worker.id);
-      return { worker, stored: await storePunch(tx, worker, punch) };
+    const saved = await ownerDatabase.$transaction(async (tx) => {
+      const state = await readPunchState(tx, employeeCode, occurredAt, clientEventId);
+      if (!state) return null;
+      return { worker: state.worker, stored: await storePunch(tx, state.worker, punch, state) };
     }, LOCK_LIMITS);
     if (!saved) return await refuse(404, 'Worker not found');
     const { worker, stored } = saved;
@@ -400,14 +430,24 @@ export async function logPunch(input: any, actor: PunchActor): Promise<{ status:
 
     return { status: 201, body: { ...event, worker: person, syncStatus: 'accepted', lunch: decision.lunch } };
   } catch (err: any) {
+    if (String(err?.message).includes('PAYROLL_FINALIZED')) return refuse(409, 'Payroll is closed for this shift. Ask a supervisor to reconcile the punch.');
+    if (String(err?.message).includes('Retired punch ID')) return refuse(400, 'This punch was removed after review. Contact a supervisor.');
     // The same device event under another worker's name
     if (err?.code === 'P2002' && clientEventId) {
-      const existing = await prisma.attendanceEvent.findUnique({ where: deviceEvent(clientEventId) }).catch(() => null);
+      const existing = await prisma.attendanceEvent.findUnique({ where: deviceEvent(clientEventId), include: { worker: { select: { employeeCode: true } } } }).catch(() => null);
+      if (existing && existing.worker.employeeCode !== employeeCode) return refuse(409, 'Punch ID belongs to a different worker');
       if (existing) return { status: 200, body: { ...existing, syncStatus: 'duplicate' } };
     }
     console.error('[Punch]', err?.message);
     return { status: 500, body: { error: 'Failed to log event' } };
   }
+}
+
+export function findRecentPunch(workerId: string, at: Date, tx: Prisma.TransactionClient) {
+  return tx.attendanceEvent.findFirst({
+    where: { workerId, timestamp: { gt: new Date(at.getTime() - AUTO_PUNCH_COOLDOWN_MS), lt: new Date(at.getTime() + AUTO_PUNCH_COOLDOWN_MS) } },
+    select: { id: true },
+  });
 }
 
 export async function syncPunches(events: any[], actor: PunchActor) {
@@ -443,7 +483,18 @@ export async function syncPunches(events: any[], actor: PunchActor) {
         continue;
       }
 
-      if (await prisma.attendanceEvent.findUnique({ where: deviceEvent(clientEventId) })) {
+      if (method && method !== 'face') {
+        await reject('Unsupported kiosk method');
+        continue;
+      }
+      const prior = await prisma.attendanceEvent.findUnique({
+        where: deviceEvent(clientEventId), select: { worker: { select: { employeeCode: true } } },
+      });
+      if (prior && prior.worker.employeeCode !== employeeCode) {
+        await reject('Punch ID belongs to a different worker');
+        continue;
+      }
+      if (prior) {
         done('skipped', 'Duplicate clientEventId');
         continue;
       }
@@ -502,8 +553,8 @@ export async function syncPunches(events: any[], actor: PunchActor) {
       done('merged');
     } catch (err: any) {
       console.error(`[Bulk Sync] Error processing event ${i}:`, err.message);
-      if (err?.code === 'P2002') done('skipped', 'Duplicate clientEventId');
-      else done('failed', err.message);
+      // A unique constraint failure alone does not prove delivery. Reconcile on retry.
+      done('failed', 'Could not confirm punch. Retry with the same ID.');
     }
   }
 

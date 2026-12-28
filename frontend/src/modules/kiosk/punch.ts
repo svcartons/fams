@@ -57,6 +57,7 @@ export type QueuedPunch = {
 export type PunchDeps = {
   post(p: PunchPayload): Promise<any>;
   enqueue(e: QueuedPunch): Promise<unknown>;
+  remove(ids: string[]): Promise<void>;
   isOnline(): boolean;
   wait(ms: number): Promise<void>;
 };
@@ -84,36 +85,58 @@ export async function postWithRetry(p: PunchPayload, retries: number, deps: Punc
   throw lastErr;
 }
 
+// A reload clears this set, making interrupted submissions eligible for replay.
+const posting = new Set<string>();
+
 export async function recordPunch(
   p: PunchPayload,
   displayName: string,
   opts: { retries: number; offlineMode: boolean },
   deps: PunchDeps
 ): Promise<PunchOutcome> {
-  const queueLocally = async (): Promise<PunchOutcome> => {
-    await deps.enqueue({
-      clientEventId: p.clientEventId,
-      employeeCode: p.employeeCode,
-      workerName: displayName,
-      eventType: p.eventType,
-      method: 'face',
-      confidence: p.confidence,
-      timestamp: p.occurredAt,
-      ...evidenceOf(p),
-    });
-    return { kind: 'offline', workerName: displayName, queuedLocally: true };
+  const queued = { kind: 'offline', workerName: displayName, queuedLocally: true } as const;
+  const unsaved = { kind: 'failed', message: 'Punch not confirmed. Ask a supervisor to check attendance.' } as const;
+  let saved = false;
+  const clear = async () => {
+    if (!saved) return;
+    try {
+      await deps.remove([p.clientEventId]);
+    } catch {
+      // A replay uses the same ID. Never turn a committed punch into a failed scan.
+      console.warn('[Kiosk] Could not clear submitted punch');
+    }
   };
 
-  if (!deps.isOnline() && opts.offlineMode) return queueLocally();
-
+  posting.add(p.clientEventId);
   try {
-    const response = await postWithRetry(p, opts.retries, deps);
-    const event = response.result ?? response;
-    const workerName: string = event.worker?.name || displayName;
-    if (event.syncStatus === 'duplicate') return { kind: 'duplicate', workerName };
-    if (response.online === false || response.queued === true) {
-      return { kind: 'offline', workerName, queuedLocally: false };
+    if (opts.offlineMode) {
+      try {
+        await deps.enqueue({
+          clientEventId: p.clientEventId, employeeCode: p.employeeCode, workerName: displayName,
+          eventType: p.eventType, method: p.method, confidence: p.confidence,
+          timestamp: p.occurredAt, ...evidenceOf(p),
+        });
+        saved = true;
+      } catch {
+        console.warn('[Kiosk] Local punch storage failed');
+      }
+      if (!deps.isOnline()) return saved ? queued : unsaved;
     }
+    const response = await postWithRetry(p, opts.retries, deps);
+    const event = response?.result ?? response;
+    const workerName: string = event?.worker?.name || displayName;
+    if (event?.syncStatus === 'duplicate') {
+      await clear();
+      return { kind: 'duplicate', workerName };
+    }
+    if (response?.online === false || response?.queued === true) {
+      return saved ? queued : { kind: 'offline', workerName, queuedLocally: false };
+    }
+    if (!['checked-in', 'checked-out', 'lunch-break'].includes(event?.eventType)
+        || (event.clientEventId && event.clientEventId !== p.clientEventId)) {
+      return saved ? queued : unsaved;
+    }
+    await clear();
     const message =
       event.lunch === 'started' ? 'Lunch started'
         : event.lunch === 'ended' ? 'Lunch ended'
@@ -121,8 +144,13 @@ export async function recordPunch(
     return { kind: 'success', workerName, message };
   } catch (err: any) {
     if (isAuthFailure(err)) return { kind: 'auth' };
-    if (opts.offlineMode && !isRefusal(err)) return queueLocally();
+    if (err?.code === 'WRONG_NETWORK' && saved) return queued;
+    if (isRefusal(err)) await clear();
+    else if (saved) return queued;
+    else if (opts.offlineMode) return unsaved;
     return { kind: 'failed', message: err?.message || 'Scan failed' };
+  } finally {
+    posting.delete(p.clientEventId);
   }
 }
 
@@ -149,7 +177,7 @@ export async function syncQueue(deps: {
   isOnline(): boolean;
 }): Promise<{ removed: number } | { auth: true } | { skipped: true }> {
   if (!deps.isOnline()) return { skipped: true };
-  const queued = (await deps.getQueued()).filter((e) => !e.rejectedReason).sort((a, b) => String(a.timestamp ?? '').localeCompare(String(b.timestamp ?? '')));
+  const queued = (await deps.getQueued()).filter((e) => !e.rejectedReason && !posting.has(e.clientEventId)).sort((a, b) => String(a.timestamp ?? '').localeCompare(String(b.timestamp ?? '')));
   let removed = 0;
   for (const batch of chunk(queued, SYNC_BATCH)) {
     try {
@@ -164,12 +192,16 @@ export async function syncQueue(deps: {
           ...evidenceOf(e),
         }))
       );
-      const doneIds = result.results
+      // Ignore foreign or contradictory acknowledgements.
+      const ids = new Set(batch.map(e => e.clientEventId));
+      const matching = result.results.filter(r => r.clientEventId && ids.has(r.clientEventId)
+        && result.results.filter(other => other.clientEventId === r.clientEventId).length === 1);
+      const doneIds = matching
         .filter((r) => r.status === 'merged' || r.status === 'skipped')
         .map((r) => r.clientEventId)
         .filter((id): id is string => !!id);
       await deps.remove(doneIds);
-      const refused = result.results.flatMap((r) =>
+      const refused = matching.flatMap((r) =>
         r.status === 'rejected' && r.clientEventId ? [{ clientEventId: r.clientEventId, reason: r.reason || 'Not accepted' }] : []
       );
       if (refused.length) await deps.reject(refused);

@@ -6,7 +6,8 @@ import { CONSENT_NEEDED, SHOWN, describe, mayScanFace, readCheck, saveCheck } fr
 import { sendWebhookNotification } from '../utils/notifications';
 import { calendarDate, currentStatus, deleteWorkerPhotos, getTodayWorkDate, statusEventsWhere } from '../modules/punches';
 import { encryptPhoto } from '../utils/facePhotos';
-import { assertWorkDateEditable, buildSalaryPeriodReport } from '../utils/salaryPeriod';
+import { assertWorkDateEditable } from '../utils/salaryPeriod';
+import { readSalaryPeriod } from '../utils/frozenSalary';
 import {
   normalizeIncomingFacePayload,
   parseFaceDescriptors,
@@ -117,7 +118,7 @@ router.get('/:id/summary', authenticateToken, async (req: Request, res: Response
     const to = `${y}-${String(m).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
     const todayWorkDate = await getTodayWorkDate();
 
-    const report = await buildSalaryPeriodReport({ from, to, periodLabel: `${y}-${String(m).padStart(2, '0')}` });
+    const { report, finalized, warning } = await readSalaryPeriod({ from, to, label: `${y}-${String(m).padStart(2, '0')}` });
     const row = report.records.find((r) => r.employeeCode === employeeCode);
 
     const events = await prisma.attendanceEvent.findMany({
@@ -134,6 +135,8 @@ router.get('/:id/summary', authenticateToken, async (req: Request, res: Response
       daysIncomplete: row?.incompleteDays ?? 0,
       daysAbsent: Math.max(0, daysInMonth - (row?.daysPresent ?? 0) - (row?.incompleteDays ?? 0)),
       monthlySalary: row?.salary ?? 0,
+      finalized: !!finalized,
+      warning,
       totalRegularHours: row?.totalRegularHours ?? 0,
       totalOvertimeHours: row?.overtimeHours ?? 0,
       liveStatus,

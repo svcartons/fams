@@ -72,7 +72,8 @@ try {
   };
 
   // A punch that passed on the second try keeps an encrypted photo and waits for review
-  const first = await punch({ occurredAt: ago(30), snapshot: JPEG, livenessAttempts: 2, matchDistance: 0.3, threshold: 0.55, livenessEnabled: true });
+  const original = { clientEventId: 'review-1', occurredAt: ago(30) };
+  const first = await punch({ ...original, snapshot: JPEG, livenessAttempts: 2, matchDistance: 0.3, threshold: 0.55, livenessEnabled: true });
   assert.equal(first.status, 201, JSON.stringify(first.body));
   await photoOf(first);
   const event = await db.attendanceEvent.findUnique({ where: { id: first.body.id }, include: { snapshot: true } });
@@ -116,6 +117,10 @@ try {
 
   // Review: supervisors only
   const jwt = require('jsonwebtoken');
+  for (const role of ['supervisor', 'hr', 'admin']) {
+    const username = 'e2e-' + role;
+    await db.user.upsert({ where: { username }, update: {}, create: { id: username, name: username, username, role } });
+  }
   const staff = (role) => jwt.sign({ id: `e2e-${role}`, username: `e2e-${role}`, role }, process.env.JWT_SECRET, { expiresIn: '5m' });
   const sup = staff('supervisor');
   assert.equal((await call('/review', { token: kiosk })).status, 403);
@@ -137,6 +142,26 @@ try {
   assert.deepEqual((await call(`/review/reference/${w1.id}`, { token: sup })).body, { image: 'data:image/jpeg;base64,face' });
   assert.deepEqual((await call(`/review/reference/${borderline.workerId}`, { token: sup })).body, { image: null });
 
+  const closed = await db.payrollExport.create({ data: {
+    period: first.body.workDate.slice(0, 7), finalizedAt: new Date(), status: 'finalized', workerCount: 1, format: 'CSV',
+  } });
+  const locked = await call('/review/' + retried.eventId + '/reject', { token: sup, body: { reason: 'Wrong worker' } });
+  assert.equal(locked.status, 409);
+  assert.equal(locked.body.code, 'PAYROLL_FINALIZED');
+  const late = await db.attendanceEvent.create({ data: {
+    workerId: w1.id, eventType: 'checked-in', method: 'face', timestamp: new Date(first.body.timestamp),
+    occurredAt: new Date(first.body.timestamp), receivedAt: new Date(Date.now() + 1000),
+    workDate: first.body.workDate, reviewStatus: 'pending', reviewReasons: 'month_closed',
+  } });
+  const lateCard = (await call('/review', { token: sup })).body.pending.find((p) => p.eventId === late.id);
+  assert.equal(lateCard.monthClosed, true);
+  assert.deepEqual(lateCard.reasons, ['month_closed']);
+  assert.equal((await call(`/review/${late.id}/reject`, { token: sup, body: { reason: 'Wrong person' } })).status, 200);
+  assert.equal(await db.attendanceEvent.findUnique({ where: { id: late.id } }), null);
+  assert.ok(await db.punchHistory.findFirst({ where: { eventId: late.id, operation: 'DELETE' } }));
+  assert.equal((await db.payrollExport.findUniqueOrThrow({ where: { id: closed.id } })).status, 'finalized');
+  await db.payrollExport.update({ where: { id: closed.id }, data: { status: 'void' } });
+
   // Reject needs a reason, deletes the punch and keeps the photo
   assert.equal((await call(`/review/${retried.eventId}/reject`, { token: sup, body: { reason: '  ' } })).status, 400);
   assert.equal((await call(`/review/${retried.eventId}/reject`, { token: sup, body: { reason: 'Photo of a phone' } })).status, 200);
@@ -146,6 +171,23 @@ try {
   assert.equal(kept.eventId, null);
   assert.equal(await db.auditLog.count({ where: { action: 'REVIEW_REJECT', target: 'R1', details: { contains: 'Photo of a phone' } } }) > 0, true);
   assert.equal((await call(`/review/${retried.eventId}/accept`, { token: sup, method: 'POST' })).status, 404);
+
+  const audit = await db.auditLog.findFirstOrThrow({ where: { action: 'REVIEW_REJECT', target: 'R1', details: { contains: retried.eventId } } });
+  assert.equal(JSON.parse(audit.details).eventId, retried.eventId);
+  assert.equal(JSON.parse(audit.details).workDate, first.body.workDate);
+  assert.ok(audit.hash);
+
+  assert.equal((await punch(original)).status, 400);
+  const replay = await call('/attendance/bulk-sync', { token: kiosk, body: { events: [{
+    employeeCode: 'R1', clientEventId: original.clientEventId, timestamp: original.occurredAt, eventType: 'auto',
+  }] } });
+  assert.equal(replay.body.results[0].status, 'rejected');
+  assert.equal(await db.attendanceEvent.count({ where: { clientEventId: original.clientEventId } }), 0);
+  const history = await db.punchHistory.findMany({ where: { eventId: first.body.id }, orderBy: { recordedAt: 'asc' } });
+  assert.equal(history[0].operation, 'INSERT');
+  assert.equal(history.at(-1).operation, 'DELETE');
+  assert.equal(history[0].data.workerId, w1.id);
+  await assert.rejects(db.punchHistory.deleteMany({ where: { eventId: first.body.id } }), /append-only/);
 
   // Accept clears the flag; a punch that is not waiting cannot be rejected
   assert.equal((await call(`/review/${borderline.eventId}/accept`, { token: sup, method: 'POST' })).status, 200);

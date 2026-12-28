@@ -4,11 +4,12 @@ import { PwaInstallButton } from '../../../app/components/PwaInstallButton';
 import type { KioskQueuedEvent } from '../offlineQueue';
 import { getKioskCompanyName } from '../token';
 
-type Props = { clock: string; online: boolean; pendingCount: number; heldCount: number; rejected: KioskQueuedEvent[] };
+type Props = { clock: string; online: boolean; queueError: boolean; onChecked: () => void; pendingCount: number; heldCount: number; rejected: KioskQueuedEvent[] };
 
-export function KioskChrome({ clock, online, pendingCount, heldCount, rejected }: Props) {
+export function KioskChrome({ clock, online, queueError, onChecked, pendingCount, heldCount, rejected }: Props) {
   const company = getKioskCompanyName();
   const [showRejected, setShowRejected] = useState(false);
+  const [showQueueError, setShowQueueError] = useState(false);
   return (
     <header className="fams-kiosk-chrome">
       <div className="fams-kiosk-chrome-brand">
@@ -22,7 +23,10 @@ export function KioskChrome({ clock, online, pendingCount, heldCount, rejected }
           {online ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
           {online ? 'Online' : 'Offline'}
         </span>
-        {pendingCount > 0 && (
+        {queueError && <button type="button" className="fams-kiosk-badge is-offline" aria-expanded={showQueueError} onClick={() => setShowQueueError(v => !v)}>
+          <AlertTriangle className="w-3.5 h-3.5" /> Check attendance
+        </button>}
+        {!queueError && pendingCount > 0 && (
           <span className="fams-kiosk-badge is-pending">
             {pendingCount} waiting to sync
           </span>
@@ -44,6 +48,11 @@ export function KioskChrome({ clock, online, pendingCount, heldCount, rejected }
           </button>
         )}
       </div>
+      {showQueueError && queueError && <div className="fams-kiosk-rejected" role="alert">
+        <p><strong>Tell your supervisor</strong></p>
+        <p>Some punches saved on this tablet cannot be read. Check attendance for the days this tablet was offline and add what is missing. Keep device data.</p>
+        <button type="button" className="fams-btn fams-btn-outline mt-3" onClick={() => { onChecked(); setShowQueueError(false); }}>Attendance is checked</button>
+      </div>}
       {showRejected && rejected.length > 0 && (
         <div className="fams-kiosk-rejected">
           <p>

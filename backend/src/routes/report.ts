@@ -1,3 +1,4 @@
+import { readSalaryPeriod } from '../utils/frozenSalary';
 import { Router, Request, Response } from 'express';
 import prisma, { settingKey, workerCode } from '../db';
 import { getIp } from '../utils/helpers';
@@ -11,7 +12,6 @@ import { buildPayrollSettings, dayRules, type PayrollSettings } from '../utils/p
 import { computeDayWork, type DayEvent } from '../utils/attendanceCalc';
 import {
   assertWorkDateEditable,
-  buildSalaryPeriodReport,
   resolvePeriodBounds,
 } from '../utils/salaryPeriod';
 import { indiaClock } from '../utils/indiaTime';
@@ -245,27 +245,13 @@ router.get('/salary', async (req: Request, res: Response) => {
       todayWorkDate,
     });
 
-    const report = await buildSalaryPeriodReport({
-      from: bounds.from,
-      to: bounds.to,
-      periodLabel: bounds.label,
-    });
-
-    const finalized = await prisma.payrollExport.findFirst({
-      where: {
-        period: bounds.label,
-        finalizedAt: { not: null },
-        status: 'finalized',
-      },
-      orderBy: { generatedAt: 'desc' },
-    });
-
     const ps = await getPayrollSettings();
     const workingDays = countWorkingDays(bounds.from, bounds.to, ps.weeklyOffDays, ps.holidays, calendarDate(new Date()));
+    const { report, finalized, warning } = await readSalaryPeriod(bounds);
 
     res.json({
       month: bounds.label,
-      workingDays,
+      workingDays: report.workingDays ?? workingDays,
       from: report.from,
       to: report.to,
       currency: report.currency,
@@ -278,6 +264,7 @@ router.get('/salary', async (req: Request, res: Response) => {
       finalized: !!finalized,
       finalizedAt: finalized?.finalizedAt ?? null,
       finalizedExportId: finalized?.id ?? null,
+      warning,
       records: report.records,
     });
   } catch (err) {

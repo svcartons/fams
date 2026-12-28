@@ -1,5 +1,6 @@
 import prisma from '../db';
-import { getSettingsMap } from './settingsCache';
+import { countWorkingDays } from './workingDays';
+import { mergeSettings } from './settingsDefaults';
 import { buildPayrollSettings, computeDailyPayFromSplit, dayRules } from './payrollRules';
 import { computeDayWork, dayShiftTimes, splitRegularAndOvertime } from './attendanceCalc';
 import { shiftHours } from './shiftTimes';
@@ -58,6 +59,7 @@ export type SalaryWorkerRecord = {
 };
 
 export type SalaryPeriodReport = {
+  workingDays?: number;
   periodLabel: string;
   from: string;
   to: string;
@@ -160,20 +162,20 @@ export async function buildSalaryPeriodReport(opts: {
   from: string;
   to: string;
   periodLabel?: string;
-}): Promise<SalaryPeriodReport> {
-  const settings = await getSettingsMap();
+}, db: Prisma.TransactionClient = prisma): Promise<SalaryPeriodReport> {
+  const settings = mergeSettings(Object.fromEntries((await db.systemSetting.findMany()).map(r => [r.key, r.value])));
   const ps = buildPayrollSettings(settings);
   const now = new Date();
   const currency = settings.payroll_currency || 'INR';
   // Holidays and leave are paid once their day has come. A closed month keeps the days it was closed with.
   const closed = opts.periodLabel
-    ? await prisma.payrollExport.findFirst({ where: { period: opts.periodLabel, status: 'finalized', finalizedAt: { not: null } }, orderBy: { generatedAt: 'desc' }, select: { finalizedAt: true } })
+    ? await db.payrollExport.findFirst({ where: { period: opts.periodLabel, status: 'finalized', finalizedAt: { not: null } }, orderBy: { generatedAt: 'desc' }, select: { finalizedAt: true } })
     : null;
   const reached = calendarDate(closed?.finalizedAt ?? now);
   const lastDay = opts.to < reached ? opts.to : reached;
   const holidays = ps.paidHolidays.filter((d) => d >= opts.from && d <= lastDay);
 
-  const workers = await prisma.worker.findMany({
+  const workers = await db.worker.findMany({
     where: {
       OR: [
         { isActive: true },
@@ -362,7 +364,7 @@ export async function buildSalaryPeriodReport(opts: {
 
   // Advances come off monthly salaries only
   if (/^\d{4}-\d{2}$/.test(opts.periodLabel || '')) {
-    await applyAdvances(records, opts.periodLabel!, opts.to);
+    await applyAdvances(records, opts.periodLabel!, opts.to, db);
   }
 
   const totalPayout = records.reduce((sum, r) => sum + r.salary, 0);
@@ -372,6 +374,7 @@ export async function buildSalaryPeriodReport(opts: {
   const totalFinal = records.reduce((sum, r) => sum + r.finalPay, 0);
 
   return {
+    workingDays: countWorkingDays(opts.from, opts.to, ps.weeklyOffDays, ps.holidays, reached),
     periodLabel: opts.periodLabel || `${opts.from} to ${opts.to}`,
     from: opts.from,
     to: opts.to,
@@ -396,11 +399,11 @@ function payPots(r: SalaryWorkerRecord): PayPots {
  * A finalized month shows what it recorded. An open month shows what finalizing it
  * now would take, which never counts the same money as another month.
  */
-async function applyAdvances(records: SalaryWorkerRecord[], period: string, periodEnd: string) {
-  const finalized = await prisma.payrollExport.findFirst({
+async function applyAdvances(records: SalaryWorkerRecord[], period: string, periodEnd: string, db: Prisma.TransactionClient) {
+  const finalized = await db.payrollExport.findFirst({
     where: { period, finalizedAt: { not: null }, status: 'finalized' },
   });
-  const advances = await prisma.advance.findMany({ include: { repayments: true, worker: true } });
+  const advances = await db.advance.findMany({ include: { repayments: true, worker: true } });
   const paise = (rows: { amount: number }[]) => rows.reduce((s, r) => s + Math.round(r.amount * 100), 0);
 
   for (const record of records) {
@@ -434,15 +437,15 @@ async function applyAdvances(records: SalaryWorkerRecord[], period: string, peri
 }
 
 /** Write down what a month being finalized takes back. Call before it is marked finalized. */
-export async function recordAdvanceRepayments(period: string, periodEnd: string, records: SalaryWorkerRecord[]) {
+export async function recordAdvanceRepayments(period: string, periodEnd: string, records: SalaryWorkerRecord[], tx: Prisma.TransactionClient) {
   if (!/^\d{4}-\d{2}$/.test(period)) return;
-  const already = await prisma.payrollExport.findFirst({
+  const already = await tx.payrollExport.findFirst({
     where: { period, finalizedAt: { not: null }, status: 'finalized' },
   });
   // Re-exporting a finalized month keeps what it recorded
   if (already) return;
 
-  const advances = await prisma.advance.findMany({ include: { repayments: true, worker: true } });
+  const advances = await tx.advance.findMany({ include: { repayments: true, worker: true } });
   const rows = records.flatMap((record) => {
     if (!record.advanceDeducted) return [];
     return planRecovery(
@@ -460,10 +463,8 @@ export async function recordAdvanceRepayments(period: string, periodEnd: string,
       periodEnd,
     ).lines.map((l) => ({ ...l, period }));
   });
-  await prisma.$transaction(async (tx) => {
-    await tx.advanceRepayment.deleteMany({ where: { period } });
-    await tx.advanceRepayment.createMany({ data: rows });
-  });
+  await tx.advanceRepayment.deleteMany({ where: { period } });
+  await tx.advanceRepayment.createMany({ data: rows });
 }
 
 /** The dates of every closed month or period. */
@@ -480,8 +481,9 @@ export const finalizedPeriodOf = async (dates: string[], db?: Prisma.Transaction
   (await finalizedPeriods(db)).find((p) => dates.some((d) => d >= p.from && d <= p.to))?.period ?? null;
 
 /** Find an active finalized payroll export covering a workDate. */
-export async function findFinalizedExportCovering(workDate: string) {
-  const exports = await prisma.payrollExport.findMany({
+export async function findFinalizedExportCovering(workDate: string, db: Prisma.TransactionClient = prisma) {
+  const exports = await db.payrollExport.findMany({
+    select: { period: true, finalizedAt: true },
     where: {
       finalizedAt: { not: null },
       status: 'finalized',
@@ -513,8 +515,8 @@ export function parsePeriodLabelBounds(period: string): { from: string; to: stri
   return null;
 }
 
-export async function assertWorkDateEditable(workDate: string): Promise<void> {
-  const locked = await findFinalizedExportCovering(workDate);
+export async function assertWorkDateEditable(workDate: string, db: Prisma.TransactionClient = prisma): Promise<void> {
+  const locked = await findFinalizedExportCovering(workDate, db);
   if (locked) {
     const err = new Error(
       `Payroll period ${locked.period} is finalized. Unfinalize it before changing wages or overrides.`,

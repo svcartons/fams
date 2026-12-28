@@ -1,4 +1,6 @@
-import * as fs from 'fs';
+import type { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { mergeSettings } from './settingsDefaults';
 import { encryptStoredFacePhotos } from './facePhotos';
 import { clearPaidAdvancePhotos } from './advancePhotos';
 import * as path from 'path';
@@ -15,7 +17,7 @@ import { currentCompany } from '../core/tenant';
 import { checkLateBackup } from '../modules/backup';
 import { checkMissedPunches, checkShortShifts, enforceSnapshotRetention, flagForgottenCheckouts } from '../modules/punches';
 
-const EXPORTS_DIR = path.join(__dirname, '..', '..', 'exports');
+const EXPORTS_DIR = process.env.FAMS_EXPORTS_DIR || path.join(__dirname, '..', '..', 'exports');
 
 /** The first company keeps the original folder, so its old downloads still work. */
 export function getExportsDir() {
@@ -33,7 +35,8 @@ export async function generatePayrollExportFile(opts: {
   from?: string;
   to?: string;
   format?: string;
-}): Promise<{
+}, tx: Prisma.TransactionClient): Promise<{
+  csv: string;
   filename: string;
   filepath: string;
   snapshotPath: string;
@@ -44,11 +47,9 @@ export async function generatePayrollExportFile(opts: {
   report: SalaryPeriodReport;
 }> {
   const exportsDir = getExportsDir();
-  if (!fs.existsSync(exportsDir)) {
-    fs.mkdirSync(exportsDir, { recursive: true });
-  }
 
-  const settings = await getSettingsMap();
+
+  const settings = mergeSettings(Object.fromEntries((await tx.systemSetting.findMany()).map(r => [r.key, r.value])));
   const todayWorkDate = await getTodayWorkDate();
   const bounds = resolvePeriodBounds({
     period: opts.period,
@@ -63,11 +64,11 @@ export async function generatePayrollExportFile(opts: {
     from: bounds.from,
     to: bounds.to,
     periodLabel: bounds.label,
-  });
+  }, tx);
 
   const currency = report.currency || 'INR';
   const safePeriod = bounds.label.replace(/[^\w\-–, ]/g, '').slice(0, 60);
-  const filename = `payroll_${safePeriod.replace(/\s+/g, '_')}_${Date.now()}.csv`;
+  const filename = `payroll_${safePeriod.replace(/\s+/g, '_')}_${randomUUID()}.csv`;
   const filepath = path.join(exportsDir, filename);
   const snapPath = snapshotPathFor(filename);
 
@@ -79,10 +80,8 @@ export async function generatePayrollExportFile(opts: {
         `${r.employeeCode},"${r.name.replace(/"/g, '""')}",${r.department},${r.daysPresent},${r.incompleteDays},${r.totalRegularHours},${r.overtimeHours},${r.baseSalary},${r.overtimePay},${r.salary},${r.tax},${r.net},${r.advanceDeducted},${r.finalPay},${r.advanceOwed},${currency},${r.paidHolidays},${r.holidayPay},${r.leaveDays},${r.paidLeaveDays},${r.leavePay}`,
     )
     .join('\n');
-  fs.writeFileSync(filepath, header + body, 'utf-8');
-  fs.writeFileSync(snapPath, JSON.stringify(report, null, 2), 'utf-8');
-
   return {
+    csv: header + body,
     filename,
     filepath,
     snapshotPath: snapPath,

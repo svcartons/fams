@@ -58,6 +58,7 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
   const [period, setPeriod] = useState<{ from: string; to: string; workingDays: number } | null>(null);
   const [currency, setCurrency] = useState('INR');
   const [finalized, setFinalized] = useState(false);
+  const [payrollWarning, setPayrollWarning] = useState<string | null>(null);
   const [finalizedExportId, setFinalizedExportId] = useState<string | null>(null);
   const [canExport, setCanExport] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -110,6 +111,7 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
       setIncompleteDayCount(data.incompleteDayCount ?? 0);
       setPeriod(data.from && data.to ? { from: data.from, to: data.to, workingDays: data.workingDays ?? 0 } : null);
       setFinalized(!!data.finalized);
+      setPayrollWarning(data.warning ?? null);
       setFinalizedExportId(data.finalizedExportId ?? null);
       if (data.currency) setCurrency(data.currency);
     } catch (err: any) {
@@ -350,6 +352,7 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
   const content = (
     <>
       {toolbar}
+      {payrollWarning && <div className="fams-alert fams-alert-warning mb-4" role="alert">{payrollWarning}</div>}
       {incompleteDayCount > 0 && (
         <div className="fams-alert fams-alert-warning mb-4" role="status">
           <p>{incompleteDayCount} incomplete day(s) this month (checked in without checkout). Fix these before finalizing.</p>

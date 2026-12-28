@@ -69,20 +69,20 @@ try {
   const boss = await db.user.create({ data: { username: 'boss', name: 'Boss', role: 'admin' } });
   const session = `Bearer ${jwt.sign({ id: boss.id, username: 'boss', role: 'admin' }, JWT_SECRET, { expiresIn: '1h' })}`;
   await fetch(`${U}/settings`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: session }, body: '{"ai_auto_retry":"3"}' });
-  await sleep(300);
+  await sleep(31_000);
   // The first check-ins after a start are the slowest: each database connection is still being set up
   link.delay = 125;
   const quiet = await punch('FAR');
   const busy = await punch('FAR2');
   link.delay = 0;
-  console.log(`    after a quiet spell ${quiet.ms} ms, right after another ${busy.ms} ms`);
+  console.log(`    after a quiet spell ${quiet.ms} ms (${quiet.trips} packets), right after another ${busy.ms} ms (${busy.trips} packets)`);
   for (const r of [quiet, busy]) {
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.eventType, 'checked-in');
     assert.equal(r.body.worker.name.startsWith('FAR'), true);
   }
-  assert.ok(quiet.ms < 7000, `a check-in took ${quiet.ms} ms`);
-  assert.ok(busy.ms < 7000, `the next check-in took ${busy.ms} ms`);
+  assert.ok(quiet.ms < 2000, `a check-in took ${quiet.ms} ms`);
+  assert.ok(busy.ms < 2000, `the next check-in took ${busy.ms} ms`);
   console.log('ok  a check-in is quick with the database far away');
 
   for (const code of ['FAR', 'FAR2']) {
@@ -101,13 +101,16 @@ try {
   const again = await punch('TWICE', { clientEventId });
   assert.deepEqual([again.status, again.body.syncStatus], [200, 'duplicate']);
   const other = await punch('LAST', { clientEventId });
-  assert.deepEqual([other.status, other.body.syncStatus], [200, 'duplicate'], 'an id already used');
+  assert.equal(other.status, 409, 'a different worker cannot reuse a punch ID');
+  assert.equal(await punches('LAST'), 0);
+  assert.equal(other.body.worker, undefined);
+  assert.equal(await db.auditLog.count({ where: { action: 'PUNCH_REFUSED', target: 'LAST' } }), 1);
   assert.equal(await punches('TWICE'), 1);
   console.log('ok  the same punch sent twice is saved once');
 
   assert.equal((await punch('GONE')).status, 409);
   assert.equal((await punch('NOBODY')).status, 404);
-  assert.equal(await db.auditLog.count({ where: { action: 'PUNCH_REFUSED' } }), 2);
+  assert.equal(await db.auditLog.count({ where: { action: 'PUNCH_REFUSED' } }), 3);
   console.log('ok  refused punches are still refused and logged');
 
   // What the server remembers must not keep an old tablet working

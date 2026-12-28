@@ -60,15 +60,22 @@ export function useCamera(opts: CameraOptions) {
         return;
       }
       streamRef.current = stream;
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        if (streamRef.current !== stream) return;
+        stop();
+        optsRef.current.beforeStart();
+        optsRef.current.onError('Camera disconnected. Reconnect and retry, or request supervisor review.');
+      }, { once: true });
       const video = o.videoRef.current;
       if (video) {
         video.srcObject = stream;
-        await video.play().catch(() => undefined);
+        await video.play();
       }
       if (stale()) return; // whoever made it stale already stopped streamRef
       optsRef.current.onStarted();
     } catch (err) {
       if (stale()) return;
+      stop();
       console.error(err);
       optsRef.current.onError('Camera access denied. Allow camera permission and retry.');
     }
