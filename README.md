@@ -248,3 +248,19 @@ GitHub Actions runs both, plus the frontend build, on every pull request.
 ## License
 
 MIT, see [LICENSE](LICENSE). Third-party components are listed in [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
+
+### Existing Docker installations — preserve payroll files before upgrading
+
+The backend now mounts a named volume at `/app/exports`. Older installations may have their only copies inside the old container. Before recreating it, pause exports, copy that directory to a new protected location with `docker cp fams-backend:/app/exports/. ./payroll-before-upgrade/` and verify the CSVs, snapshots and company subdirectories. Keep the old copy. After starting the upgraded backend, copy those files into the empty volume with `docker cp ./payroll-before-upgrade/. fams-backend:/app/exports/`. Verify historical downloads before resuming exports. If the destination already contains files, reconcile the two sets first.
+
+The Compose backup job now saves a matching `payroll_<timestamp>.tar.gz` alongside the database dumps. Encrypt the latest complete set before copying it off-device:
+
+```bash
+openssl rand -out "$HOME/fams-backup-key" 48
+chmod 600 "$HOME/fams-backup-key"
+node backup/secure-copy.mjs encrypt ./fams-backups ./encrypted-backups "$HOME/fams-backup-key"
+```
+
+Keep the key in a separate protected place, along with the original biometric key. The encrypted folder contains every database dump matching the latest payroll archive. To rehearse recovery, run `node backup/secure-copy.mjs decrypt ./encrypted-backups ./decrypted-backups "$HOME/fams-backup-key"` on an isolated host, then restore the database and extract the matching payroll archive into an empty staging folder. Copy it to the exports volume, verify each finalized export against its stored calculation hash and check snapshot totals before reopening payroll. The tool refuses a wrong key or altered file and leaves no completed plaintext output in that case. Backups are taken sequentially. A payroll close during backup requires reconciliation.
+
+See [the reliability audit and emergency procedure](docs/reliability-audit.md) for tests and limitations.

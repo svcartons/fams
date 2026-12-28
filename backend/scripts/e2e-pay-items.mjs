@@ -122,6 +122,41 @@ try {
   assert.equal((await add('bonus', 5)).body.code, 'PAYROLL_FINALIZED');
   assert.equal((await call('DELETE', `/pay-items/${bonus}`, boss)).body.code, 'PAYROLL_FINALIZED');
 
+  // The database refuses it too, and a later raise changes neither the page nor the payslip
+  await assert.rejects(one.db.payItem.create({ data: { id: randomUUID(), workerId: 'W1-1', month, kind: 'bonus', amount: 5, reason: 'x' } }), /PAYROLL_FINALIZED/);
+  await assert.rejects(one.db.payItem.deleteMany({ where: { workerId: 'W1-1' } }), /PAYROLL_FINALIZED/);
+  await one.db.worker.update({ where: { id: 'W1-1' }, data: { dailyWage: 900 } });
+  assert.deepEqual(await pay(), before);
+  const again = (await call('GET', `/payslips?month=${month}`, boss)).body;
+  assert.equal(again.frozen, true);
+  assert.deepEqual(again.payslips.find((s) => s.employeeCode === 'W1'), mine);
+
+  // A month stored before bonus and deductions existed still opens, on the page and as payslips
+  const now = await report();
+  const old = { ...now, periodLabel: '2026-10', from: '2026-10-01', to: '2026-10-31', records: now.records.filter((r) => r.employeeCode === 'W2').map(({ payItems, bonus, deductions, ...r }) => ({ ...r, dailyBreakdown: r.dailyBreakdown.map((b) => ({ ...b, date: b.date.replace('-11-', '-10-') })) })) };
+  delete old.totalBonus; delete old.totalDeductions;
+  await one.db.payrollExport.create({ data: { period: '2026-10', format: 'CSV', workerCount: 1, status: 'finalized', finalizedAt: new Date(), reportSnapshot: JSON.stringify(old) } });
+  const october = await call('GET', '/report/salary?month=2026-10', boss);
+  assert.deepEqual([october.status, october.body.totalBonus, october.body.records[0].bonus, october.body.records[0].payItems, october.body.warning], [200, 0, 0, [], null]);
+  const octoberSlips = await call('GET', '/payslips?month=2026-10', boss);
+  assert.deepEqual([octoberSlips.status, octoberSlips.body.payslips.length, octoberSlips.body.held], [200, 1, []]);
+  assert.equal(octoberSlips.body.payslips[0].toPay, old.records[0].finalPay);
+
+  // A bonus added while the month is being closed is in the closed pay, or refused: never lost
+  for (let i = 0; i < 6; i++) {
+    const m = `2026-0${i + 1}`;
+    await one.db.dailyOverride.create({ data: { workerId: 'W3-1', date: `${m}-05`, hours: 8, regularHours: 8, overtimeHours: 0 } });
+    const [closing, adding] = await Promise.all([
+      call('POST', '/settings/payroll-exports', boss, { month: m, period: m, finalize: true }),
+      add('bonus', 111, { month: m, employeeCode: 'W3' }),
+    ]);
+    assert.equal(closing.status, 200, JSON.stringify(closing.body));
+    assert.ok([201, 409].includes(adding.status), JSON.stringify(adding.body));
+    const shown = (await call('GET', `/report/salary?month=${m}`, boss)).body.records.find((r) => r.employeeCode === 'W3');
+    assert.equal(shown.bonus, adding.status === 201 ? 111 : 0, m);
+    await one.db.auditLog.deleteMany({ where: { action: 'Bonus Added', details: { contains: `for ${m}` } } });
+  }
+
   // Everything is on record
   const log = await one.db.auditLog.findMany({ where: { action: { in: ['Bonus Added', 'Deduction Added', 'Deduction Removed'] } } });
   assert.equal(log.length, 5);

@@ -29,7 +29,7 @@ assert.deepEqual(home.missing, [{ type: 'cookie', key: cookie }]);
 const kept = headers.filter((h) => h.headers.some((x) => /immutable/.test(x.value))).map((h) => h.source);
 assert.deepEqual(kept, ['/assets/(.*)', '/welcome/pilot/assets/(.*)']);
 const app = new RegExp(`^${rewrites.find((r) => r.destination === '/index.html').source}$`);
-for (const path of ['/login', '/today', '/workers', '/privacy', '/p', '/kiosk', '/assetsx']) assert.ok(app.test(path), `${path} opens the app`);
+for (const path of ['/login', '/today', '/workers', '/privacy', '/p', '/reset-password', '/confirm-email', '/kiosk', '/assetsx']) assert.ok(app.test(path), `${path} opens the app`);
 for (const path of ['/assets/gone-1234.js', '/welcome/pilot/assets/gone-1234.css']) assert.ok(!app.test(path), `${path} must be a 404`);
 
 console.log('deploy route checks passed');

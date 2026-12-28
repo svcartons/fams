@@ -15,6 +15,7 @@ const handle = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: 
 const actorOf = (req: Request) => ({ name: (req as any).user?.username || 'Unknown', ipAddress: getIp(req) });
 
 function sendDecision(res: Response, decision: Decision) {
+  if (decision === 'finalized') return res.status(409).json({ error: 'Payroll is finalized for this shift', code: 'PAYROLL_FINALIZED' });
   if (decision === 'not_found') return res.status(404).json({ error: 'Punch not found' });
   if (decision === 'not_pending') return res.status(409).json({ error: 'This punch is not waiting for review' });
   if (decision === 'needs_checkout') return res.status(409).json({ error: 'Add the check-out first' });

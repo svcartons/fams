@@ -246,7 +246,7 @@ export function ManualCorrections() {
                         <>
                           <button
                             onClick={() => handleApprove(correction.id)}
-                            disabled={actionLoading === correction.id + '-approve'}
+                            disabled={actionLoading !== null}
                             data-tour="btn-approve"
                             className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 font-bold"
                           >

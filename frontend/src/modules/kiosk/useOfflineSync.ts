@@ -2,14 +2,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bulkSyncAttendance } from './api';
 import {
-  getHeldCount,
-  getPendingCount,
+  readQueueState,
   getQueuedEvents,
   getRejected,
   markRejected,
-  removeQueuedByClientEventIds,
+  removeQueuedByLocalIds,
   type KioskQueuedEvent,
 } from './offlineQueue';
+import { getStoredKioskToken } from './token';
 import { syncQueue } from './punch';
 
 const QUEUE_SYNC_POLL_MS = 45_000;
@@ -21,30 +21,53 @@ export function useOfflineSync(opts: { enabled: boolean; polling: boolean; onAut
   const [pendingCount, setPendingCount] = useState(0);
   const [rejected, setRejected] = useState<KioskQueuedEvent[]>([]);
 
+  const [queueError, setQueueError] = useState(false);
+  const [queueChecked, setQueueChecked] = useState(false);
+  const syncing = useRef(false);
   const [heldCount, setHeldCount] = useState(0);
 
   const refreshPendingCount = useCallback(async () => {
     try {
       setRejected(await getRejected());
-      setPendingCount(await getPendingCount());
-      setHeldCount(await getHeldCount());
+      const state = await readQueueState();
+      setPendingCount(state.mine.filter(e => !e.rejectedReason).length);
+      setHeldCount(state.held);
+      if (!state.damaged) setQueueChecked(false);
+      setQueueError(state.damaged);
     } catch {
-      /* ignore */
+      setQueueError(true);
     }
   }, []);
 
   const sync = useCallback(async () => {
-    const outcome = await syncQueue({
-      getQueued: getQueuedEvents,
-      bulkSync: bulkSyncAttendance as (events: unknown[]) => ReturnType<typeof bulkSyncAttendance>,
-      remove: removeQueuedByClientEventIds,
-      reject: markRejected,
-      isOnline: () => navigator.onLine,
-    });
-    if ('auth' in outcome) {
-      optsRef.current.onAuthFailure();
-    } else if ('removed' in outcome) {
-      await refreshPendingCount();
+    if (syncing.current) return;
+    const token = getStoredKioskToken();
+    if (!token) return;
+    syncing.current = true;
+    try {
+      if (!navigator.onLine) return;
+      const queued = await getQueuedEvents();
+      const localIds = new Map(queued.map(e => [e.clientEventId, e.localId]));
+      const outcome = await syncQueue({
+        getQueued: async () => queued,
+        bulkSync: events => {
+          if (getStoredKioskToken() !== token) throw new Error('Kiosk pairing changed');
+          return bulkSyncAttendance(events as Parameters<typeof bulkSyncAttendance>[0]);
+        },
+        remove: ids => removeQueuedByLocalIds(ids.flatMap(id => localIds.get(id) ?? [])),
+        reject: items => getStoredKioskToken() === token ? markRejected(items) : Promise.resolve(),
+        isOnline: () => navigator.onLine,
+      });
+      if (getStoredKioskToken() !== token) return;
+      if ('auth' in outcome) {
+        optsRef.current.onAuthFailure();
+      } else if ('removed' in outcome) {
+        await refreshPendingCount();
+      }
+    } catch {
+      setQueueError(true);
+    } finally {
+      syncing.current = false;
     }
   }, [refreshPendingCount]);
 
@@ -69,5 +92,5 @@ export function useOfflineSync(opts: { enabled: boolean; polling: boolean; onAut
     return () => clearInterval(id);
   }, [opts.enabled, opts.polling, sync]);
 
-  return { online, pendingCount, heldCount, rejected, refreshPendingCount, sync };
+  return { online, queueError: queueError && !queueChecked, checkedQueue: () => setQueueChecked(true), pendingCount, heldCount, rejected, refreshPendingCount, sync };
 }

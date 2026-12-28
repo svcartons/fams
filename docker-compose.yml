@@ -26,6 +26,10 @@ services:
       # Cap V8 old-space heap at 256 MB — forces GC before system OOM kills the process
       - NODE_OPTIONS=--max-old-space-size=256
 
+    # Before upgrading an existing installation, preserve /app/exports (see README).
+    volumes:
+      - fams-payroll-exports:/app/exports
+
     depends_on:
       postgres:
         condition: service_healthy
@@ -135,6 +139,7 @@ services:
       BACKUP_START_DELAY_SEC: ${BACKUP_START_DELAY_SEC:-120}
     volumes:
       - fams-backups:/backups
+      - fams-payroll-exports:/payroll-exports:ro
       - ./backup/backup.sh:/backup.sh:ro
     entrypoint: ["sh", "/backup.sh"]
     depends_on:
@@ -154,5 +159,6 @@ services:
 volumes:
   fams-postgres-data:
     driver: local
+  fams-payroll-exports:
   fams-backups:
     driver: local

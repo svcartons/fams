@@ -41,7 +41,7 @@
       ]
     },
     {
-      "source": "/(login|register|setup|forgot-password|owner|p)",
+      "source": "/(login|register|setup|forgot-password|reset-password|confirm-email|owner|p)",
       "headers": [
         {
           "key": "X-Robots-Tag",

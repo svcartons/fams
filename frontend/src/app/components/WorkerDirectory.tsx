@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback, Fragment } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { getWorkers, getLiveStatus, createWorker, updateWorker, deleteWorker, getShifts, getSettings, createUser, getWorkerSummary, type Worker, type LiveWorker, type Shift, type WorkerSummary } from '../../api/client';
 import { FaceRegistrationModal } from './FaceRegistrationModal';
+import { CheckRecord, CheckReminder, WorkerCheckForm, mayScan, needs, type Need } from '../../modules/workerChecks';
 import { Person } from './ui/PersonAvatar';
 import { PageShell, DataPanel, ErrorState, SkeletonRows } from './layout/PageShell';
 import { FormField, FormInput, FormSelect, Modal } from './ui/FormField';
@@ -31,6 +32,12 @@ export function WorkerDirectory() {
     employeeCode: '', name: '', email: '', phone: '', department: '', role: '', dailyWage: 800, overtimeRate: 150, shiftId: ''
   });
   const [faceModalWorker, setFaceModalWorker] = useState<{ id: string; name: string } | null>(null);
+
+  // Consent, 18 or older and ID. A face scan asks for them first when they are missing
+  const [checking, setChecking] = useState<{ worker: WorkerWithStatus; thenScan: boolean } | null>(null);
+  const [showNeed, setShowNeed] = useState<Need | null>(null);
+  const scanFace = (worker: WorkerWithStatus) =>
+    mayScan(worker) ? setFaceModalWorker({ id: worker.employeeCode, name: worker.name }) : setChecking({ worker, thenScan: true });
 
   // Grant Access State
   const [grantAccessWorker, setGrantAccessWorker] = useState<WorkerWithStatus | null>(null);
@@ -64,6 +71,7 @@ export function WorkerDirectory() {
   const renderExpandPanel = (employeeCode: string) => {
     const summary = workerSummaries[employeeCode];
     const loadingSummary = summaryLoading === employeeCode;
+    const worker = workers.find(w => w.employeeCode === employeeCode);
 
     return (
       <div className="p-4 bg-[var(--gray-50)] border-t border-[var(--border)]">
@@ -71,6 +79,7 @@ export function WorkerDirectory() {
           <p className="text-sm text-[var(--muted)]">Loading monthly stats…</p>
         ) : summary ? (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+            {summary.warning && <div className="col-span-2 sm:col-span-4 fams-alert fams-alert-warning" role="alert">{summary.warning}</div>}
             <div>
               <p className="text-[11px] text-[var(--muted)] uppercase">Working days</p>
               <p className="font-semibold fams-mono">{summary.daysPresent}</p>
@@ -99,6 +108,11 @@ export function WorkerDirectory() {
         ) : (
           <p className="text-sm text-[var(--muted)]">No summary available.</p>
         )}
+        {worker && (
+          <div className="mt-4 pt-4 border-t border-[var(--border)]">
+            <CheckRecord worker={worker} onRecord={canEnroll ? () => setChecking({ worker, thenScan: false }) : undefined} />
+          </div>
+        )}
       </div>
     );
   };
@@ -107,7 +121,7 @@ export function WorkerDirectory() {
   const rowActions = (worker: WorkerWithStatus) => (
     <>
       {canEnroll && (
-        <button type="button" onClick={() => setFaceModalWorker({ id: worker.employeeCode, name: worker.name })} className="fams-row-action" title="Face Scan" aria-label={`Face scan for ${worker.name}`}>
+        <button type="button" onClick={() => scanFace(worker)} className="fams-row-action" title="Face Scan" aria-label={`Face scan for ${worker.name}`}>
           <Camera className="w-4 h-4" />
         </button>
       )}
@@ -266,7 +280,7 @@ export function WorkerDirectory() {
     }
   };
 
-  const filteredWorkers = workers.filter(worker =>
+  const filteredWorkers = workers.filter(worker => !showNeed || needs(worker, showNeed)).filter(worker =>
     worker.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     worker.employeeCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
     worker.department.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -344,6 +358,8 @@ export function WorkerDirectory() {
             </div>
           </div>
 
+          {canEnroll && <CheckReminder workers={workers} showing={showNeed} onShow={setShowNeed} />}
+
           {loading && workers.length === 0 ? (
             <div className="p-12 text-center text-[var(--gray-500)]">Loading workers...</div>
           ) : viewMode === 'grid' ? (
@@ -361,7 +377,7 @@ export function WorkerDirectory() {
                   </div>
                   <div className="absolute top-3 right-3 flex gap-1 fams-on-hover z-10" onClick={e => e.stopPropagation()}>
                     {canEnroll && (
-                      <button data-tour="btn-face-register" onClick={() => setFaceModalWorker({ id: worker.employeeCode, name: worker.name })} className="p-2 bg-white text-green-600 rounded-lg shadow-sm border border-[var(--border)]" title="Face Scan">
+                      <button data-tour="btn-face-register" onClick={() => scanFace(worker)} className="p-2 bg-white text-green-600 rounded-lg shadow-sm border border-[var(--border)]" title="Face Scan">
                         <Camera className="w-4 h-4" />
                       </button>
                     )}
@@ -612,7 +628,22 @@ export function WorkerDirectory() {
         <FaceRegistrationModal
           employeeCode={faceModalWorker.id}
           workerName={faceModalWorker.name}
-          onClose={() => setFaceModalWorker(null)}
+          onClose={() => { setFaceModalWorker(null); fetchData(); }}
+        />
+      )}
+
+      {checking && (
+        <WorkerCheckForm
+          worker={checking.worker}
+          thenScan={checking.thenScan}
+          onClose={() => setChecking(null)}
+          onSaved={(check) => {
+            const { worker, thenScan } = checking;
+            setWorkers(prev => prev.map(w => (w.employeeCode === worker.employeeCode ? { ...w, check } : w)));
+            setChecking(null);
+            toast.success('Saved');
+            if (thenScan) setFaceModalWorker({ id: worker.employeeCode, name: worker.name });
+          }}
         />
       )}
 

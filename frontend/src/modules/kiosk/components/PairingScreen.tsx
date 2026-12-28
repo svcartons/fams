@@ -31,17 +31,19 @@ function loadGoogleScript(): Promise<void> {
 export function PairingScreen({
   pairError,
   setPairError,
+  onUnlockStarted,
   onPaired,
 }: {
   pairError: string | null;
   setPairError(message: string | null): void;
+  onUnlockStarted(): void;
   onPaired(): Promise<void>;
 }) {
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleConfigError, setGoogleConfigError] = useState<string | null>(null);
-  const latest = useRef({ setPairError, onPaired });
-  latest.current = { setPairError, onPaired };
+  const latest = useRef({ setPairError, onUnlockStarted, onPaired });
+  latest.current = { setPairError, onUnlockStarted, onPaired };
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
@@ -52,6 +54,7 @@ export function PairingScreen({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setUnlocking(true);
+    onUnlockStarted();
     setPairError(null);
     try {
       const { token, companyName } = await kioskUnlock(username.trim(), password, otp || undefined);
@@ -72,6 +75,7 @@ export function PairingScreen({
 
     const handleGoogleCredential = async (credential: string) => {
       setGoogleLoading(true);
+      latest.current.onUnlockStarted();
       latest.current.setPairError(null);
       try {
         const { token } = await kioskGooglePair(credential);

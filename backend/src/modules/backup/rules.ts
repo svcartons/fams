@@ -10,9 +10,9 @@ import { createGunzip } from 'zlib';
  * too: they stop after 14 days, and a restore should not bring one back.
  */
 export const BACKUP_TABLES = [
-  'Shift', 'Worker', 'User', 'MobileTerminal', 'AttendanceEvent', 'DailyOverride', 'LeaveDay', 'ManualCorrection',
+  'Shift', 'Worker', 'User', 'MobileTerminal', 'AttendanceEvent', 'DailyOverride', 'LeaveDay', 'WorkerCheck', 'ManualCorrection',
   'AuditLog', 'SystemSetting', 'PayrollExport', 'PayItem', 'Advance', 'AdvanceRepayment', 'AdvanceAgreement',
-  'FestivalPlan', 'FestivalAnswer',
+  'FestivalPlan', 'FestivalAnswer', 'PunchHistory',
 ] as const;
 export const LEFT_OUT = ['PunchSnapshot', 'PayslipLink'];
 

@@ -5,7 +5,8 @@ import { isMultiCompany } from '../../core/tenant';
 import { writeAuditLog } from '../../utils/audit';
 import { readHolidays } from '../../utils/holidays';
 import { buildPayrollSettings } from '../../utils/payrollRules';
-import { buildSalaryPeriodReport, parsePeriodLabelBounds, type SalaryPeriodReport } from '../../utils/salaryPeriod';
+import { readSalaryPeriod } from '../../utils/frozenSalary';
+import { parsePeriodLabelBounds, type SalaryPeriodReport } from '../../utils/salaryPeriod';
 import { clearSettingsCache, getSettingsMap } from '../../utils/settingsCache';
 import { daysUsed } from '../leave';
 import { calendarDate } from '../punches';
@@ -17,19 +18,14 @@ const ADDRESS = 'payroll_slip_address';
 
 /**
  * The figures of a closed month, or null while it is open. The one place payslips get pay from.
- * Once closing a month stores its figures (`reportSnapshot`), those are used as they are. Without
- * them the month is worked out again, and `frozen` is false so the screen can say so.
+ * A month closed without stored figures is worked out again, and `frozen` is false so the screen can say so.
  */
 async function closedMonth(month: string): Promise<{ report: SalaryPeriodReport; closedAt: Date; frozen: boolean } | null> {
-  const row = await prisma.payrollExport.findFirst({
-    where: { period: month, status: 'finalized', finalizedAt: { not: null } },
-    orderBy: { generatedAt: 'desc' },
-  });
-  if (!row?.finalizedAt) return null;
-  const saved = (row as { reportSnapshot?: string | null }).reportSnapshot;
-  if (saved) return { report: JSON.parse(saved) as SalaryPeriodReport, closedAt: row.finalizedAt, frozen: true };
+  const closed = await prisma.payrollExport.findFirst({ where: { period: month, status: 'finalized', finalizedAt: { not: null } }, select: { id: true } });
+  if (!closed) return null; // an open month is not worked out for nothing
   const { from, to } = parsePeriodLabelBounds(month)!;
-  return { report: await buildSalaryPeriodReport({ from, to, periodLabel: month }), closedAt: row.finalizedAt, frozen: false };
+  const { report, finalized, warning } = await readSalaryPeriod({ from, to, label: month });
+  return finalized?.finalizedAt ? { report, closedAt: finalized.finalizedAt, frozen: !warning } : null;
 }
 
 export async function factoryDetails() {

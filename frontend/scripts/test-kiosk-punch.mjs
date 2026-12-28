@@ -9,7 +9,7 @@ const payload = { employeeCode: 'E1', eventType: 'auto', method: 'face', confide
 const err = (status, message = 'boom') => Object.assign(new Error(message), { status });
 
 function deps({ responses = [], online = true } = {}) {
-  const log = { posts: 0, waits: [], queued: [] };
+  const log = { posts: 0, waits: [], queued: [], removed: [] };
   return {
     log,
     d: {
@@ -19,6 +19,7 @@ function deps({ responses = [], online = true } = {}) {
         return r;
       },
       async enqueue(e) { log.queued.push(e); },
+      async remove(ids) { log.removed.push(...ids); },
       isOnline: () => online,
       async wait(ms) { log.waits.push(ms); },
     },
@@ -71,7 +72,7 @@ assert.deepEqual(await recordPunch(payload, 'Ravi', opts(), t.d), { kind: 'faile
 t = deps({ responses: [err(409, 'Worker is deactivated'), { eventType: 'checked-in' }] });
 assert.deepEqual(await recordPunch(payload, 'Ravi', opts({ retries: 3, offlineMode: true }), t.d), { kind: 'failed', message: 'Worker is deactivated' });
 assert.equal(t.log.posts, 1);
-assert.equal(t.log.queued.length, 0);
+assert.deepEqual(t.log.removed, ["c1"]);
 
 // Lunch: the request, the messages and the offline copy
 t = deps({ responses: [{ eventType: 'lunch-break', lunch: 'started' }] });
@@ -175,3 +176,7 @@ assert.equal(companyOfKioskToken('fams-kiosk-7.abc123'), 7);
 assert.equal(companyOfKioskToken(null), 1);
 assert.deepEqual(splitByCompany([{ id: 1 }, { id: 2, company: 1 }, { id: 3, company: 2 }], 2), { mine: [{ id: 3, company: 2 }], held: 2 });
 assert.deepEqual(splitByCompany([{ id: 1 }, { id: 3, company: 2 }], 1), { mine: [{ id: 1 }], held: 1 });
+
+const away = deps({ responses: [Object.assign(err(409), { code: 'WRONG_NETWORK' })] });
+assert.equal((await recordPunch(payload, 'A', opts({ offlineMode: true }), away.d)).kind, 'offline');
+assert.deepEqual(away.log.removed, []);

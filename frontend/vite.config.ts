@@ -32,27 +32,11 @@ export default defineConfig({
       workbox: {
         // The public website is not part of the app, so the app must not answer for its pages
         navigateFallbackDenylist: [/^\/welcome(?:\/|$)/, /^\/api\//],
-        globIgnores: ['**/models/**', '**/mediapipe/**', '**/vendor-faceapi*.js'],
+        globIgnores: ['**/models/**', '**/mediapipe/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // Never replay another device's roster, payroll or settings from a URL-only cache.
         runtimeCaching: [
-          {
-            // The owner's reports, the audit log, backup files and payslips are never kept in the browser's cache
-            urlPattern: /^\/api\/(owner|reports|audit|backup|payslips)(?:\/|$)/,
-            handler: 'NetworkOnly',
-          },
-          {
-            // Session and login responses must never be replayed from a service-worker cache.
-            urlPattern: /^\/api\/auth(?:\/|$)/,
-            handler: 'NetworkOnly',
-          },
-          {
-            urlPattern: /^\/api\/.*/,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-cache',
-              networkTimeoutSeconds: 5,
-            },
-          },
+          { urlPattern: ({ url }) => url.pathname.startsWith('/api/'), handler: 'NetworkOnly' },
         ],
       },
       manifest: {

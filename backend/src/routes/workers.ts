@@ -2,11 +2,12 @@ import { Router, Request, Response } from 'express';
 import prisma, { settingKey, workerCode } from '../db';
 import { getIp } from '../utils/helpers';
 import { authenticateToken } from '../middleware/authMiddleware';
+import { CONSENT_NEEDED, SHOWN, describe, mayScanFace, readCheck, saveCheck } from '../modules/workerChecks';
 import { sendWebhookNotification } from '../utils/notifications';
 import { calendarDate, currentStatus, deleteWorkerPhotos, getTodayWorkDate, statusEventsWhere } from '../modules/punches';
-import { encryptBiometric } from '../utils/biometricCrypto';
 import { encryptPhoto } from '../utils/facePhotos';
-import { assertWorkDateEditable, buildSalaryPeriodReport } from '../utils/salaryPeriod';
+import { assertWorkDateEditable } from '../utils/salaryPeriod';
+import { readSalaryPeriod } from '../utils/frozenSalary';
 import {
   normalizeIncomingFacePayload,
   parseFaceDescriptors,
@@ -91,10 +92,10 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
           } : {}
         ]
       },
-      include: { shift: true, user: { select: { username: true, role: true } } },
+      include: { shift: true, user: { select: { username: true, role: true } }, check: { select: SHOWN } },
       orderBy: { employeeCode: 'asc' },
     });
-    res.json(workers);
+    res.json(workers.map((w) => ({ ...w, hasFace: !!w.faceDescriptor })));
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch workers' });
   }
@@ -117,7 +118,7 @@ router.get('/:id/summary', authenticateToken, async (req: Request, res: Response
     const to = `${y}-${String(m).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
     const todayWorkDate = await getTodayWorkDate();
 
-    const report = await buildSalaryPeriodReport({ from, to, periodLabel: `${y}-${String(m).padStart(2, '0')}` });
+    const { report, finalized, warning } = await readSalaryPeriod({ from, to, label: `${y}-${String(m).padStart(2, '0')}` });
     const row = report.records.find((r) => r.employeeCode === employeeCode);
 
     const events = await prisma.attendanceEvent.findMany({
@@ -134,6 +135,8 @@ router.get('/:id/summary', authenticateToken, async (req: Request, res: Response
       daysIncomplete: row?.incompleteDays ?? 0,
       daysAbsent: Math.max(0, daysInMonth - (row?.daysPresent ?? 0) - (row?.incompleteDays ?? 0)),
       monthlySalary: row?.salary ?? 0,
+      finalized: !!finalized,
+      warning,
       totalRegularHours: row?.totalRegularHours ?? 0,
       totalOvertimeHours: row?.overtimeHours ?? 0,
       liveStatus,
@@ -176,6 +179,8 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
   if (!employeeCode || !name || !department) {
     return res.status(400).json({ error: 'Missing required fields' });
   }
+  // A new worker has no consent on record yet; the face is saved afterwards, on its own
+  if (faceDescriptor) return res.status(409).json(CONSENT_NEEDED);
 
   try {
     const worker = await prisma.worker.create({
@@ -189,7 +194,6 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
         shiftId: (shiftId && shiftId.trim() !== '') ? shiftId : null,
         dailyWage: Number(dailyWage) || 0,
         overtimeRate: Number(overtimeRate) || 0,
-        faceDescriptor: faceDescriptor ? encryptBiometric(JSON.stringify(faceDescriptor)) : null
       },
     });
 
@@ -339,6 +343,26 @@ router.delete('/:id', authenticateToken, async (req: Request, res: Response) => 
   }
 });
 
+// PUT /api/workers/:id/check - consent to face scanning, 18 or older, ID card seen
+router.put('/:id/check', authenticateToken, async (req: Request, res: Response) => {
+  if (!(await canManageWorkers(req, res, 'Worker changes restricted to administrators.'))) return;
+  const input = readCheck(req.body, calendarDate(new Date()));
+  if (!input.ok) return res.status(400).json({ error: input.error });
+  try {
+    const worker = await prisma.worker.findUnique({ where: workerCode(String(req.params.id)) });
+    if (!worker || !worker.isActive) return res.status(404).json({ error: 'Worker not found' });
+    const by = (req as any).user?.username || 'Supervisor';
+    const check = await saveCheck(worker.id, input.value, by);
+    await prisma.auditLog.create({
+      data: { actor: by, action: 'Worker Checks Recorded', target: `${worker.name} (${worker.employeeCode})`, details: describe(input.value), ipAddress: getIp(req) },
+    });
+    res.json(check);
+  } catch (err) {
+    console.error('Worker check error:', err);
+    res.status(500).json({ error: 'Failed to save the checks' });
+  }
+});
+
 // PATCH /api/workers/:id/face - update worker face descriptor(s) and photo
 router.patch('/:id/face', authenticateToken, async (req: Request, res: Response) => {
   const { faceDescriptor, avatarPhoto } = req.body;
@@ -355,6 +379,7 @@ router.patch('/:id/face', authenticateToken, async (req: Request, res: Response)
       where: workerCode(req.params.id as string)
     });
     if (!existing) return res.status(404).json({ error: 'Worker not found' });
+    if (!(await mayScanFace(existing.id))) return res.status(409).json(CONSENT_NEEDED);
 
     await prisma.worker.update({
       where: workerCode(String(req.params.id)),

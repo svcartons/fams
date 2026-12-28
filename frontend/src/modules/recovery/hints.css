@@ -1,0 +1,10 @@
+.fams-hints { display: grid; gap: 5px; padding: 0; list-style: none; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.fams-hints li { display: flex; align-items: center; gap: 7px; transition: color .15s; }
+.fams-hints svg { flex: none; }
+.fams-hints li[data-state='waiting'] svg { opacity: .45; }
+.fams-hints li[data-state='good'] { color: #047857; }
+.fams-hints li[data-state='bad'] { color: var(--danger); }
+@media (prefers-reduced-motion: no-preference) {
+  .fams-hints li[data-state='good'] svg { animation: fams-tick .22s cubic-bezier(.3, 1.5, .5, 1); }
+}
+@keyframes fams-tick { from { transform: scale(.3); } }

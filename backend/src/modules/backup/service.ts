@@ -85,13 +85,16 @@ export async function restoreBackup(zipped: Buffer, target: number): Promise<voi
   if (!company) throw new BadBackup('That company does not exist here.');
   await ownerDatabase.$transaction(async (tx) => {
     await setCompany(tx, target);
+    // Only this restore transaction may replace closed rows. Preserve the append-only journal.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(71861, ${target}::int)`;
+    await tx.$executeRaw`SELECT set_config('app.restoring_company', ${String(target)}, true)`;
     const photos = await tx.$queryRaw<{ id: string; eventId: string }[]>`
       SELECT id, "eventId" FROM "PunchSnapshot" WHERE company_id = ${target} AND "eventId" IS NOT NULL`;
     const answers = await tx.$queryRaw<{ id: string; image: string }[]>`
       SELECT id, image FROM "AdvanceAgreement" WHERE company_id = ${target} AND image IS NOT NULL`;
 
     for (const name of [...BACKUP_TABLES].reverse()) {
-      if (name !== 'AuditLog') await tx.$executeRaw`DELETE FROM ${table(name)} WHERE company_id = ${target}`;
+      if (name !== 'AuditLog' && name !== 'PunchHistory') await tx.$executeRaw`DELETE FROM ${table(name)} WHERE company_id = ${target}`;
     }
     const columns = new Map<string, Set<string>>();
     for (const c of await tx.$queryRaw<{ table_name: string; column_name: string }[]>`
@@ -109,8 +112,15 @@ export async function restoreBackup(zipped: Buffer, target: number): Promise<voi
       await tx.$executeRaw`
         INSERT INTO ${table(line.table)} (${list})
         SELECT ${list} FROM jsonb_populate_recordset(NULL::${table(line.table)}, ${rows}::jsonb)
-        ${line.table === 'AuditLog' ? Prisma.sql`ON CONFLICT DO NOTHING` : Prisma.empty}`;
+        ${line.table === 'AuditLog' || line.table === 'PunchHistory' ? Prisma.sql`ON CONFLICT DO NOTHING` : Prisma.empty}`;
     }
+
+    // Older archives predate PunchHistory. Seed the original state once for these events.
+    await tx.$executeRaw`
+      INSERT INTO "PunchHistory" (company_id, "eventId", "clientEventId", operation, data)
+      SELECT e.company_id, e.id, e."clientEventId", 'BASELINE', to_jsonb(e)
+      FROM "AttendanceEvent" e WHERE e.company_id = ${target}
+        AND NOT EXISTS (SELECT 1 FROM "PunchHistory" h WHERE h.company_id = e.company_id AND h."eventId" = e.id)`;
 
     await tx.$executeRaw`
       UPDATE "PunchSnapshot" p SET "eventId" = o."eventId" FROM jsonb_to_recordset(${JSON.stringify(photos)}::jsonb) AS o(id text, "eventId" text)
