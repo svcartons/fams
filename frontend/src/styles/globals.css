@@ -283,6 +283,12 @@ body { overflow-x: hidden; }
   background: color-mix(in srgb, var(--danger) 6%, var(--surface));
 }
 
+.fams-flag-success {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 25%, var(--border));
+  background: color-mix(in srgb, var(--success) 6%, var(--surface));
+}
+
 .fams-flag-warning {
   color: var(--warning);
   border-color: color-mix(in srgb, var(--warning) 25%, var(--border));

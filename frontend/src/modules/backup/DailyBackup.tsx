@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { settingsHref } from '../../app/components/settingsSections';
-import { getBackupStatus } from './api';
+import { getBackupStatus, noteFailed, type BackupStatus } from './api';
 import { askToWrite, canKeepFolder, folderProblem, hasToday, mayWrite, saveBackup, savedFolder } from './folder';
 import { daysSince, LATE_AFTER_DAYS } from './rules';
 
@@ -15,22 +15,25 @@ export function DailyBackup() {
   const [busy, setBusy] = useState(false);
 
   const check = useCallback(async () => {
+    let status: BackupStatus | null = null;
     try {
-      const status = await getBackupStatus();
-      if (status.turnedOff) return setNeed(null); // here or on another computer
-      const folder = canKeepFolder() ? await savedFolder(status.company) : undefined;
+      const current = await getBackupStatus();
+      status = current;
+      if (current.turnedOff) return setNeed(null); // here or on another computer
+      const folder = canKeepFolder() ? await savedFolder(current.company) : undefined;
       if (!folder) {
-        const days = daysSince(status.lastSaved, new Date());
-        const late = status.on && days !== null && days >= LATE_AFTER_DAYS;
+        const days = daysSince(current.lastSaved, new Date());
+        const late = current.on && days !== null && days >= LATE_AFTER_DAYS;
         return setNeed(late ? { kind: 'problem', text: `No backup has been saved for ${days} days. Open FAMS on the computer that keeps them.` } : null);
       }
       if (!(await mayWrite(folder))) return setNeed({ kind: 'click', company: status.company });
       // Two open tabs must not both save
       await navigator.locks.request('fams-backup', { ifAvailable: true }, async (mine) => {
-        if (mine && !(await hasToday(folder, status.company))) await saveBackup(folder, status.company);
+        if (mine && !(await hasToday(folder, current.company))) await saveBackup(folder, current.company);
       });
       setNeed(null);
     } catch (err) {
+      if (status?.on) await noteFailed().catch(() => {});
       setNeed({ kind: 'problem', text: `Today’s backup was not saved. ${folderProblem(err)}` });
     }
   }, []);
@@ -53,6 +56,7 @@ export function DailyBackup() {
       setNeed(null);
       toast.success('Backup saved on this computer');
     } catch (err) {
+      await noteFailed().catch(() => {});
       setNeed({ kind: 'problem', text: folderProblem(err) });
     } finally {
       setBusy(false);

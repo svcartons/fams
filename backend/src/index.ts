@@ -9,6 +9,7 @@ import dashboardRoutes from './routes/dashboard';
 import reportRoutes from './routes/report';
 import advanceRoutes from './routes/advances';
 import settingsRoutes from './routes/settings';
+import deviceHealthRoutes from './routes/deviceHealth';
 import shiftsRoutes from './routes/shifts';
 import authRoutes, { stopLoginAttemptPruner } from './routes/auth';
 import { authenticateToken, authorizeRoles, httpsEnforcementMiddleware } from './middleware/authMiddleware';
@@ -125,6 +126,7 @@ app.use('/api/signup', signupRoutes);
 // Workers route has individual auth checks inside, so Kiosk can access /faces
 app.use('/api/workers', workerRoutes);
 app.use('/api/attendance', punchRoutes);
+app.use('/api/device-health', deviceHealthRoutes);
 app.use('/api/corrections', authenticateToken, correctionsRoutes);
 app.use('/api/audit', authenticateToken, auditRoutes);
 app.use('/api/dashboard', authenticateToken, dashboardRoutes);

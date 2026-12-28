@@ -134,6 +134,20 @@ try {
   assert.equal((await call('POST', '/backup/off', boss)).body.on, false);
   assert.equal((await call('POST', '/backup/saved', sup)).status, 403);
 
+  // A failed enabled backup is visible and reported once, even across tabs.
+  assert.equal((await call('POST', '/backup/failed', sup)).status, 403);
+  await call('POST', '/backup/failed', boss);
+  assert.equal((await one.auditLog.count({ where: { action: 'Backup Failed' } })), 0, 'disabled backups do not alert');
+  assert.equal((await call('POST', '/backup/saved', boss)).body.on, true);
+  const failures = await Promise.all(Array.from({ length: 5 }, () => call('POST', '/backup/failed', boss)));
+  assert.ok(failures.every((r) => r.status === 200 && r.body.lastFailed), 'a failed save is shown');
+  assert.equal((await one.auditLog.count({ where: { action: 'Backup Failed' } })), 1, 'retries make one alert');
+  assert.ok((await call('GET', '/backup/status', boss)).body.lastFailed);
+  assert.equal((await call('GET', '/backup/status', rival)).body.lastFailed, null, 'other companies cannot see the alert');
+  assert.equal((await call('POST', '/backup/saved', boss)).body.lastFailed, null, 'a successful save clears the alert');
+  assert.ok((await call('POST', '/backup/failed', boss)).body.lastFailed, 'a later failed save alerts again');
+  assert.equal((await one.auditLog.count({ where: { action: 'Backup Failed' } })), 2);
+
   // --- Damage, then the restore ---
   await one.worker.update({ where: { id: 'w2' }, data: { name: 'Wrong', dailyWage: 1 } });
   await one.attendanceEvent.deleteMany({ where: { id: { startsWith: 'e2' } } });

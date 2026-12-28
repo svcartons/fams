@@ -6,7 +6,7 @@ import { writeAuditLog } from '../../utils/audit';
 import { getIp } from '../../utils/helpers';
 import { logger } from '../../utils/logger';
 import { SAVED, TURNED_OFF } from './rules';
-import { backupStatus, writeBackup } from './service';
+import { backupStatus, reportBackupFailure, writeBackup } from './service';
 
 const router = Router();
 router.use(requireAdmin);
@@ -26,6 +26,7 @@ router.get('/', async (_req, res) => {
     await writeBackup(res);
   } catch (err) {
     logger.error('backup failed', { company: key, message: (err as Error)?.message });
+    await reportBackupFailure().catch(() => {});
     if (!res.headersSent) res.status(500).json({ error: 'Could not make the backup' });
     else res.destroy(); // the app sees a broken download, not a short file
   } finally {
@@ -51,5 +52,13 @@ const note = (action: string, details: string) => async (req: any, res: any) => 
 };
 router.post('/saved', note(SAVED, 'Saved on a company computer'));
 router.post('/off', note(TURNED_OFF, 'Daily backup turned off'));
+router.post('/failed', async (_req, res) => {
+  try {
+    await reportBackupFailure();
+    res.json(await backupStatus());
+  } catch {
+    res.status(503).json({ error: 'Could not record backup failure' });
+  }
+});
 
 export default router;

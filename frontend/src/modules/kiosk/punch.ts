@@ -175,6 +175,7 @@ export async function syncQueue(deps: {
   remove(ids: string[]): Promise<void>;
   reject(items: { clientEventId: string; reason: string }[]): Promise<void>;
   isOnline(): boolean;
+  onFailure?(): void;
 }): Promise<{ removed: number } | { auth: true } | { skipped: true }> {
   if (!deps.isOnline()) return { skipped: true };
   const queued = (await deps.getQueued()).filter((e) => !e.rejectedReason && !posting.has(e.clientEventId)).sort((a, b) => String(a.timestamp ?? '').localeCompare(String(b.timestamp ?? '')));
@@ -205,9 +206,11 @@ export async function syncQueue(deps: {
         r.status === 'rejected' && r.clientEventId ? [{ clientEventId: r.clientEventId, reason: r.reason || 'Not accepted' }] : []
       );
       if (refused.length) await deps.reject(refused);
+      if (matching.some((r) => r.status === 'failed') || matching.length < batch.length) deps.onFailure?.();
       removed += doneIds.length;
     } catch (err) {
       if (isAuthFailure(err)) return { auth: true };
+      deps.onFailure?.();
       console.warn('[Kiosk] Offline sync batch failed', err);
     }
   }

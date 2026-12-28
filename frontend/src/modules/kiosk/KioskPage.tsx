@@ -23,6 +23,7 @@ import { useSleep } from './useSleep';
 import { useScanLoop } from './useScanLoop';
 import { useVerifiedPunch } from './useVerifiedPunch';
 import { useOfflineSync } from './useOfflineSync';
+import { useDeviceHealth } from './useDeviceHealth';
 import { KioskChrome } from './components/KioskChrome';
 import { PairingScreen } from './components/PairingScreen';
 import { StatusScreen } from './components/StatusScreen';
@@ -82,12 +83,13 @@ export function KioskPage() {
     []
   );
 
-  const { online, queueError, checkedQueue, pendingCount, heldCount, rejected, refreshPendingCount, sync: syncOfflineQueue } = useOfflineSync({
+  const { online, queueError, syncProblem, checkedQueue, pendingCount, heldCount, rejected, refreshPendingCount, sync: syncOfflineQueue } = useOfflineSync({
     // Previously saved punches must sync even while settings or the scanner are unavailable.
     enabled: true,
     polling: ['error', 'empty_roster', 'scanning', 'challenge', 'sleeping', 'processing', 'success', 'question', 'offline', 'duplicate', 'scan_failed'].includes(status),
     onAuthFailure: () => forceRePair(REVOKED),
   });
+  useDeviceHealth({ online, pendingQueueSize: pendingCount, syncProblem: syncProblem || queueError });
 
   const punch = useVerifiedPunch({
     videoRef,

@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import {
   getSettings,
+  getDeviceHealth,
   saveSettings,
   getNetworks,
   factoryReset,
@@ -50,7 +51,9 @@ import {
   type SystemSettings,
   type Shift,
   type PayrollExportRecord,
+  type DeviceHealthRecord,
 } from "../../api/client";
+import { deviceHealthStatus } from "../../modules/kiosk/deviceHealthStatus";
 import { useAuth } from "../hooks/useAuth";
 import { EmailCard, PasswordHints, SignIns } from "../../modules/recovery";
 import { BackupSettings } from "../../modules/backup";
@@ -2180,6 +2183,54 @@ function DangerSection({
 
 // ── Section: Floor Kiosk (PWA) ─────────────────────────────────────────────────
 
+function DeviceHealthPanel() {
+  const [devices, setDevices] = useState<DeviceHealthRecord[]>([]);
+  const [checkedAt, setCheckedAt] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const report = await getDeviceHealth();
+        if (!active) return;
+        setDevices(report.devices);
+        setCheckedAt(report.checkedAt);
+        setError('');
+      } catch {
+        if (active) setError('Could not check tablet status. Try again shortly.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    const timer = setInterval(() => void load(), 60_000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+
+  const labels = { healthy: 'Reporting', waiting: 'Waiting to sync', sync_problem: 'Sync problem', not_reporting: 'Not reporting' };
+  return <Card>
+    <CardHeader title="Tablet status" description="Shows when each entrance tablet last reported and whether punches are waiting." />
+    <div className="fams-settings-card-body space-y-3">
+      {loading && <p className="fams-settings-hint">Checking tablets…</p>}
+      {error && <p className="fams-alert fams-alert-warning" role="alert">{error}</p>}
+      {!loading && devices.length === 0 && !error && <p className="fams-settings-hint">No entrance tablet has reported yet.</p>}
+      {devices.map((device) => {
+        const status = deviceHealthStatus(device, checkedAt);
+        return <div key={device.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3 last:border-0 last:pb-0">
+          <div>
+            <p className="text-sm font-semibold text-[var(--text)]">{device.name}</p>
+            <p className="text-xs text-[var(--muted)]">{device.lastSeenAt ? `Last report ${new Date(device.lastSeenAt).toLocaleString()}` : 'No report yet'} · {device.pendingQueueSize} waiting punch{device.pendingQueueSize === 1 ? '' : 'es'}</p>
+          </div>
+          <span className={`fams-flag ${status === 'healthy' ? 'fams-flag-success' : 'fams-flag-warning'}`}>{labels[status]}</span>
+        </div>;
+      })}
+      <p className="fams-settings-hint">A tablet marked “Not reporting” may be off, offline, or have the kiosk closed. Check the tablet before clearing any saved punches.</p>
+    </div>
+  </Card>;
+}
+
 function TerminalsSection() {
   const kioskUrl =
     typeof window !== "undefined"
@@ -2193,6 +2244,7 @@ function TerminalsSection() {
 
   return (
     <div className="fams-settings-stack">
+      <DeviceHealthPanel />
       <Card>
         <CardHeader
           title="Install on this device"

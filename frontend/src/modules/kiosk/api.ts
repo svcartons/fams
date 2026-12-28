@@ -5,6 +5,7 @@ export {
   logAttendance,
   reportLivenessFailed,
   bulkSyncAttendance,
+  reportDeviceHealth,
   kioskGooglePair,
   kioskUnlock,
   getGoogleClientId,

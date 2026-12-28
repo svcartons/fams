@@ -1,7 +1,7 @@
 /** Settings > Backup: choose the folder, see the last backup, turn it off. */
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { downloadBackup, getBackupStatus, noteOff, noteSaved, type BackupStatus } from './api';
+import { downloadBackup, getBackupStatus, noteFailed, noteOff, noteSaved, type BackupStatus } from './api';
 import { askToWrite, canKeepFolder, chooseFolder, folderProblem, forgetFolder, saveBackup, savedFolder } from './folder';
 import { fileName, isWhole, KEEP } from './rules';
 
@@ -24,7 +24,7 @@ export function BackupSettings() {
   }, []);
   useEffect(() => void load(), [load]);
 
-  const run = async (work: () => Promise<string | void>) => {
+  const run = async (work: () => Promise<string | void>, reportFailure = false) => {
     setBusy(true);
     setError('');
     try {
@@ -32,6 +32,7 @@ export function BackupSettings() {
       if (said) toast.success(said);
     } catch (err) {
       setError(folderProblem(err));
+      if (reportFailure && status?.on) await noteFailed().catch(() => {});
     } finally {
       await load();
       window.dispatchEvent(new Event('fams:backup-changed'));
@@ -47,13 +48,13 @@ export function BackupSettings() {
     if (!folder) return;
     await saveBackup(folder, company);
     return 'Backup saved. FAMS will now save one every day.';
-  });
+  }, true);
   const saveNow = () => run(async () => {
     const folder = await savedFolder(company);
     if (!folder || !(await askToWrite(folder))) return;
     await saveBackup(folder, company);
     return 'Backup saved on this computer';
-  });
+  }, true);
   const turnOff = () => {
     if (!confirm('Turn off the daily backup? The files already saved stay on this computer.')) return;
     void run(async () => {
@@ -87,6 +88,7 @@ export function BackupSettings() {
           <strong>Last backup:</strong> {status.lastSaved ? `${when(status.lastSaved)}, by ${status.by}` : 'none yet'}
           {folderName && <><br /><strong>Folder on this computer:</strong> {folderName}</>}
         </p>
+        {status.on && status.lastFailed && <p className="fams-alert fams-alert-warning" role="alert">A daily backup failed after the last saved copy ({when(status.lastFailed)}). Save a new copy on this computer.</p>}
         {error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
 
         {!canKeepFolder() ? (

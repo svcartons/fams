@@ -44,6 +44,7 @@ const TERMINAL_ROUTES = new Set([
   'POST /api/attendance',
   'POST /api/attendance/bulk-sync',
   'POST /api/attendance/liveness-failed',
+  'POST /api/device-health',
   'GET /api/festival/question',
   'POST /api/festival/answer',
 ]);

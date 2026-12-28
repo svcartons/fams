@@ -8,6 +8,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const sent = [];
+const healthReports = [];
 const server=createServer(async(req,res)=>{
  const route=req.url.split('?')[0];
  if(route.startsWith('/api/')){
@@ -16,6 +17,11 @@ const server=createServer(async(req,res)=>{
    let body='';for await(const chunk of req)body+=chunk;
    const events=JSON.parse(body).events;sent.push(...events);
    return res.end(JSON.stringify({results:events.map(e=>({clientEventId:e.clientEventId,status:'merged'}))}));
+  }
+  if(route.endsWith('/device-health')) {
+   let body='';for await(const chunk of req)body+=chunk;
+   healthReports.push(JSON.parse(body));
+   return res.end(JSON.stringify({ok:true}));
   }
   if(route.endsWith('/settings'))return res.end(JSON.stringify({kiosk_offline_mode:'true'}));
   res.statusCode=503;return res.end('{}');
@@ -36,6 +42,8 @@ page.on('pageerror',e=>console.log(e.message));
 await page.addInitScript(()=>localStorage.setItem('fams_kiosk_token','fams-kiosk-1.test'));
 try{
  await page.goto('http://127.0.0.1:'+server.address().port+'/kiosk');
+ await page.waitForFunction(() => performance.getEntriesByType('resource').some(e => e.name.includes('/api/device-health')));
+ assert.equal(healthReports[0]?.pendingQueueSize, 0);
  await page.evaluate(async()=>await navigator.serviceWorker.ready.then(()=>true));
  await context.setOffline(true);
  await page.reload();
