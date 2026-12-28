@@ -8,6 +8,7 @@ import { liveStatus, logPunch, recentEvents, syncPunches, workerToday, type Punc
 
 const router = Router();
 
+
 function actorOf(req: Request): PunchActor {
   const user = (req as any).user;
   return { id: user?.id, username: user?.username, role: user?.role, ipAddress: getIp(req) };

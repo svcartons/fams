@@ -250,6 +250,8 @@ model PayrollExport {
   site               String    @default("main")
   calculationVersion String    @default("v1")
   calculationHash    String?
+  reportSnapshot     String?
+  csvContent         String?
   finalizedAt        DateTime?
   finalizedBy        String?
 }
@@ -295,6 +297,7 @@ model Company {
   logins            Login[]
   users             User[]
   workers           Worker[]
+  punchHistory      PunchHistory[]
   attendanceEvents  AttendanceEvent[]
   punchSnapshots    PunchSnapshot[]
   dailyOverrides    DailyOverride[]
@@ -416,4 +419,18 @@ model FestivalAnswer {
 
   @@unique([planId, workerId])
   @@index([workerId])
+}
+
+model PunchHistory {
+  id            String   @id @default(dbgenerated("gen_random_uuid()::text"))
+  companyId     Int      @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company       Company  @relation(fields: [companyId], references: [id])
+  eventId       String
+  clientEventId String?
+  operation     String
+  data          Json
+  recordedAt    DateTime @default(now())
+
+  @@index([companyId, clientEventId, operation])
+  @@index([companyId, eventId])
 }

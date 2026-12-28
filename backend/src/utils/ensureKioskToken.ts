@@ -1,7 +1,7 @@
 import crypto from 'crypto';
-import prisma, { settingKey } from '../db';
+import prisma, { companyId, settingKey } from '../db';
 import { companyKey } from '../core/tenant';
-import { clearSettingsCache } from './settingsCache';
+import { clearSettingsCache, getSavedSettings } from './settingsCache';
 
 /** Fixed token shipped by older versions; any install still using it is rotated. */
 const LEGACY_FIXED_TOKEN = 'fams-kiosk-secure-device-token';
@@ -17,16 +17,27 @@ export function newKioskToken(company = companyKey()): string {
  * creating one when missing, blank, or still the old fixed value.
  */
 export async function ensureKioskTokenSetting(): Promise<string> {
-  const existing = (await prisma.systemSetting.findUnique({ where: settingKey('sec_kiosk_token') }))?.value?.trim();
-  if (existing && existing !== LEGACY_FIXED_TOKEN) return existing;
+  const saved = (row: { value: string } | null) => {
+    const value = row?.value.trim();
+    return value && value !== LEGACY_FIXED_TOKEN ? value : null;
+  };
+  const where = settingKey('sec_kiosk_token');
+  const existing = saved(await prisma.systemSetting.findUnique({ where }));
+  if (existing) {
+    await getSavedSettings();
+    return existing;
+  }
 
-  const token = newKioskToken();
-  await prisma.systemSetting.upsert({
-    where: settingKey('sec_kiosk_token'),
-    update: { value: token },
-    create: { key: 'sec_kiosk_token', value: token },
+  const result = await prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`kiosk-token:${companyId()}`}))`;
+    const made = saved(await tx.systemSetting.findUnique({ where }));
+    if (made) return { token: made, created: false };
+    const token = newKioskToken();
+    await tx.systemSetting.upsert({ where, update: { value: token }, create: { key: 'sec_kiosk_token', value: token } });
+    return { token, created: true };
   });
-  clearSettingsCache();
-  console.log('[Kiosk] Generated a new kiosk token');
-  return token;
+  if (result.created) clearSettingsCache();
+  await getSavedSettings();
+  if (result.created) console.log('[Kiosk] Generated a new kiosk token');
+  return result.token;
 }

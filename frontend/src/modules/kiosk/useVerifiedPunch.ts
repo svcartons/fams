@@ -5,7 +5,7 @@
 import { useCallback, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import type * as faceapi from 'face-api.js';
 import { logAttendance, reportLivenessFailed } from './api';
-import { enqueueOfflinePunch } from './offlineQueue';
+import { enqueueOfflinePunch, makeId, removeQueuedByClientEventIds } from './offlineQueue';
 import { isAuthFailure, type KioskStatus } from './rules';
 import type { KioskRuntimeSettings } from './settings';
 import { recordPunch, type PunchDeps, type PunchEvidence } from './punch';
@@ -25,6 +25,7 @@ function sleep(ms: number): Promise<void> {
 const punchDeps: PunchDeps = {
   post: logAttendance,
   enqueue: enqueueOfflinePunch,
+  remove: removeQueuedByClientEventIds,
   isOnline: () => navigator.onLine,
   wait: sleep,
 };
@@ -96,7 +97,7 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
             eventType: 'auto',
             method: 'face',
             confidence: Math.round((1 - distance) * 100),
-            clientEventId: globalThis.crypto?.randomUUID?.() || `kiosk-${Date.now()}`,
+            clientEventId: makeId(),
             occurredAt: new Date().toISOString(),
             ...evidence,
           },
@@ -114,7 +115,7 @@ export function useVerifiedPunch(opts: VerifiedPunchOptions) {
           outcome.kind === 'duplicate'
             ? 'This scan was already recorded'
             : outcome.kind === 'offline'
-              ? 'Saved on this device and waiting to sync'
+              ? (outcome.queuedLocally ? 'Saved on this device and waiting to sync' : 'Queued by the server')
               : outcome.message
         );
         o().resumeAfter(4000);

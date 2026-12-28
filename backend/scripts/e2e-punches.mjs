@@ -35,7 +35,7 @@ const base = early
   : Date.now();
 const ago = (min) => new Date(base - min * 60_000).toISOString();
 
-const server = spawn('node', ['dist/index.js'], { env: { ...process.env, PORT: String(PORT), NODE_ENV: 'development' }, stdio: 'ignore' });
+const server = spawn('node', ['dist/index.js'], { env: { ...process.env, PORT: String(PORT), NODE_ENV: 'development' }, stdio: ['ignore', 'ignore', 'inherit'] });
 try {
   for (let i = 0; ; i++) {
     if (await fetch(`${U}/health`).then((r) => r.ok).catch(() => false)) break;
@@ -50,8 +50,15 @@ try {
     });
     return { status: r.status, body: await r.json().catch(() => null) };
   };
-  const kiosk = (await call('/settings/kiosk-bootstrap')).body.token;
+  await db.systemSetting.deleteMany({ where: { key: 'sec_kiosk_token' } });
+  const starts = await Promise.all(Array.from({ length: 8 }, () => call('/settings/kiosk-bootstrap')));
+  for (const response of starts) assert.equal(response.status, 200, response.body?.error);
+  const bootstrap = starts[0]; const kiosk = bootstrap.body.token;
+  assert.ok(starts.every(response => response.body.token === kiosk), 'concurrent first starts must share one token');
   assert.ok(kiosk, 'kiosk token');
+  await db.user.upsert({ where: { username: 'e2e-admin' }, update: {}, create: {
+    id: 'e2e-admin', username: 'e2e-admin', name: 'Test admin', role: 'admin',
+  } });
   const admin = jwt.sign({ id: 'e2e-admin', username: 'e2e-admin', role: 'admin' }, process.env.JWT_SECRET, { expiresIn: '5m' });
   const punch = (extra) => call('/attendance', { token: kiosk, body: { employeeCode: 'P1', eventType: 'auto', method: 'face', confidence: 90, ...extra } });
 
@@ -89,6 +96,16 @@ try {
   const byIndex = [...synced.body.results].sort((a, b) => a.index - b.index).map((r) => r.status);
   assert.deepEqual(byIndex, ['merged', 'skipped', 'rejected']);
   assert.equal(synced.body.rejected, 1);
+
+  assert.equal((await punch({ employeeCode: 'P3', clientEventId: id })).status, 409);
+  assert.equal((await punch({ employeeCode: 'P3', clientEventId: id, occurredAt: ago(55) })).status, 409,
+    'a nearby punch must not hide a cross-worker ID conflict');
+  const conflict = await bulk([{ ...queued('P3', 'auto', 20, 3), clientEventId: id }]);
+  assert.equal(conflict.body.results[0].status, 'rejected');
+  const race = { employeeCode: 'P1', clientEventId: id + '-race', occurredAt: ago(5) };
+  const concurrent = await Promise.all([punch(race), punch(race)]);
+  assert.deepEqual(concurrent.map(r => r.status).sort(), [200, 201]);
+  assert.equal(await db.attendanceEvent.count({ where: { clientEventId: race.clientEventId } }), 1);
 
   // Offline sync refuses a repeat just as the live route does
   const repeat = await bulk([queued('P4', 'checked-in', 15, 4), queued('P4', 'checked-in', 10, 5)]);
@@ -196,6 +213,7 @@ try {
   const added = await db.attendanceEvent.findFirst({ where: { workerId: p10.id, method: 'manual' } });
   assert.deepEqual([added.shiftStart, added.shiftEnd], ['20:00', '04:00']);
 
+  assert.equal((await bulk([{ ...queued('P1', 'checked-in', 12, 'manual'), method: 'manual' }])).body.results[0].status, 'rejected');
   console.log('punches e2e passed');
 } finally {
   server.kill();

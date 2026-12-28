@@ -3,6 +3,7 @@ const SESSION_TOKEN_KEY = 'fams_session_token';
 
 type FetchJsonOptions = RequestInit & {
   redirectOnUnauthorized?: boolean;
+  timeoutMs?: number;
 };
 
 export function getStoredSessionToken(): string | null {
@@ -43,8 +44,9 @@ async function fetchJson<T>(endpoint: string, options?: FetchJsonOptions): Promi
     }
   }
 
-  const { redirectOnUnauthorized = true, ...requestOptions } = options ?? {};
+  const { redirectOnUnauthorized = true, timeoutMs = 15_000, ...requestOptions } = options ?? {};
   const response = await fetch(`${API_BASE}${endpoint}`, {
+    ...(onKiosk && typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
     ...requestOptions,
     credentials: 'include',
     headers,
@@ -298,6 +300,7 @@ export const bulkSyncAttendance = (events: BulkSyncEvent[]) =>
     body: JSON.stringify({ events }),
   });
 
+
 // BUG-15: lastEvent is now an ISO string returned from the server;
 // format it on the client side to respect the user's timezone.
 export interface LiveWorker {
@@ -466,6 +469,8 @@ export const getMonthSummary = (month?: string) =>
   fetchJson<MonthSummaryData>(`/report/month-summary${month ? `?month=${month}` : ''}`);
 
 export interface WorkerSummary {
+  finalized?: boolean;
+  warning?: string | null;
   employeeCode: string;
   name: string;
   month: string;
@@ -653,6 +658,7 @@ export interface SalaryReportData {
   /** Days in the period, up to today, that are not a weekly off or holiday */
   workingDays?: number;
   finalized?: boolean;
+  warning?: string | null;
   finalizedAt?: string | null;
   finalizedExportId?: string | null;
   records: SalaryRecord[];
@@ -852,7 +858,7 @@ export interface PayrollExportRecord {
   totalNet?: number;
 }
 
-export const getSettings = () => fetchJson<SystemSettings>('/settings');
+export const getSettings = () => fetchJson<SystemSettings>('/settings', { timeoutMs: 45_000 });
 
 export type NetworkAddress = { address: string; network: string | null; at?: string };
 export const getNetworks = () =>
@@ -938,6 +944,7 @@ export const deleteShift = (id: string) =>
 
 
 export type ReviewPending = {
+  monthClosed: boolean;
   eventId: string;
   workerId: string;
   workerName: string;

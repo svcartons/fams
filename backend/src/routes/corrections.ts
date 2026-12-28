@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import prisma, { workerCode } from '../db';
 import { getIp } from '../utils/helpers';
 import { Prisma } from '@prisma/client';
+import { assertWorkDateEditable } from '../utils/salaryPeriod';
 import { checkCorrection, checkoutProblem, checkoutState, resolveForgottenFlag, withWorkerLock } from '../modules/punches';
 import { mayApproveCorrections } from '../utils/correctionPermission';
 import { requireUser } from '../middleware/authMiddleware';
@@ -28,6 +29,7 @@ async function applyCorrection(
   const place = checked ?? (await checkCorrection(existing.workerId, existing.eventType, eventTimestamp, tx));
   if (!place.ok) return { ok: false as const, error: place.error };
 
+  await assertWorkDateEditable(place.workDate, tx);
   const appliedEvent = await tx.attendanceEvent.create({
     data: {
       workerId: existing.workerId,
@@ -63,7 +65,7 @@ async function applyCorrection(
       actor: actor?.username || 'Unknown',
       action: 'Correction Approved',
       target: `${existing.worker.name} (${existing.worker.employeeCode})`,
-      details: `Approved ${existing.eventType} manual correction (requested by ${existing.requestedBy}). Attendance record injected.`,
+      details: `Approved ${existing.eventType} manual correction (requested by ${existing.requestedBy}). Attendance recorded.`,
       ipAddress: getIp(req),
     },
   });
@@ -176,6 +178,7 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
       const place = await checkCorrection(worker.id, eventType, at, tx);
       if (!place.ok) return { status: 400, body: { error: place.error } };
 
+      if (applyNow) await assertWorkDateEditable(place.workDate, tx);
       const correction = await create(tx);
       await logRequest(tx);
       if (!applyNow) return { status: 201, body: correction };
@@ -185,6 +188,9 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
     if ('applied' in result && result.applied) announce(result.applied.correction, result.applied.at);
     res.status(result.status).json(result.body);
   } catch (err) {
+    if (err instanceof Error && 'code' in err && err.code === 'PAYROLL_FINALIZED') {
+      return res.status(409).json({ code: err.code, error: err.message });
+    }
     logger.error('correction not submitted', { message: (err as Error)?.message });
     res.status(500).json({ error: 'Failed to submit correction' });
   }
@@ -221,6 +227,9 @@ router.patch('/:id/approve', async (req: Request, res: Response) => {
 
     res.json(applied.correction);
   } catch (err) {
+    if (err instanceof Error && 'code' in err && err.code === 'PAYROLL_FINALIZED') {
+      return res.status(409).json({ code: err.code, error: err.message });
+    }
     console.error(err);
     res.status(500).json({ error: 'Failed to approve correction' });
   }
@@ -247,26 +256,21 @@ router.patch('/:id/reject', async (req: Request, res: Response) => {
       return res.status(400).json({ error: `Correction is already ${existing.status}` });
     }
 
-    const correction = await prisma.manualCorrection.update({
-      where: { id: String(req.params.id) },
-      data: { 
-        status: 'rejected',
-        approverId: (req as any).user?.id,
-        decidedAt: new Date(),
-      },
-      include: { worker: true },
-    }) as any;
-
-    await prisma.auditLog.create({
-      data: {
-        actor: username,
-        action: 'Correction Rejected',
-        target: `${correction.worker.name} (${correction.worker.employeeCode})`,
+    const correction = await withWorkerLock(existing.workerId, async tx => {
+      const decision = await tx.manualCorrection.updateMany({
+        where: { id: existing.id, status: 'pending' },
+        data: { status: 'rejected', approverId: (req as any).user?.id, decidedAt: new Date() },
+      });
+      if (decision.count !== 1) return null;
+      await writeAuditLog({
+        actor: username, action: 'Correction Rejected',
+        target: `${existing.worker.name} (${existing.worker.employeeCode})`,
         details: `Rejected manual correction: ${existing.reason} (requested by ${existing.requestedBy})`,
         ipAddress: getIp(req),
-      },
+      }, tx);
+      return tx.manualCorrection.findUnique({ where: { id: existing.id }, include: { worker: true } });
     });
-
+    if (!correction) return res.status(409).json({ error: 'This correction is no longer pending' });
     res.json(correction);
   } catch (err) {
     res.status(500).json({ error: 'Failed to reject correction' });

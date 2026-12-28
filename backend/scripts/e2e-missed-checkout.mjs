@@ -110,6 +110,25 @@ try {
   assert.equal(await checkouts(three), 0);
   assert.equal((await add(three, at('05:00', 1), admin, true)).status, 409);
 
+  // The night shift belongs to the previous work date, even after midnight.
+  const closed = await db.payrollExport.create({ data: {
+    period: day + '_to_' + day, status: 'finalized', finalizedAt: new Date(), format: 'CSV', workerCount: 3,
+  } });
+  const pending = await db.manualCorrection.findFirstOrThrow({ where: { workerId: three.w.id } });
+  const approval = await call('/corrections/' + pending.id + '/approve', admin, undefined, 'PATCH');
+  assert.equal(approval.status, 409);
+  assert.equal(approval.body.code, 'PAYROLL_FINALIZED');
+  assert.equal(await checkouts(three), 0);
+  assert.equal((await db.manualCorrection.findUniqueOrThrow({ where: { id: pending.id } })).status, 'pending');
+  assert.equal((await add(one, at('05:00', 1), admin, true)).status, 409);
+  assert.equal(await db.manualCorrection.count({ where: { workerId: one.w.id } }), 0);
+  const closedCard = await card(three.e.id);
+  assert.equal(closedCard.monthClosed, true);
+  assert.equal(closedCard.missingCheckout, true);
+  assert.equal((await accept(three.e.id)).status, 200);
+  assert.equal((await db.attendanceEvent.findUniqueOrThrow({ where: { id: three.e.id } })).reviewStatus, 'accepted');
+  await db.payrollExport.update({ where: { id: closed.id }, data: { status: 'void' } });
+
   // An admin saves and applies in one step, once
   const saved = await add(one, at('05:00', 1), admin, true);
   assert.equal(saved.status, 201, JSON.stringify(saved.body));

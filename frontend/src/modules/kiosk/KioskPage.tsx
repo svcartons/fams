@@ -44,6 +44,10 @@ export function KioskPage() {
   const faceMatcherRef = useRef<faceapi.FaceMatcher | null>(null);
   const nameByCodeRef = useRef<Map<string, string>>(new Map());
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startupRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pairRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pairingResolvedRef = useRef(false);
+  const startScannerRef = useRef<() => Promise<void>>(async () => {});
   const statusRef = useRef<KioskStatus>('loading');
   const initStartedRef = useRef(false);
 
@@ -72,13 +76,16 @@ export function KioskPage() {
   useEffect(
     () => () => {
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+      if (startupRetryRef.current) clearTimeout(startupRetryRef.current);
+      if (pairRetryRef.current) clearTimeout(pairRetryRef.current);
     },
     []
   );
 
-  const { online, pendingCount, heldCount, rejected, refreshPendingCount, sync: syncOfflineQueue } = useOfflineSync({
-    enabled: runtime.offlineMode,
-    polling: ['scanning', 'challenge', 'sleeping', 'processing', 'success', 'question', 'offline', 'duplicate', 'scan_failed'].includes(status),
+  const { online, queueError, checkedQueue, pendingCount, heldCount, rejected, refreshPendingCount, sync: syncOfflineQueue } = useOfflineSync({
+    // Previously saved punches must sync even while settings or the scanner are unavailable.
+    enabled: true,
+    polling: ['error', 'empty_roster', 'scanning', 'challenge', 'sleeping', 'processing', 'success', 'question', 'offline', 'duplicate', 'scan_failed'].includes(status),
     onAuthFailure: () => forceRePair(REVOKED),
   });
 
@@ -173,7 +180,7 @@ export function KioskPage() {
   const resumeAfter = useCallback(
     (ms: number) => {
       scheduleReset(() => {
-        if (!['success', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(statusRef.current)) return;
+        if (!['success', 'question', 'offline', 'duplicate', 'multiface', 'scan_failed'].includes(statusRef.current)) return;
         setStatus('scanning');
         setMessage('Face the camera');
       }, ms);
@@ -190,6 +197,7 @@ export function KioskPage() {
   }, []);
 
   const startScanner = useCallback(async () => {
+    if (startupRetryRef.current) clearTimeout(startupRetryRef.current);
     setStatus('loading');
     setMessage('Starting scanner…');
     setPairError(null);
@@ -198,12 +206,14 @@ export function KioskPage() {
       let settings: Partial<SystemSettings>;
       try {
         settings = await getSettings();
+        if (settings.kiosk_offline_mode === 'true') void navigator.storage?.persist?.().catch(() => false);
       } catch (err) {
         if (isAuthFailure(err)) {
           forceRePair(REVOKED);
           return;
         }
-        settings = { ai_threshold: '0.55', ai_multiface_alert: 'true' };
+        await refreshPendingCount();
+        throw new Error('Scanner settings unavailable. Ask a supervisor to use New correction while the scanner reconnects.');
       }
 
       ensureKioskToken(settings.sec_kiosk_token);
@@ -244,22 +254,42 @@ export function KioskPage() {
       console.error(err);
       reportError(err instanceof Error ? new Error(err.message) : err);
       setStatus('error');
-      setMessage(err instanceof Error ? err.message : 'Could not start scanner. Check network and model files.');
+      setMessage(`${err instanceof Error ? err.message : 'Could not start scanner.'} Retrying automatically…`);
+      startupRetryRef.current = setTimeout(() => void startScannerRef.current(), 5_000);
     }
   }, [applyRoster, forceRePair, refreshPendingCount, syncOfflineQueue]);
+  startScannerRef.current = startScanner;
+
+  const pairedByAdmin = useCallback(async () => {
+    pairingResolvedRef.current = true;
+    if (pairRetryRef.current) clearTimeout(pairRetryRef.current);
+    pairRetryRef.current = null;
+    await startScanner();
+  }, [startScanner]);
+
+  const adminUnlockStarted = useCallback(() => {
+    pairingResolvedRef.current = true;
+    if (pairRetryRef.current) clearTimeout(pairRetryRef.current);
+    pairRetryRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (initStartedRef.current) return;
     initStartedRef.current = true;
+    let cancelled = false;
 
     const initialize = async () => {
+      if (cancelled || pairingResolvedRef.current) return;
       try {
         if (ensureKioskToken()) {
+          pairingResolvedRef.current = true;
           await startScanner();
           return;
         }
         const boot = await bootstrapKioskToken();
+        if (cancelled || pairingResolvedRef.current) return;
         if (boot.ok) {
+          pairingResolvedRef.current = true;
           await startScanner();
           return;
         }
@@ -270,7 +300,9 @@ export function KioskPage() {
         } else if (boot.reason === 'network') {
           setPairError('Could not reach the server to auto-pair. Check network, then unlock with Google.');
         }
+        if (boot.reason !== 'forbidden' && !cancelled) pairRetryRef.current = setTimeout(() => void initialize(), 5_000);
       } catch (err) {
+        if (cancelled || pairingResolvedRef.current) return;
         console.error(err);
         setStatus('pairing');
         setMessage('An administrator must unlock this device');
@@ -278,6 +310,7 @@ export function KioskPage() {
       }
     };
     void initialize();
+    return () => { cancelled = true; if (pairRetryRef.current) clearTimeout(pairRetryRef.current); pairRetryRef.current = null; };
   }, [startScanner]);
 
   // Own the camera while scanning or showing a result over the video
@@ -329,10 +362,10 @@ export function KioskPage() {
     [stopCameraAndScan]
   );
 
-  const chrome = <KioskChrome clock={clock} online={online} pendingCount={pendingCount} heldCount={heldCount} rejected={rejected} />;
+  const chrome = <KioskChrome clock={clock} online={online} queueError={queueError} onChecked={checkedQueue} pendingCount={pendingCount} heldCount={heldCount} rejected={rejected} />;
 
   if (status === 'pairing') {
-    return <PairingScreen pairError={pairError} setPairError={setPairError} onPaired={startScanner} />;
+    return <PairingScreen pairError={pairError} setPairError={setPairError} onUnlockStarted={adminUnlockStarted} onPaired={pairedByAdmin} />;
   }
 
   if (status === 'loading' || status === 'error' || status === 'empty_roster') {

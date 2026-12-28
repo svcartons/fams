@@ -11,7 +11,7 @@ import { createGunzip } from 'zlib';
 export const BACKUP_TABLES = [
   'Shift', 'Worker', 'User', 'MobileTerminal', 'AttendanceEvent', 'DailyOverride', 'LeaveDay', 'ManualCorrection',
   'AuditLog', 'SystemSetting', 'PayrollExport', 'Advance', 'AdvanceRepayment', 'AdvanceAgreement',
-  'FestivalPlan', 'FestivalAnswer',
+  'FestivalPlan', 'FestivalAnswer', 'PunchHistory',
 ] as const;
 export const LEFT_OUT = ['PunchSnapshot'];
 

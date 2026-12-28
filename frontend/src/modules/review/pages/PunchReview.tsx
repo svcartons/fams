@@ -28,6 +28,7 @@ const REASONS: Record<string, string> = {
   out_of_order: 'Arrived out of order',
   old_time: 'Old punch time, check the tablet clock',
   unclear_checkout: 'Check-out close to the next shift',
+  month_closed: 'Arrived after payroll was finalized',
 };
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -64,7 +65,7 @@ const toField = (iso: string) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
-function PendingCard({ punch, busy, canApply, error: cardError, onAccept, onReject, onCheckout }: {
+export function PendingCard({ punch, busy, canApply, error: cardError, onAccept, onReject, onCheckout }: {
   punch: ReviewPending;
   busy: boolean;
   canApply: boolean;
@@ -75,10 +76,11 @@ function PendingCard({ punch, busy, canApply, error: cardError, onAccept, onReje
 }) {
   const [leftAt, setLeftAt] = useState(() => (punch.shiftEndsAt ? toField(punch.shiftEndsAt) : ''));
   const missing = punch.missingCheckout;
-  const waiting = missing && punch.checkoutPending;
-  const needsTime = missing && !punch.checkoutPending;
+  const waiting = missing && punch.checkoutPending && !punch.monthClosed;
+  const needsTime = missing && !punch.checkoutPending && !punch.monthClosed;
   // Reasons Accept can settle while the check-out is still missing
   const otherReasons = punch.reasons.some((r) => r !== 'no_checkout' && r !== 'liveness_off');
+  const canReject = !punch.monthClosed || (!missing && punch.reasons.includes('month_closed'));
 
   return (
     <article className="fams-card p-4 flex flex-col gap-3">
@@ -99,6 +101,8 @@ function PendingCard({ punch, busy, canApply, error: cardError, onAccept, onReje
           {punch.device ? ` · ${punch.device}` : ''}
         </p>
         <p className="text-[12px] text-[var(--warning)] font-medium mt-1">{punch.reasons.map((r) => REASONS[r] ?? r).join(' · ')}</p>
+        {punch.monthClosed && <p className="text-[12px] text-[var(--muted)] mt-1">Payroll for this period is finalized. Accepting this punch does not add pay. To change pay, contact the owner.</p>}
+        {missing && punch.monthClosed && <p className="text-[12px] text-[var(--muted)] mt-1">This missing check-out can be settled by accepting the card.</p>}
         {punch.reasons.includes('unclear_checkout') && (
           <p className="text-[12px] text-[var(--muted)] mt-1">
             If this was really the next day's arrival, set both days' hours in the salary calculator, then accept.
@@ -137,14 +141,14 @@ function PendingCard({ punch, busy, canApply, error: cardError, onAccept, onReje
         </form>
       )}
       <div className="flex gap-2">
-        {(!missing || otherReasons) && (
+        {(!missing || otherReasons || punch.monthClosed) && (
           <button type="button" className={`fams-btn flex-1 ${missing ? 'fams-btn-outline' : 'fams-btn-primary'}`} disabled={busy} onClick={onAccept}>
-            <Check className="w-4 h-4" /> {missing ? 'Accept other flags' : 'Accept'}
+            <Check className="w-4 h-4" /> {missing && !punch.monthClosed ? 'Accept other flags' : 'Accept'}
           </button>
         )}
-        <button type="button" className="fams-btn fams-btn-ghost flex-1 text-[var(--danger)]" disabled={busy} onClick={onReject}>
+        {canReject && <button type="button" className="fams-btn fams-btn-ghost flex-1 text-[var(--danger)]" disabled={busy} onClick={onReject}>
           <X className="w-4 h-4" /> {missing ? 'Reject check-in' : 'Reject'}
-        </button>
+        </button>}
       </div>
     </article>
   );
@@ -242,7 +246,7 @@ export function PunchReview() {
               canApply={canApply}
               error={failed?.id === p.eventId ? failed.message : null}
               onCheckout={(leftAt) => void addCheckout(p, leftAt)}
-              onAccept={() => void decide(p, () => acceptPunch(p.eventId), p.missingCheckout ? 'Other flags accepted' : 'Punch accepted')}
+              onAccept={() => void decide(p, () => acceptPunch(p.eventId), p.missingCheckout && !p.monthClosed ? 'Other flags accepted' : 'Punch accepted')}
               onReject={() => {
                 setReason('');
                 setRejecting(p);
@@ -293,7 +297,7 @@ export function PunchReview() {
           }
         >
           <p className="text-[13px] text-[var(--muted)] mb-3">
-            This removes the {when(rejecting.timestamp)} punch from attendance. If the day then looks unbalanced, fix it under Corrections.
+            This removes the {when(rejecting.timestamp)} punch from attendance. {rejecting.monthClosed ? 'Finalized pay stays unchanged.' : 'If the day then looks unbalanced, fix it under Corrections.'}
           </p>
           <FormField label="Reason">
             <FormTextarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />

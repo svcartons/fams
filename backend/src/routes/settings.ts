@@ -1,15 +1,15 @@
 import { logger } from '../utils/logger';
 import { Router, Request, Response } from 'express';
-import prisma, { settingKey } from '../db';
+import prisma, { settingKey, companyId } from '../db';
 import { forgetPlan } from '../modules/festival';
 import { authenticateToken, getRequestToken, mustSetUpTwoStep, requireAdmin, tokensMatch } from '../middleware/authMiddleware';
 import { sendWebhookNotification } from '../utils/notifications';
-import { clearSettingsCache, getSettingsMap } from '../utils/settingsCache';
+import { getSettingsMap, updateSavedSettings } from '../utils/settingsCache';
 import { mergeSettings } from '../utils/settingsDefaults';
 import { networkAllowed, networkOf, networksProblem } from '../utils/networks';
 import { tabletAddresses } from '../modules/punches';
 import { generatePayrollExportFile, getExportsDir } from '../utils/maintenance';
-import { recordAdvanceRepayments } from '../utils/salaryPeriod';
+import { recordAdvanceRepayments, parsePeriodLabelBounds } from '../utils/salaryPeriod';
 import { verifySession } from '../core/session';
 import { hasDatabase, isMultiCompany } from '../core/tenant';
 import { ensureKioskTokenSetting, newKioskToken } from '../utils/ensureKioskToken';
@@ -19,6 +19,10 @@ import * as path from 'path';
 import crypto from 'crypto';
 
 const router = Router();
+const exportMetadata = {
+  id: true, period: true, generatedAt: true, format: true, workerCount: true, status: true,
+  filename: true, site: true, calculationVersion: true, calculationHash: true, finalizedAt: true, finalizedBy: true,
+} as const;
 
 // GET /api/settings — returns all settings merged with defaults
 router.get('/', async (req: Request, res: Response) => {
@@ -92,7 +96,7 @@ router.put('/', authenticateToken, async (req: Request, res: Response) => {
       });
     }
 
-    clearSettingsCache();
+    updateSavedSettings(Object.fromEntries(Object.entries(body).map(([key, value]) => [key, String(value)])));
 
     res.json({ message: 'Settings saved successfully' });
   } catch (err: any) {
@@ -239,7 +243,8 @@ router.get('/payroll-exports', authenticateToken, async (req: Request, res: Resp
         return res.status(403).json({ error: 'Payroll export restricted to administrators.' });
       }
     }
-    let exports = await prisma.payrollExport.findMany({
+    const exports = await prisma.payrollExport.findMany({
+      select: exportMetadata,
       orderBy: { generatedAt: 'desc' },
     });
 
@@ -262,56 +267,52 @@ router.post('/payroll-exports', authenticateToken, async (req: Request, res: Res
     const { period, format, month, from, to, finalize } = req.body || {};
     const shouldFinalize = finalize !== false;
 
-    const generated = await generatePayrollExportFile({
-      period: period ? String(period) : undefined,
-      month: month ? String(month) : undefined,
-      from: from ? String(from) : undefined,
-      to: to ? String(to) : undefined,
-      format: format ? String(format) : 'csv',
-    });
-    const calculationHash = crypto.createHash('sha256').update(fs.readFileSync(generated.filepath)).digest('hex');
-    const workerCount = generated.workerCount;
-    const periodLabel = generated.periodLabel;
-
-    // Void prior finalized exports for the same period label when re-finalizing
-    if (shouldFinalize) {
-      await recordAdvanceRepayments(periodLabel, generated.to, generated.report.records);
-
-      await prisma.payrollExport.updateMany({
-        where: {
-          period: periodLabel,
-          finalizedAt: { not: null },
-          status: { not: 'void' },
-        },
-        data: { status: 'superseded' },
-      });
-    }
-
-    const newExport = await prisma.payrollExport.create({
-      data: {
-        period: periodLabel,
-        format: 'CSV',
-        workerCount,
-        status: shouldFinalize ? 'finalized' : 'draft',
-        filename: generated.filename,
-        site: 'main',
-        calculationVersion: 'v2-workdate',
-        calculationHash,
-        finalizedAt: shouldFinalize ? new Date() : null,
-        finalizedBy: shouldFinalize ? ((req as any).user?.id || (req as any).user?.username || null) : null,
-      },
-    });
-
     const actor = (req as any).user?.username || 'Admin';
-    await prisma.auditLog.create({
-      data: {
-        actor,
-        action: shouldFinalize ? 'Payroll Finalized' : 'Payroll Exported',
-        target: periodLabel,
-        details: `Generated CSV payroll for ${workerCount} workers (${generated.from} → ${generated.to}). Incomplete days: ${generated.report.incompleteDayCount}.`,
+    const result = await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(71861, ${companyId()}::int)`;
+      const generated = await generatePayrollExportFile({ period, month, from, to, format }, tx);
+      const { periodLabel, workerCount, report, csv } = generated;
+      if (generated.from > generated.to) return { error: 'Invalid payroll range' };
+      const closed = await tx.payrollExport.findMany({
+        where: { status: 'finalized', finalizedAt: { not: null } }, select: exportMetadata,
+      });
+      for (const row of closed) {
+        const bounds = parsePeriodLabelBounds(row.period);
+        if (!bounds || bounds.to < generated.from || bounds.from > generated.to) continue;
+        if (row.period === periodLabel && shouldFinalize) return { existing: row };
+        return { error: 'This range overlaps finalized payroll. Use the original export.' };
+      }
+      if (shouldFinalize) await recordAdvanceRepayments(periodLabel, generated.to, report.records, tx);
+      const entry = await tx.payrollExport.create({
+        data: {
+          period: periodLabel, format: 'CSV', workerCount, status: shouldFinalize ? 'finalized' : 'draft',
+          filename: generated.filename, site: 'main', calculationVersion: 'v3-frozen',
+          calculationHash: crypto.createHash('sha256').update(csv).digest('hex'),
+          reportSnapshot: JSON.stringify(report), csvContent: csv,
+          finalizedAt: shouldFinalize ? new Date() : null,
+          finalizedBy: shouldFinalize ? ((req as any).user?.id || actor) : null,
+        }, select: exportMetadata,
+      });
+      await tx.auditLog.create({ data: {
+        actor, action: shouldFinalize ? 'Payroll Finalized' : 'Payroll Exported', target: periodLabel,
+        details: `Generated CSV payroll for ${workerCount} workers (${generated.from} → ${generated.to}). Incomplete days: ${report.incompleteDayCount}.`,
         ipAddress: getIp(req),
-      },
-    });
+      } });
+      return { generated, entry };
+    }, { timeout: 30_000 });
+    if (result.error) return res.status(409).json({ error: result.error });
+    if (result.existing) return res.json(result.existing);
+    if (!result.generated) throw new Error('Missing export');
+    const { generated, entry: newExport } = result;
+    const { periodLabel, workerCount } = generated;
+    // The database holds the committed originals even if this disk is unavailable.
+    try {
+      await fs.promises.mkdir(getExportsDir(), { recursive: true });
+      await fs.promises.writeFile(generated.filepath, generated.csv, { mode: 0o600 });
+      await fs.promises.writeFile(generated.snapshotPath, JSON.stringify(generated.report), { mode: 0o600 });
+    } catch {
+      logger.error('Payroll disk copy failed', { exportId: newExport.id });
+    }
 
     sendWebhookNotification(
       'notif_payroll_ready',
@@ -337,32 +338,21 @@ router.post('/payroll-exports/:id/unfinalize', authenticateToken, async (req: Re
     if ((req as any).user?.role !== 'admin') {
       return res.status(403).json({ error: 'Only administrators can unfinalize payroll' });
     }
-    const exportRow = await prisma.payrollExport.findUnique({ where: { id: String(req.params.id) } });
-    if (!exportRow) return res.status(404).json({ error: 'Export not found' });
-
-    const updated = await prisma.payrollExport.update({
-      where: { id: exportRow.id },
-      data: { finalizedAt: null, finalizedBy: null, status: 'void' },
+    const updated = await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(71861, ${companyId()}::int)`;
+      const row = await tx.payrollExport.findUnique({ where: { id: String(req.params.id) }, select: exportMetadata });
+      if (!row || row.status !== 'finalized') return null;
+      const changed = await tx.payrollExport.update({
+        where: { id: row.id }, data: { finalizedAt: null, finalizedBy: null, status: 'void' }, select: exportMetadata,
+      });
+      await tx.advanceRepayment.deleteMany({ where: { period: row.period } });
+      await tx.auditLog.create({ data: {
+        actor: (req as any).user?.username || 'Admin', action: 'Payroll Unfinalized', target: row.period,
+        details: `Unlocked payroll export ${row.id} for period ${row.period}`, ipAddress: getIp(req),
+      } });
+      return changed;
     });
-
-    // The month is open again, so what it took back from advances is owed again
-    const stillFinalized = await prisma.payrollExport.findFirst({
-      where: { period: exportRow.period, finalizedAt: { not: null }, status: 'finalized' },
-    });
-    if (!stillFinalized) {
-      await prisma.advanceRepayment.deleteMany({ where: { period: exportRow.period } });
-    }
-
-    await prisma.auditLog.create({
-      data: {
-        actor: (req as any).user?.username || 'Admin',
-        action: 'Payroll Unfinalized',
-        target: exportRow.period,
-        details: `Unlocked payroll export ${exportRow.id} for period ${exportRow.period}`,
-        ipAddress: getIp(req),
-      },
-    });
-
+    if (!updated) return res.status(409).json({ error: 'No active finalized export found' });
     res.json(updated);
   } catch (err: any) {
     logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Failed to unfinalize payroll' });
@@ -390,7 +380,11 @@ router.get('/payroll-exports/:id/download', authenticateToken, async (req: Reque
     }
 
     const filepath = path.join(exportsDir, filename);
-    if (!fs.existsSync(filepath)) return res.status(404).json({ error: 'Export file not found on disk' });
+    if (exportRow.csvContent === null && !fs.existsSync(filepath)) return res.status(404).json({ error: 'Export file not found on disk' });
+    const contents = exportRow.csvContent ?? await fs.promises.readFile(filepath, 'utf8');
+    if (exportRow.calculationHash && crypto.createHash('sha256').update(contents).digest('hex') !== exportRow.calculationHash) {
+      return res.status(409).json({ error: 'Payroll file verification failed. Restore the original export.' });
+    }
 
     await prisma.auditLog.create({
       data: {
@@ -402,7 +396,7 @@ router.get('/payroll-exports/:id/download', authenticateToken, async (req: Reque
       },
     });
 
-    res.download(filepath, filename);
+    res.attachment(filename).send(contents);
   } catch (err: any) {
     logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Download failed' });
   }
@@ -421,7 +415,7 @@ router.post('/regenerate-kiosk-token', authenticateToken, async (req: Request, r
       update: { value: token },
       create: { key: 'sec_kiosk_token', value: token },
     });
-    clearSettingsCache();
+    updateSavedSettings({ sec_kiosk_token: token });
     res.json({ token });
   } catch (err: any) {
     logger.error('settings request failed', { message: err?.message }); res.status(500).json({ error: 'Request failed' });
@@ -478,6 +472,8 @@ router.post('/factory-reset', authenticateToken, async (req: Request, res: Respo
 
     // Use a transaction to safely delete all operational records
     await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(71861, ${companyId()}::int)`;
+      await tx.$executeRaw`SELECT set_config('app.restoring_company', ${String(companyId())}, true)`;
       await tx.punchSnapshot.deleteMany();
       await tx.attendanceEvent.deleteMany();
       await tx.dailyOverride.deleteMany();

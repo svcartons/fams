@@ -19,6 +19,7 @@ Object.assign(process.env, {
   DATABASE_URL: database.url, PORT: String(PORT), NODE_ENV: 'test', LOG_LEVEL: 'error', BREVO_API_KEY: '', SMTP_HOST: '', MULTI_COMPANY: 'true',
   JWT_SECRET: 'backup-test-secret-backup-test-secret', BIOMETRIC_ENCRYPTION_KEY: 'backup-test-key', OWNER_PASSWORD: 'owner-password-1',
 });
+const { encryptBiometric, decryptBiometric } = require('../dist/utils/biometricCrypto.js');
 const { BACKUP_TABLES, LEFT_OUT, unlock, readLines } = require('../dist/modules/backup/rules.js');
 const client = (url) => new PrismaClient({ datasources: { db: { url } } });
 const one = client(asCompany(database.url, 1));
@@ -72,13 +73,14 @@ try {
 
   // Rows in every table of company 1
   const { id: shiftId } = await one.shift.create({ data: { name: 'Day', startTime: '09:00', endTime: '17:00', capacity: 5 } });
-  for (const n of [1, 2]) await one.worker.create({ data: { id: `w${n}`, employeeCode: `W${n}`, name: `मज़दूर "${n}" \\ O'Neil`, department: 'Packing', dailyWage: 512.35, shiftId, faceDescriptor: 'enc:v1:x' } });
+  for (const n of [1, 2]) await one.worker.create({ data: { id: `w${n}`, employeeCode: `W${n}`, name: `मज़दूर "${n}" \\ O'Neil`, department: 'Packing', dailyWage: 512.35, shiftId, faceDescriptor: encryptBiometric('synthetic-test-template-' + n) } });
   await one.attendanceEvent.createMany({ data: Array.from({ length: 2345 }, (_, i) => ({ id: `e${i}`, workerId: 'w1', eventType: i % 2 ? 'checked-out' : 'checked-in', confidence: 91.25, timestamp: new Date(1766000000123 + i * 60000) })) });
   await one.punchSnapshot.create({ data: { id: 'p1', eventId: 'e1', workerId: 'w1', kind: 'punch', takenAt: new Date(), image: 'enc:v1:punchphoto' } });
   await one.dailyOverride.create({ data: { workerId: 'w1', date: '2026-12-01', hours: 7.5 } });
   await one.leaveDay.create({ data: { workerId: 'w1', date: '2026-12-02', size: 1, paid: 0.5, note: 'बुखार' } });
   await one.manualCorrection.create({ data: { workerId: 'w1', requestedBy: 'boss', reason: 'forgot' } });
-  await one.payrollExport.create({ data: { period: '2026-11', format: 'csv', workerCount: 2 } });
+  await one.payrollExport.create({ data: { period: '2025-11', format: 'csv', workerCount: 2, finalizedAt: new Date(), status: 'finalized',
+    reportSnapshot: '{"from":"2025-11-01","to":"2025-11-30","records":[]}', csvContent: 'synthetic payroll' } });
   await one.mobileTerminal.create({ data: { name: 'Gate', pairingCode: '123456' } });
   await one.advance.create({ data: { id: 'a1', workerId: 'w1', date: '2026-12-01', amount: 2000 } });
   await one.advanceRepayment.create({ data: { advanceId: 'a1', period: '2026-11', amount: 500 } });
@@ -160,10 +162,14 @@ try {
   const done = await call('POST', '/owner/restore?company=1', owner, file);
   assert.equal(done.status, 200, JSON.stringify(done.body));
   const after = await everything(1);
+  assert.equal(decryptBiometric((await one.worker.findUniqueOrThrow({ where: { id: 'w1' } })).faceDescriptor), 'synthetic-test-template-1');
   for (const t of TABLES) {
     if (t === 'AuditLog') {
       const ids = new Set(after[t].map((r) => r.id));
       assert.ok(before[t].every((r) => ids.has(r.id)) && after[t].length > before[t].length, 'the audit log keeps both');
+    } else if (t === 'PunchHistory') {
+      const ids = new Set(after[t].map(r => r.id));
+      assert.ok([...before[t], ...damaged[t]].every(r => ids.has(r.id)), 'restore retains both histories');
     } else if (t === 'User') {
       const plain = (list) => list.map(({ sessionVersion, ...r }) => r);
       assert.deepEqual(plain(after[t]), plain(before[t]));

@@ -71,6 +71,7 @@ export function WorkerDirectory() {
           <p className="text-sm text-[var(--muted)]">Loading monthly stats…</p>
         ) : summary ? (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+            {summary.warning && <div className="col-span-2 sm:col-span-4 fams-alert fams-alert-warning" role="alert">{summary.warning}</div>}
             <div>
               <p className="text-[11px] text-[var(--muted)] uppercase">Working days</p>
               <p className="font-semibold fams-mono">{summary.daysPresent}</p>
