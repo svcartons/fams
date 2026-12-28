@@ -32,6 +32,7 @@ export function Privacy() {
           <List items={[
             'Workers: name, employee code, department, role, shift and, if entered, phone and email.',
             'Face data: a face template used to recognise you, and a photo of your face.',
+            'Checks: the day you agreed to face scanning, that you are 18 or older, and which type of ID card was seen, by whom and when. The ID number and pictures of the card are never stored.',
             'Attendance: check-in, check-out and break times, and corrections made to them.',
             'Punch photos: a picture taken when a punch is made or refused.',
             'Advances: the amounts you were shown, your answer, and a photo taken when you answered.',

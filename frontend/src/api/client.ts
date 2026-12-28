@@ -56,7 +56,7 @@ async function fetchJson<T>(endpoint: string, options?: FetchJsonOptions): Promi
       localStorage.removeItem('fams_user');
       setStoredSessionToken(null);
       window.dispatchEvent(new Event('fams:session-invalidated'));
-      const publicPaths = ['/', '/login', '/setup', '/forgot-password', '/kiosk', '/privacy'];
+      const publicPaths = ['/', '/login', '/setup', '/forgot-password', '/reset-password', '/confirm-email', '/kiosk', '/privacy'];
       if (!publicPaths.includes(window.location.pathname)) {
         window.location.href = '/login';
       }
@@ -79,6 +79,8 @@ export type AuthUser = {
   id: string;
   username: string;
   name: string;
+  /** Where a forgotten-password link is sent */
+  email?: string | null;
   role: string;
   avatarUrl?: string;
   hasSeenOnboarding?: boolean;
@@ -185,6 +187,10 @@ export const changePassword = async (data: any) => {
   return res;
 };
 
+/** Sends a link to the new address. It is saved once that link is opened. */
+export const startEmailChange = (email: string, currentPassword: string) =>
+  fetchJson<{ email: string }>('/auth/email', { method: 'POST', body: JSON.stringify({ email, currentPassword }), redirectOnUnauthorized: false });
+
 export const setupMfa = () =>
   fetchJson<{ secret: string; otpauthUrl: string }>('/auth/mfa/setup', { method: 'POST' });
 
@@ -221,7 +227,23 @@ export interface Worker {
   isActive: boolean;
   avatarPhoto?: string | null;
   user?: { username: string, role: string } | null;
+  hasFace?: boolean;
+  check?: WorkerCheck | null;
 }
+
+export type IdType = 'aadhaar' | 'voter' | 'driving' | 'other';
+/** What was confirmed about a worker. Never an ID number or a picture of the card. */
+export interface WorkerCheck {
+  agreedOn: string | null;
+  agreedBy: string | null;
+  adult: boolean;
+  idType: IdType | null;
+  idCheckedBy: string | null;
+  idCheckedAt: string | null;
+}
+
+export const saveWorkerCheck = (employeeCode: string, data: { agreedOn?: string; adult?: true; idType?: IdType; idMatches?: true }) =>
+  fetchJson<WorkerCheck>(`/workers/${employeeCode}/check`, { method: 'PUT', body: JSON.stringify(data) });
 
 export const getWorkers = () => fetchJson<Worker[]>('/workers');
 

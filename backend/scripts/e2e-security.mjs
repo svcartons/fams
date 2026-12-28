@@ -96,6 +96,7 @@ try {
   const permit = (value) => call('PUT', '/api/settings', { token: admin, body: { perm_supervisor_enroll_workers: value } });
   assert.equal((await permit('true')).status, 200);
   assert.equal((await call('PUT', '/api/workers/W1', { token: sup, body: same })).status, 200, 'supervisor edits a name');
+  assert.equal((await call('PUT', '/api/workers/W1/check', { token: sup, body: { agreedOn: '2026-12-01', adult: true } })).status, 200, 'supervisor records consent');
   assert.equal((await call('PATCH', '/api/workers/W1/face', { token: sup, body: face })).status, 200, 'supervisor updates a face');
 
   // Turned off, the same supervisor is refused again

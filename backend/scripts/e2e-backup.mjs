@@ -77,6 +77,7 @@ try {
   await one.attendanceEvent.createMany({ data: Array.from({ length: 2345 }, (_, i) => ({ id: `e${i}`, workerId: 'w1', eventType: i % 2 ? 'checked-out' : 'checked-in', confidence: 91.25, timestamp: new Date(1766000000123 + i * 60000) })) });
   await one.punchSnapshot.create({ data: { id: 'p1', eventId: 'e1', workerId: 'w1', kind: 'punch', takenAt: new Date(), image: 'enc:v1:punchphoto' } });
   await one.dailyOverride.create({ data: { workerId: 'w1', date: '2026-12-01', hours: 7.5 } });
+  await one.workerCheck.create({ data: { id: 'c1', workerId: 'w1', agreedOn: '2026-12-01', agreedBy: 'boss', agreedAt: new Date('2026-12-01T05:00:00Z'), adult: true, idType: 'voter' } });
   await one.leaveDay.create({ data: { workerId: 'w1', date: '2026-12-02', size: 1, paid: 0.5, note: 'बुखार' } });
   await one.manualCorrection.create({ data: { workerId: 'w1', requestedBy: 'boss', reason: 'forgot' } });
   await one.payrollExport.create({ data: { period: '2025-11', format: 'csv', workerCount: 2, finalizedAt: new Date(), status: 'finalized',

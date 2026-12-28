@@ -52,6 +52,7 @@ import {
   type PayrollExportRecord,
 } from "../../api/client";
 import { useAuth } from "../hooks/useAuth";
+import { EmailCard, PasswordHints, SignIns } from "../../modules/recovery";
 import { BackupSettings } from "../../modules/backup";
 import { useLocation, useNavigate } from "react-router";
 import { SETTINGS_GROUPS, sectionFromSearch, settingsHref, type SettingsSection } from "./settingsSections";
@@ -91,7 +92,7 @@ const sectionMeta: Record<Section, string> = {
   profile: "Your name, password and two-step sign-in.",
   operational: "Lunch, overtime, weekly offs and holiday pay.",
   shifts: "Your shifts and how many workers each one needs.",
-  permissions: "What supervisors can see and change.",
+  permissions: "What supervisors can see and change, and who can sign in.",
   ai_kiosk: "How the entrance tablet recognises faces.",
   biometric: "How face data is captured, kept and deleted.",
   security: "Sign-in limits, the tablet key and the audit log.",
@@ -333,7 +334,9 @@ function ProfileSection({
   currentUser,
   logout,
   updateAuthUser: _updateAuthUser,
+  minPassword,
 }: {
+  minPassword: number;
   currentUser: any;
   logout: () => void;
   updateAuthUser: (data: any) => void;
@@ -355,6 +358,8 @@ function ProfileSection({
     e.preventDefault();
     if (pwForm.new !== pwForm.confirm)
       return toast.error("New passwords do not match");
+    if (needsCurrentPassword && pwForm.new === pwForm.current)
+      return toast.error("That is your old password. Choose a different one.");
     setPwLoading(true);
     try {
       await changePassword({
@@ -450,6 +455,8 @@ function ProfileSection({
         </div>
       </Card>
 
+      <EmailCard email={currentUser?.email} hasPassword={needsCurrentPassword} />
+
       <Card>
         <CardHeader
           title={needsCurrentPassword ? "Password" : "Set a password"}
@@ -489,6 +496,7 @@ function ProfileSection({
               </div>
             );
           })}
+          <PasswordHints password={pwForm.new} again={pwForm.confirm} minLen={minPassword} current={needsCurrentPassword ? pwForm.current : undefined} />
           <div>
             <button type="submit" disabled={pwLoading} className="fams-btn fams-btn-primary">
               {pwLoading ? "Saving…" : needsCurrentPassword ? "Change password" : "Set password"}
@@ -2356,6 +2364,7 @@ export function Settings() {
         currentUser={currentUser}
         logout={logout}
         updateAuthUser={updateAuthUser}
+        minPassword={Number(settings?.sec_password_min_len) || 12}
       />
     ),
     operational: (
@@ -2376,6 +2385,7 @@ export function Settings() {
           settings={settings}
           onSettingChange={handleSettingChange}
         />
+        <div className="mt-5"><SignIns me={currentUser?.id} /></div>
       </span>
     ),
     ai_kiosk: (

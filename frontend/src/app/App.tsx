@@ -4,6 +4,7 @@ import { Toaster } from 'sonner';
 import { useAuth } from './hooks/useAuth';
 import { canReview, loadPunchReview } from '../modules/review';
 import { DailyBackup } from '../modules/backup';
+import { loadConfirmEmail, loadForgotPassword, loadResetPassword } from '../modules/recovery';
 import { Navigation } from './components/Navigation';
 import { TourOrchestrator } from './components/tour/TourOrchestrator';
 
@@ -16,7 +17,9 @@ const ManualCorrections = React.lazy(() => import('./components/ManualCorrection
 const AuditLogs = React.lazy(() => import('./components/AuditLogs').then(m => ({ default: m.AuditLogs })));
 const Settings = React.lazy(() => import('./components/Settings').then(m => ({ default: m.Settings })));
 const KioskMode = React.lazy(() => import('../modules/kiosk').then(m => ({ default: m.KioskMode })));
-const ForgotPassword = React.lazy(() => import('./components/ForgotPassword').then(m => ({ default: m.ForgotPassword })));
+const ForgotPassword = React.lazy(loadForgotPassword);
+const ResetPassword = React.lazy(loadResetPassword);
+const ConfirmEmail = React.lazy(loadConfirmEmail);
 const Register = React.lazy(() => import('./components/Register').then(m => ({ default: m.Register })));
 const Setup = React.lazy(() => import('./components/Setup').then(m => ({ default: m.Setup })));
 const Landing = React.lazy(() => import('./components/landing/Landing').then(m => ({ default: m.Landing })));
@@ -95,6 +98,8 @@ export default function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<AuthRedirect><Login /></AuthRedirect>} />
           <Route path="/forgot-password" element={<AuthRedirect><ForgotPassword /></AuthRedirect>} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/confirm-email" element={<ConfirmEmail />} />
           <Route path="/setup" element={<AuthRedirect><Setup /></AuthRedirect>} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/owner" element={<OwnerDashboard />} />

@@ -63,6 +63,7 @@ model Worker {
   attendanceEvents AttendanceEvent[]
   dailyOverrides   DailyOverride[]
   leaveDays        LeaveDay[]
+  check            WorkerCheck?
   advances         Advance[]
   festivalAnswers  FestivalAnswer[]
   corrections      ManualCorrection[]
@@ -302,6 +303,7 @@ model Company {
   punchSnapshots    PunchSnapshot[]
   dailyOverrides    DailyOverride[]
   leaveDays         LeaveDay[]
+  workerChecks      WorkerCheck[]
   manualCorrections ManualCorrection[]
   auditLogs         AuditLog[]
   shifts            Shift[]
@@ -433,4 +435,23 @@ model PunchHistory {
 
   @@index([companyId, clientEventId, operation])
   @@index([companyId, eventId])
+}
+
+/// Consent to face scanning, 18 or older, and that an ID card was seen. Never the ID number or a picture of it.
+model WorkerCheck {
+  id          String    @id
+  companyId   Int       @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company     Company   @relation(fields: [companyId], references: [id])
+  workerId    String
+  /// YYYY-MM-DD, the day the worker agreed
+  agreedOn    String?
+  agreedBy    String?
+  agreedAt    DateTime?
+  adult       Boolean   @default(false)
+  idType      String? // aadhaar | voter | driving | other
+  idCheckedBy String?
+  idCheckedAt DateTime?
+  worker      Worker    @relation(fields: [companyId, workerId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, workerId])
 }

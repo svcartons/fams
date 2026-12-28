@@ -15,6 +15,7 @@ import { generateTotpSecret, verifyTotp } from '../utils/totp';
 import { ensureKioskTokenSetting } from '../utils/ensureKioskToken';
 import { sessionSecret } from '../core/session';
 
+import { recoveryRoutes } from '../modules/recovery';
 import { signupOpen } from './signup';
 const router = Router();
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
@@ -33,6 +34,7 @@ type AuthUserPayload = {
   role: string;
   avatarUrl: string | null;
   hasSeenOnboarding: boolean;
+  email?: string | null;
   passwordHash?: string | null;
   authProvider?: string | null;
   mfaEnabled?: boolean;
@@ -97,6 +99,7 @@ async function issueAuthResponse(res: Response, user: AuthUserPayload) {
     user: {
       id: user.id,
       username: user.username,
+      email: user.email ?? null,
       name: user.name,
       role: user.role,
       avatarUrl: user.avatarUrl,
@@ -529,6 +532,7 @@ router.get('/session', authenticateToken, async (req: Request, res: Response) =>
     where: { id: authUser.id },
     select: {
       id: true,
+      email: true,
       username: true,
       name: true,
       role: true,
@@ -549,6 +553,7 @@ router.get('/session', authenticateToken, async (req: Request, res: Response) =>
     user: {
       id: user.id,
       username: user.username,
+      email: user.email ?? null,
       name: user.name,
       role: user.role,
       avatarUrl: user.avatarUrl,
@@ -672,6 +677,9 @@ router.post('/change-password', authenticateToken, async (req: Request, res: Res
       } finally {
         guess.finish();
       }
+      if (newPassword === currentPassword) {
+        return res.status(400).json({ error: 'That is your old password. Choose a different one.' });
+      }
     }
 
     const passwordHash = await hashPassword(newPassword);
@@ -682,8 +690,10 @@ router.post('/change-password', authenticateToken, async (req: Request, res: Res
         passwordHash,
         // Once a local password exists, prefer authProvider local (Google stays linked via googleId)
         ...(isSettingInitialPassword ? { authProvider: 'local' } : {}),
-        // Other sessions end; this device gets a fresh one below
+        // Other sessions end; this device gets a fresh one below. So does any reset link still in an inbox
         sessionVersion: { increment: 1 },
+        resetToken: null,
+        resetTokenExpiry: null,
       },
     });
     forgetSessionNumber(String(userId));
@@ -871,7 +881,7 @@ router.put('/users/:id', authenticateToken, async (req: Request, res: Response) 
     
     let updateData: any = { name, role, avatarUrl };
     if (password && password.trim() !== '') {
-      updateData.passwordHash = await hashPassword(password);
+      Object.assign(updateData, { passwordHash: await hashPassword(password), resetToken: null, resetTokenExpiry: null });
     }
     // A new password or role ends the sessions made under the old one
     const before = await prisma.user.findUnique({ where: { id: String(req.params.id) }, select: { role: true } });
@@ -884,6 +894,8 @@ router.put('/users/:id', authenticateToken, async (req: Request, res: Response) 
       data: updateData,
     });
     if (updateData.sessionVersion) forgetSessionNumber(String(req.params.id));
+    // Whoever needed a new password has usually been locked out by wrong guesses
+    if (updateData.passwordHash) loginLockout.clear(LoginLockout.keysFor('', user.username));
 
     // Audit Log
     await prisma.auditLog.create({
@@ -938,14 +950,11 @@ router.delete('/users/:id', authenticateToken, async (req: Request, res: Respons
   }
 });
 
-// Self-service security-question recovery is intentionally disabled.
-router.post('/forgot-password/init', async (req: Request, res: Response) => {
-  res.status(410).json({ error: 'Self-service security-question recovery has been disabled. Contact an administrator.' });
-});
-
-// POST /api/auth/forgot-password/verify - Verify answer and reset
-router.post('/forgot-password/verify', async (req: Request, res: Response) => {
-  res.status(410).json({ error: 'Self-service security-question recovery has been disabled. Contact an administrator.' });
-});
+router.use(recoveryRoutes({
+  startGuess,
+  confirmKeys,
+  unlock: (ip, username) => loginLockout.clear(LoginLockout.keysFor(ip, username)),
+  passwordLength: validatePasswordLength,
+}));
 
 export default router;

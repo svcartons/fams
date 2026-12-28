@@ -1,6 +1,6 @@
 # FAMS reliability review · 26 December 2026
 
-The release candidate is the local codex/fams-p0 worktree based on origin/main at 1d17890. The original shared-database checkout has earlier in-progress edits. Use this worktree for review. No deployment, production database change or live device test was performed. P1 remains on hold.
+The release candidate is the local codex/fams-p0 worktree joined with origin/main at dd4ec3b. The original shared-database checkout has earlier in-progress edits. Use this worktree for review. No deployment, production database change or live device test was performed. P1 remains on hold.
 
 ## P0 release checklist
 
@@ -27,7 +27,7 @@ The P0 punch suite passed with both `TZ=UTC` and `TZ=Asia/Kolkata`. The remote d
 
 The review page now marks closed months, offers Accept for a closed month with a missing check-out, and hides actions that would fail. For a late closed-month punch it shows both Accept and Reject, with a plain explanation that the finalized pay does not change. The server permits rejection only for a `month_closed` punch received after finalization; its punch history and rejection audit remain. Pairing retries stop when an administrator starts unlocking the tablet, so a pending retry cannot start a second scanner. Rendered review-card tests cover the actions and wording, and the P0 punch suite passed in UTC and Asia/Kolkata.
 
-The owner has not decided whether factory reset should erase PunchHistory. Its current retention is unchanged.
+The owner has not decided whether factory reset should erase PunchHistory. Its current retention is unchanged. The local join with origin/main at dd4ec3b kept both WorkerCheck and PunchHistory. The joined P0 suites passed in UTC and Asia/Kolkata; worker checks, recovery, company isolation, security, backup, backend and frontend units, type checks and frontend build passed. The simulated remote punch check measured 1.73 seconds after idle and 1.33 seconds on the next punch.
 
 ## Release gates
 
