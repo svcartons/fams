@@ -61,9 +61,19 @@ export async function shareLink(employeeCode: string, month: string, language: s
   return { token, phone };
 }
 
+/** Takes a link back before its 14 days are over, for example when it went to the wrong person. */
+export async function stopLink(employeeCode: string, month: string, actor: { name: string; ipAddress: string }) {
+  const worker = await prisma.worker.findUnique({ where: workerCode(employeeCode), select: { id: true, name: true, employeeCode: true } });
+  if (!worker) throw new NotShared('Worker not found', 404);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.payslipLink.deleteMany({ where: { workerId: worker.id, month } });
+    if (count) await writeAuditLog({ actor: actor.name, action: 'Payslip Link Stopped', target: `${worker.name} (${worker.employeeCode})`, details: `${month}: stopped on the Payslips page`, ipAddress: actor.ipAddress }, tx);
+  });
+}
+
 /** Who has a link for this month, and whether it has been opened. */
 export async function linksFor(month: string): Promise<Record<string, 'sent' | 'opened'>> {
-  const rows = await prisma.payslipLink.findMany({ where: { month, expiresAt: { gt: new Date() } }, select: { openedAt: true, worker: { select: { employeeCode: true } } } });
+  const rows = await prisma.payslipLink.findMany({ where: { month, expiresAt: { gt: new Date() }, wrongTries: { lt: MAX_WRONG } }, select: { openedAt: true, worker: { select: { employeeCode: true } } } });
   return Object.fromEntries(rows.map((r) => [r.worker.employeeCode, r.openedAt ? 'opened' : 'sent']));
 }
 
