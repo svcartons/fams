@@ -21,7 +21,7 @@ export function Privacy() {
       <article className="max-w-2xl mx-auto p-5 pb-12">
         <Link to="/" className="fams-auth-link text-[13px]">← Back</Link>
         <h1 className="text-[22px] font-semibold text-[var(--text)] mt-3">Privacy policy</h1>
-        <p className="text-[12px] text-[var(--muted)]">FAMS, Factory Attendance Management · Last updated 25 December 2026</p>
+        <p className="text-[12px] text-[var(--muted)]">FAMS, Factory Attendance Management · Last updated 27 December 2026</p>
 
         <Section title="Who is responsible">
           <p>The employer or factory using FAMS decides what is recorded about its workers and why. The provider of FAMS runs the software for them.</p>
@@ -36,7 +36,7 @@ export function Privacy() {
             'Attendance: check-in, check-out and break times, and corrections made to them.',
             'Punch photos: a picture taken when a punch is made or refused.',
             'Advances: the amounts you were shown, your answer, and a photo taken when you answered.',
-            'Pay: daily wage, overtime rate and salary exports.',
+            'Pay: daily wage, overtime rate, bonuses and deductions with what they were for, and salary exports.',
             'Accounts: name, username, email if used, and a protected form of the password.',
             'Pilot requests from our website: name, mobile number, factory, city, number of workers, your answers about shifts and pay, and your message, kept by the provider of FAMS to contact you.',
             'Security records: sign-ins and changes made, with the internet (IP) address.',
@@ -58,6 +58,7 @@ export function Privacy() {
             'The database and servers of the hosting services this system runs on.',
             'A paired kiosk receives face templates so it can recognise workers. Punches made without internet stay on the tablet until they are sent.',
             'A daily backup file on your employer’s own computer, if they turn it on. It is encrypted, holds face templates and face photos but no punch photos, and only the provider of FAMS can open it.',
+            'WhatsApp, when your employer sends you a link to your payslip. The message has your name, the month and the link, not your pay. The link needs the last 4 digits of your phone number and stops after 14 days.',
             'Email or web addresses your administrator sets for alerts, which can include worker names.',
             'Google, which serves the fonts, and provides Google Sign-In where it is used.',
           ]} />

@@ -282,6 +282,11 @@ router.post('/payroll-exports', authenticateToken, async (req: Request, res: Res
         if (row.period === periodLabel && shouldFinalize) return { existing: row };
         return { error: 'This range overlaps finalized payroll. Use the original export.' };
       }
+      // Pay can fall after a deduction was saved, for example when a day is corrected
+      const below = report.records.filter((r) => r.finalPay < 0);
+      if (shouldFinalize && below.length) {
+        return { error: `Deductions are more than the pay for ${below.map((r) => r.name).join(', ')}. Remove or lower one, then finalize.`, code: 'BELOW_ZERO' };
+      }
       if (shouldFinalize) await recordAdvanceRepayments(periodLabel, generated.to, report.records, tx);
       const entry = await tx.payrollExport.create({
         data: {
@@ -300,7 +305,7 @@ router.post('/payroll-exports', authenticateToken, async (req: Request, res: Res
       } });
       return { generated, entry };
     }, { timeout: 30_000 });
-    if (result.error) return res.status(409).json({ error: result.error });
+    if (result.error) return res.status(409).json({ error: result.error, code: result.code });
     if (result.existing) return res.json(result.existing);
     if (!result.generated) throw new Error('Missing export');
     const { generated, entry: newExport } = result;

@@ -37,6 +37,7 @@ export const SETTINGS_DEFAULTS: Record<string, string> = {
   perm_supervisor_send_notifications: 'false',
   perm_supervisor_manage_holidays: 'false',
   perm_supervisor_leave: 'true',
+  perm_supervisor_pay_items: 'false',
   perm_supervisor_view_audit: 'true',
   perm_supervisor_kiosk_config: 'false',
   ai_model: 'ssd_mobilenet',

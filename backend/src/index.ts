@@ -18,6 +18,8 @@ import { punchRoutes } from './modules/punches';
 import { reviewRoutes } from './modules/review';
 import { festivalRoutes } from './modules/festival';
 import { leaveRoutes } from './modules/leave';
+import { payslipRoutes, sharedPayslip } from './modules/payslips';
+import { payItemRoutes } from './modules/payItems';
 import { backupRoutes } from './modules/backup';
 import { createServer } from 'http';
 import { closeSocketServer, initSocket } from './socket';
@@ -61,6 +63,8 @@ app.use(captureFailures);
 app.use('/api/reports', intake);
 app.use('/api/owner', owner);
 app.use('/api/pilot', pilotIntake);
+// A worker with a link has no sign-in; the link itself says which company
+app.use('/api/payslips/shared', sharedPayslip);
 // Everything after this runs against one company's database
 app.use(resolveCompany);
 app.use(httpsEnforcementMiddleware);
@@ -137,6 +141,8 @@ app.use('/api/advances', authenticateToken, authorizeRoles('admin', 'supervisor'
 app.use('/api/review', authenticateToken, authorizeRoles('admin', 'supervisor'), reviewRoutes);
 app.use('/api/festival', authenticateToken, festivalRoutes);
 app.use('/api/leave', authenticateToken, authorizeRoles('admin', 'supervisor'), leaveRoutes);
+app.use('/api/payslips', authenticateToken, payslipRoutes);
+app.use('/api/pay-items', authenticateToken, payItemRoutes);
 app.use('/api/backup', authenticateToken, backupRoutes);
 
 // Root — browsers often probe http://LAPTOP_IP:3007/ before /api/health
