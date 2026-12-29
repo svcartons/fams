@@ -38,6 +38,9 @@ export const saveFactory = (factory: Factory) => call<Factory>('/factory', { met
 export const sharePayslip = (employeeCode: string, month: string, language: string) =>
   call<{ token: string; phone: string }>('/share', { method: 'POST', body: JSON.stringify({ employeeCode, month, language }) });
 
+export const stopPayslipLink = (employeeCode: string, month: string) =>
+  call<{ ok: true }>('/share/stop', { method: 'POST', body: JSON.stringify({ employeeCode, month }) });
+
 export class SharedError extends Error {
   constructor(readonly code: string, readonly left?: number) {
     super(code);

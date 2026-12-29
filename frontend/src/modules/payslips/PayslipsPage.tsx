@@ -1,11 +1,11 @@
 /** Payslips for a closed month: pick a worker, see the sheet, print one or all. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ChevronLeft, MessageCircle, Pencil, Printer, Search } from 'lucide-react';
+import { ChevronLeft, Link2Off, MessageCircle, Pencil, Printer, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../app/hooks/useAuth';
 import { EmptyState, PageShell } from '../../app/components/layout/PageShell';
-import { getPayslips, saveFactory, sharePayslip, type Payslip, type PayslipMonth } from './api';
+import { getPayslips, saveFactory, sharePayslip, stopPayslipLink, type Payslip, type PayslipMonth } from './api';
 import { PayslipSheet } from './PayslipSheet';
 import { lastMonth, money, monthName, shareMessage, type Lang } from './text';
 import { usePrint } from './usePrint';
@@ -95,6 +95,25 @@ export function PayslipsPage() {
     }
   };
 
+  const stop = async (s: Payslip) => {
+    if (!confirm(`Stop the link sent to ${s.name}? It will not open the payslip again. You can send a new one.`)) return;
+    setSending(true);
+    try {
+      await stopPayslipLink(s.employeeCode, month);
+      setData((d) => {
+        if (!d) return d;
+        const { [s.employeeCode]: _stopped, ...links } = d.links;
+        return { ...d, links };
+      });
+      setChat(null);
+      toast.success('The link is stopped');
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
     <PageShell
       title="Payslips"
@@ -121,12 +140,14 @@ export function PayslipsPage() {
       {data && !data.closed && (
         <EmptyState title={`${monthName(month, 'en')} is not closed yet`} description="Payslips are made from a finalized month, so they never change after you hand them out. Check the hours, then finalize the month on the Salary page." action={{ label: 'Open Salary', to: '/reports?tab=payroll' }} />
       )}
-      {data?.closed && slips.length === 0 && !data.held.length && <EmptyState title="No one was paid this month" description={`No worker has pay or leave in ${monthName(month, 'en')}.`} />}
+      {data?.closed && !data.frozen && (
+        <EmptyState title={`No payslips for ${monthName(month, 'en')}`} description="This month was finalized before FAMS saved the pay with it, so the amounts could change after you hand them out. Check the pay on the Salary page against what you paid. If it is right, unfinalize the month and finalize it again." action={{ label: 'Open Salary', to: '/reports?tab=payroll' }} />
+      )}
+      {data?.closed && data.frozen && slips.length === 0 && !data.held.length && <EmptyState title="No one was paid this month" description={`No worker has pay or leave in ${monthName(month, 'en')}.`} />}
 
       {data?.closed && (
         <>
           {data.held.length > 0 && <p className="fams-alert fams-alert-warning mb-4" role="alert">No payslip was made for {data.held.join(', ')}. The lines did not add up to the month’s total. Please use “Report a problem”.</p>}
-          {!data.frozen && slips.length > 0 && <p className="fams-alert fams-alert-warning mb-4">These figures are worked out again from today’s wages. If a wage changed after this month was finalized, check the amounts against what you paid.</p>}
           {slips.length > 0 && (editing || !data.factory.name) && isAdmin && (
             <FactoryForm data={data} onSaved={(factory) => { setData({ ...data, factory }); setEditing(false); }} onCancel={data.factory.name ? () => setEditing(false) : undefined} />
           )}
@@ -149,6 +170,7 @@ export function PayslipsPage() {
                 <div className="ps-preview">
                   <div className="ps-one">
                     {isAdmin && !editing && <button type="button" className="fams-btn fams-btn-outline" onClick={() => setEditing(true)}><Pencil size={14} aria-hidden="true" />Factory name</button>}
+                    {data.links[slip.employeeCode] && <button type="button" className="fams-btn fams-btn-outline" disabled={sending} onClick={() => void stop(slip)}><Link2Off size={15} aria-hidden="true" />Stop this link</button>}
                     <button type="button" className="fams-btn fams-btn-outline" onClick={() => print([slip])}><Printer size={15} aria-hidden="true" />Print or save PDF</button>
                     <button type="button" className="fams-btn fams-btn-primary" disabled={sending} onClick={() => void send(slip)}><MessageCircle size={15} aria-hidden="true" />{sending ? 'Making the link…' : data.links[slip.employeeCode] ? 'Send again' : 'Send on WhatsApp'}</button>
                     {chat?.employeeCode === slip.employeeCode && <a className="ps-chat" href={chat.url} target="_blank" rel="noreferrer" onClick={() => setChat(null)}>The link is ready. Open WhatsApp</a>}

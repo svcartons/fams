@@ -2,6 +2,7 @@ import { logger } from '../utils/logger';
 import { Router, Request, Response } from 'express';
 import prisma, { settingKey, companyId } from '../db';
 import { forgetPlan } from '../modules/festival';
+import { makePayslips } from '../modules/payslips';
 import { authenticateToken, getRequestToken, mustSetUpTwoStep, requireAdmin, tokensMatch } from '../middleware/authMiddleware';
 import { sendWebhookNotification } from '../utils/notifications';
 import { getSettingsMap, updateSavedSettings } from '../utils/settingsCache';
@@ -273,6 +274,10 @@ router.post('/payroll-exports', authenticateToken, async (req: Request, res: Res
       const generated = await generatePayrollExportFile({ period, month, from, to, format }, tx);
       const { periodLabel, workerCount, report, csv } = generated;
       if (generated.from > generated.to) return { error: 'Invalid payroll range' };
+      // Bonus, deductions and advances belong to whole months: closing by dates would leave them out, then block the month
+      if (shouldFinalize && !/^\d{4}-\d{2}$/.test(periodLabel)) {
+        return { error: 'Only a whole month can be finalized. Choose the month and finalize that.', code: 'WHOLE_MONTH' };
+      }
       const closed = await tx.payrollExport.findMany({
         where: { status: 'finalized', finalizedAt: { not: null } }, select: exportMetadata,
       });
@@ -284,17 +289,19 @@ router.post('/payroll-exports', authenticateToken, async (req: Request, res: Res
       }
       // Pay can fall after a deduction was saved, for example when a day is corrected
       const below = report.records.filter((r) => r.finalPay < 0);
-      if (shouldFinalize && below.length) {
-        return { error: `Deductions are more than the pay for ${below.map((r) => r.name).join(', ')}. Remove or lower one, then finalize.`, code: 'BELOW_ZERO' };
+      if (below.length) {
+        return { error: `Deductions are more than the pay for ${below.map((r) => r.name).join(', ')}. Remove or lower one, then try again.`, code: 'BELOW_ZERO' };
       }
       if (shouldFinalize) await recordAdvanceRepayments(periodLabel, generated.to, report.records, tx);
+      const closedAt = new Date();
+      const stored = shouldFinalize ? { ...report, madePayslips: await makePayslips(report, closedAt, tx) } : report;
       const entry = await tx.payrollExport.create({
         data: {
           period: periodLabel, format: 'CSV', workerCount, status: shouldFinalize ? 'finalized' : 'draft',
           filename: generated.filename, site: 'main', calculationVersion: 'v3-frozen',
           calculationHash: crypto.createHash('sha256').update(csv).digest('hex'),
-          reportSnapshot: JSON.stringify(report), csvContent: csv,
-          finalizedAt: shouldFinalize ? new Date() : null,
+          reportSnapshot: JSON.stringify(stored), csvContent: csv,
+          finalizedAt: shouldFinalize ? closedAt : null,
           finalizedBy: shouldFinalize ? ((req as any).user?.id || actor) : null,
         }, select: exportMetadata,
       });

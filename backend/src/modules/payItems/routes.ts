@@ -27,6 +27,7 @@ const handle = (fn: (req: Request, res: Response) => Promise<unknown>) => async 
     await fn(req, res);
   } catch (err: any) {
     if (err instanceof Refused) return res.status(err.status).json({ error: err.message, ...(err.code && { code: err.code }) });
+    if (String(err?.message).includes('PAYROLL_FINALIZED')) return res.status(409).json({ error: 'The pay for this month is closed. Reopen it on the Salary page first.', code: 'PAYROLL_FINALIZED' });
     if (err?.code === 'P2002') return res.status(409).json({ error: 'Reload the page and try again' });
     logger.error('pay item failed', { message: err?.message });
     res.status(500).json({ error: 'Could not save. Nothing was changed.' });
