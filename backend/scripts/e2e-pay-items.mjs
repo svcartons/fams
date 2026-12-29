@@ -97,6 +97,20 @@ try {
   assert.match(blocked.body.error, /W2 of 1/);
   assert.equal(await one.db.payrollExport.count(), 0);
   assert.equal(await one.db.advanceRepayment.count(), 0, 'a refused closing records nothing');
+  // Nor is a draft made that tells someone to pay less than nothing; the deduction stays for the owner to correct
+  const draft = await call('POST', '/settings/payroll-exports', boss, { month, period: month, finalize: false });
+  assert.deepEqual([draft.status, draft.body.code], [409, 'BELOW_ZERO']);
+  assert.equal(await one.db.payrollExport.count(), 0);
+  assert.equal((await w('W2')).payItems.length, 1);
+  // Only whole months close: by dates, bonus and advances would be left out and the month then blocked
+  for (const body of [{ from: `${month}-01`, to: `${month}-30` }, { from: `${month}-08`, to: `${month}-14` }, { period: `${month}-01_to_${month}-30` }]) {
+    const range = await call('POST', '/settings/payroll-exports', boss, { ...body, finalize: true });
+    assert.deepEqual([range.status, range.body.code], [409, 'WHOLE_MONTH'], JSON.stringify(body));
+  }
+  await call('PUT', '/settings', boss, { payroll_period: 'weekly' });
+  assert.equal((await call('POST', '/settings/payroll-exports', boss, { finalize: true })).body.code, 'WHOLE_MONTH', 'a weekly cycle and no month');
+  await call('PUT', '/settings', boss, { payroll_period: 'monthly' });
+  assert.equal(await one.db.payrollExport.count(), 0);
   const w2 = (await w('W2')).payItems[0].id;
   assert.equal((await call('DELETE', `/pay-items/${w2}`, rival)).status, 200);
   assert.equal((await w('W2')).payItems.length, 1, 'another company cannot remove it');
@@ -173,6 +187,30 @@ try {
   const after = await august();
   assert.deepEqual([after.bonus, after.advanceDeducted, after.finalPay], [0, 1500, 0]);
   await one.db.auditLog.deleteMany({ where: { details: { contains: 'for 2026-08' } } });
+
+  // A few days closed by an older version: they stay readable, and a bonus for that month is refused, not an error
+  const days = await one.db.payrollExport.create({ data: { period: '2025-10-08 to 2025-10-14', format: 'CSV', workerCount: 3, status: 'finalized', finalizedAt: new Date(), filename: 'days.csv', csvContent: 'kept' } });
+  const inside = await add('bonus', 10, { month: '2025-10' });
+  assert.deepEqual([inside.status, inside.body.code], [409, 'PAYROLL_FINALIZED']);
+  assert.match(inside.body.error, /2025-10-08 to 2025-10-14/);
+  assert.equal((await call('GET', `/settings/payroll-exports/${days.id}/download`, boss)).body, 'kept');
+  assert.equal((await call('GET', '/report/salary?from=2025-10-08&to=2025-10-14', boss)).status, 200);
+
+  // The audit log: someone the owner hides salaries from sees who and when, not how much or why
+  assert.equal((await call('PUT', '/workers/W3', boss, { dailyWage: 777 })).status, 200);
+  await call('PUT', '/settings', boss, { perm_supervisor_view_audit: 'true' });
+  const seen = async (token) => (await call('GET', '/audit?limit=500', token)).body;
+  const money = /1,000|Diwali|Canteen|777/;
+  assert.match(JSON.stringify(await seen(sup)), money, 'allowed to see salaries');
+  await call('PUT', '/settings', boss, { perm_supervisor_salary_view: 'false' });
+  const hidden = await seen(sup);
+  assert.doesNotMatch(JSON.stringify(hidden), money);
+  const bonusRow = hidden.find((l) => l.action === 'Bonus Added');
+  assert.deepEqual([bonusRow.target, bonusRow.details, bonusRow.hash, bonusRow.previousHash], ['W1 of 1 (W1)', 'Pay details are hidden', null, null]);
+  assert.match(JSON.stringify(await seen(boss)), money, 'the admin still sees it, and it is stored as before');
+  assert.ok((await one.db.auditLog.findUnique({ where: { id: bonusRow.id } })).details.includes('Diwali'));
+  assert.equal((await call('GET', '/settings/audit-export', sup)).status, 403);
+  await call('PUT', '/settings', boss, { perm_supervisor_salary_view: 'true' });
 
   // Everything is on record
   const log = await one.db.auditLog.findMany({ where: { action: { in: ['Bonus Added', 'Deduction Added', 'Deduction Removed'] } } });

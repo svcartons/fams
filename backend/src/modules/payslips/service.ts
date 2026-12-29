@@ -20,7 +20,7 @@ const ADDRESS = 'payroll_slip_address';
 
 /**
  * The figures of a closed month, or null while it is open. The one place payslips get pay from.
- * A month closed without stored figures is worked out again, and `frozen` is false so the screen can say so.
+ * `frozen` is false for a month closed without stored figures; `payslipsFor` makes nothing from it.
  */
 async function closedMonth(month: string): Promise<{ report: SalaryPeriodReport; closedAt: Date; frozen: boolean } | null> {
   const closed = await prisma.payrollExport.findFirst({ where: { period: month, status: 'finalized', finalizedAt: { not: null } }, select: { id: true } });
@@ -104,7 +104,9 @@ export async function payslipsFor(month: string): Promise<PayslipsForMonth> {
   const found = await closedMonth(month);
   if (!found) return { month, closed: false, frozen: false, factory, holidays: [], payslips: [], held: [] };
   const { report, closedAt, frozen } = found;
-  // Months closed before payslips were stored are made from today's settings
+  // Without the pay saved at closing, a later wage change would alter a payslip already handed out: none are made, sent or opened
+  if (!frozen) return { month, closed: true, frozen, factory, holidays: [], payslips: [], held: [] };
+  // Months closed before payslips were stored, but with their pay saved, get their day marks from today's settings
   const { holidays, payslips, held } = report.madePayslips ?? (await makePayslips(report, closedAt));
   return { month, closed: true, frozen, factory, holidays, payslips, held };
 }

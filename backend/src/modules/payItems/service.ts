@@ -1,7 +1,7 @@
 /** Adds and removes bonuses and deductions. The pay itself is worked out in utils/salaryPeriod.ts. */
 import prisma, { companyId, workerCode } from '../../db';
 import { writeAuditLog } from '../../utils/audit';
-import { buildSalaryPeriodReport, finalizedPeriodOf, parsePeriodLabelBounds } from '../../utils/salaryPeriod';
+import { buildSalaryPeriodReport, finalizedPeriods, parsePeriodLabelBounds } from '../../utils/salaryPeriod';
 import { withWorkerLock } from '../punches';
 import { coveredWithout, MAX_ITEMS, type NewPayItem } from './rules';
 
@@ -26,7 +26,8 @@ async function refuseClosed(month: string, tx: Tx) {
   // Shared by everyone who changes pay; closing a month takes it alone, so it is either before this change or after it
   await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(71861, ${companyId()}::int)`;
   const { from, to } = parsePeriodLabelBounds(month)!;
-  const closed = await finalizedPeriodOf([from, to], tx);
+  // Any closed period that shares a day with the month: older versions could close a few days
+  const closed = (await finalizedPeriods(tx)).find((p) => p.from <= to && p.to >= from)?.period;
   if (closed) throw new Refused(`The pay for ${closed} is closed. Reopen that month on the Salary page first.`, 409, 'PAYROLL_FINALIZED');
 }
 

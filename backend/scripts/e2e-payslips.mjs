@@ -151,6 +151,30 @@ try {
   assert.ok(tries.every((r) => r.status === 401 || r.status === 404) && tries.filter((r) => r.status === 401).length <= 5);
   assert.equal((await open(second.token, '3210')).body.code, 'GONE', 'the right digits come too late');
 
+  // Taken back by whoever may send it
+  const stop = (body, token = boss) => call('POST', '/payslips/share/stop', token, { employeeCode: 'W1', month, ...body });
+  const wrong = (await share({})).body;
+  assert.equal((await open(wrong.token, '3210')).status, 200);
+  assert.equal((await stop({}, null)).status, 401);
+  assert.equal((await stop({}, kiosk)).status, 403);
+  assert.equal((await stop({}, rival)).status, 200);
+  assert.equal((await open(wrong.token, '3210')).status, 200, 'another company cannot stop it');
+  assert.equal((await stop({}, sup)).status, 200);
+  assert.deepEqual([(await open(wrong.token, '3210')).body.code, (await slips()).body.links.W1], ['GONE', undefined]);
+  assert.equal((await stop({})).status, 200, 'stopping twice is harmless');
+  assert.equal(await one.db.auditLog.count({ where: { action: 'Payslip Link Stopped', actor: 'sup1' } }), 1);
+
+  // A month closed without its pay saved: nothing is made, sent, or opened from a link sent earlier
+  await one.db.payrollExport.create({ data: { period: '2026-10', format: 'csv', workerCount: 3, status: 'finalized', finalizedAt: new Date() } });
+  const october = (await call('GET', '/payslips?month=2026-10', boss)).body;
+  assert.deepEqual([october.closed, october.frozen, october.payslips], [true, false, []]);
+  assert.equal((await share({ month: '2026-10' })).body.code, 'NO_PAYSLIP');
+  const { newToken } = require('../dist/modules/payslips/links.js');
+  const early = newToken(companyId);
+  await one.db.payslipLink.create({ data: { workerId: 'W1-1', month: '2026-10', language: 'en', tokenHash: require('node:crypto').createHash('sha256').update(early).digest('hex'), expiresAt: new Date(Date.now() + 86_400_000) } });
+  const refusedEarly = await open(early, '3210');
+  assert.deepEqual([refusedEarly.status, refusedEarly.body.payslip], [409, undefined]);
+
   // Too old
   const third = (await share({ employeeCode: 'W2' })).body;
   assert.equal((await open(third.token, '3210')).body.payslip.employeeCode, 'W2');
