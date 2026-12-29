@@ -23,10 +23,11 @@ export type PayPots = { salary: number; ot: number };
 
 /**
  * What one month takes back: oldest advance first, never more than is owed or than
- * the pay it comes out of. A shortfall in one pot is not taken from the other.
+ * the pay it comes out of. A shortfall in one pot is not taken from the other. `most` caps both together.
  */
-export function planRecovery(advances: AdvanceDue[], available: PayPots, periodEnd: string): Recovery {
+export function planRecovery(advances: AdvanceDue[], available: PayPots, periodEnd: string, most = Infinity): Recovery {
   const left = { salary: Math.max(0, paise(available.salary)), ot: Math.max(0, paise(available.ot)) };
+  let cap = most === Infinity ? Infinity : paise(most);
   let deducted = 0;
   let owed = 0;
   const lines: Recovery['lines'] = [];
@@ -39,9 +40,10 @@ export function planRecovery(advances: AdvanceDue[], available: PayPots, periodE
     const remaining = Math.max(0, paise(a.amount) - paise(a.repaid));
     const instalment = a.monthlyDeduction ? paise(a.monthlyDeduction) : remaining;
     const pot = a.takeFrom === 'ot' ? 'ot' : 'salary';
-    const take = Math.min(instalment, remaining, left[pot]);
+    const take = Math.min(instalment, remaining, left[pot], cap);
     if (take > 0) lines.push({ advanceId: a.id, amount: take / 100 });
     left[pot] -= take;
+    cap -= take;
     deducted += take;
     owed += remaining - take;
   }

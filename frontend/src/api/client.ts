@@ -626,6 +626,12 @@ export const addHolidays = (data: { dates: string[]; name: string; paid: boolean
 export const removeHoliday = (date: string) => fetchJson<{ ok: true }>(`/leave/holidays/${date}`, { method: 'DELETE' });
 export const savePaidLeaveDays = (days: number) => fetchJson<{ ok: true }>('/leave/allowance', { method: 'PUT', body: JSON.stringify({ days }) });
 
+// --- Bonus and deductions ---
+export type PayItemKind = 'bonus' | 'deduction';
+export type PayItem = { id: string; kind: PayItemKind; amount: number; reason: string };
+export const addPayItem = (data: PayItem & { employeeCode: string; month: string }) => fetchJson<{ ok: true }>('/pay-items', { method: 'POST', body: JSON.stringify(data) });
+export const removePayItem = (id: string) => fetchJson<{ ok: true }>(`/pay-items/${id}`, { method: 'DELETE' });
+
 export interface SalaryRecord {
   employeeCode: string;
   name: string;
@@ -647,6 +653,9 @@ export interface SalaryRecord {
   salary: number; // Gross payout
   tax?: number;
   net?: number;
+  payItems?: PayItem[];
+  bonus?: number;
+  deductions?: number;
   advanceDeducted?: number;
   finalPay?: number;
   advanceOwed?: number;
@@ -759,6 +768,7 @@ export interface SystemSettings {
   perm_supervisor_manage_holidays?: string;
   perm_supervisor_view_audit?: string;
   perm_supervisor_leave?: string;
+  perm_supervisor_pay_items?: string;
   perm_supervisor_kiosk_config?: string;
 
   // AI & Kiosk

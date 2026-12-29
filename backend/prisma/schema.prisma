@@ -63,6 +63,8 @@ model Worker {
   attendanceEvents AttendanceEvent[]
   dailyOverrides   DailyOverride[]
   leaveDays        LeaveDay[]
+  payItems         PayItem[]
+  payslipLinks     PayslipLink[]
   check            WorkerCheck?
   advances         Advance[]
   festivalAnswers  FestivalAnswer[]
@@ -303,6 +305,8 @@ model Company {
   punchSnapshots    PunchSnapshot[]
   dailyOverrides    DailyOverride[]
   leaveDays         LeaveDay[]
+  payItems          PayItem[]
+  payslipLinks      PayslipLink[]
   workerChecks      WorkerCheck[]
   manualCorrections ManualCorrection[]
   auditLogs         AuditLog[]
@@ -421,6 +425,44 @@ model FestivalAnswer {
 
   @@unique([planId, workerId])
   @@index([workerId])
+}
+
+/// A bonus or a deduction for one worker's month. Not read once the month's figures are stored.
+model PayItem {
+  id        String   @id
+  companyId Int      @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id])
+  workerId  String
+  month     String // YYYY-MM
+  kind      String // bonus | deduction
+  amount    Float
+  reason    String
+  createdBy String?
+  createdAt DateTime @default(now())
+  worker    Worker   @relation(fields: [companyId, workerId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([companyId, month])
+  @@index([workerId])
+}
+
+/// A private link to one worker's payslip. Only its hash is kept.
+model PayslipLink {
+  id         String    @id @default(cuid())
+  companyId  Int       @default(dbgenerated("(NULLIF(current_setting('app.company_id'::text, true), ''::text))::integer")) @map("company_id")
+  company    Company   @relation(fields: [companyId], references: [id])
+  workerId   String
+  month      String // YYYY-MM
+  tokenHash  String
+  language   String // en | hi
+  wrongTries Int       @default(0)
+  expiresAt  DateTime
+  openedAt   DateTime?
+  createdBy  String?
+  createdAt  DateTime  @default(now())
+  worker     Worker    @relation(fields: [companyId, workerId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([workerId, month])
+  @@index([companyId, month])
 }
 
 model PunchHistory {

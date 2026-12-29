@@ -1,5 +1,5 @@
 import { Person } from './ui/PersonAvatar';
-import { Download, Edit2, Check, X, ChevronDown, ChevronUp, Lock, Unlock } from 'lucide-react';
+import { Download, Edit2, Check, X, ChevronDown, ChevronUp, FileText, Lock, Unlock } from 'lucide-react';
 import { useState, useEffect, useRef, Fragment } from 'react';
 import { useShownAgain } from './ui/TabPane';
 import { toast } from 'sonner';
@@ -22,6 +22,7 @@ import { HR_SUMMARY_HEADERS, hrSummaryRows } from '../utils/hrSummary';
 import { AdvancesPanel } from './AdvancesPanel';
 import { Link } from 'react-router';
 import { incompleteDays } from '../../modules/review';
+import { PayItems } from '../../modules/payItems';
 
 type DayOverrideEdit = {
   employeeCode: string;
@@ -75,6 +76,7 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
 
   const [isUpdating, setIsUpdating] = useState(false);
   const { user } = useAuth();
+  const [canPayItems, setCanPayItems] = useState(user?.role === 'admin');
   const [hasPermission, setHasPermission] = useState<boolean | null>(user?.role === 'admin' ? true : null);
   const sym = currencySymbol(currency);
 
@@ -88,6 +90,7 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
         }
         setCurrency(s.payroll_currency || 'INR');
         setCanExport(user?.role === 'admin' || s.perm_supervisor_export_payroll === 'true');
+        setCanPayItems(user?.role === 'admin' || (user?.role === 'supervisor' && s.perm_supervisor_pay_items === 'true'));
       })
       .catch(() => {
         if (user?.role !== 'admin') setHasPermission(false);
@@ -329,6 +332,11 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
           <Download className="w-3.5 h-3.5" /> HR summary CSV
         </button>
       )}
+      {finalized && (
+        <Link to={`/payslips?month=${selectedMonth}`} className="fams-btn fams-btn-outline">
+          <FileText className="w-3.5 h-3.5" /> Payslips
+        </Link>
+      )}
       {finalized && user?.role === 'admin' && finalizedExportId && (
         <button type="button" onClick={handleUnfinalize} className="fams-btn fams-btn-outline">
           <Unlock className="w-3.5 h-3.5" /> Unfinalize
@@ -344,6 +352,9 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
   );
 
   const totalAdvance = records.reduce((s, r) => s + (r.advanceDeducted ?? 0), 0);
+  const totalBonus = records.reduce((s, r) => s + (r.bonus ?? 0), 0);
+  const totalDeductions = records.reduce((s, r) => s + (r.deductions ?? 0), 0);
+  const belowZero = records.filter((r) => (r.finalPay ?? 0) < 0);
   const totalFinal = records.reduce((s, r) => s + (r.finalPay ?? r.net ?? r.salary), 0);
   const totalRegHours = records.reduce((s, r) => s + (r.totalRegularHours ?? 0), 0);
 
@@ -365,6 +376,11 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
             ))}
           </ul>
           <Link to="/review" className="underline font-medium">Open Review</Link>
+        </div>
+      )}
+      {belowZero.length > 0 && (
+        <div className="fams-alert fams-alert-warning mb-4" role="alert">
+          Deductions are more than the pay for {belowZero.map((r) => r.name).join(', ')}. Remove or lower one before you finalize this month.
         </div>
       )}
       <div className="fams-stat-bar mb-4">
@@ -400,6 +416,12 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
           </p>
           <p className="fams-stat-label">net</p>
         </div>
+        {(totalBonus > 0 || totalDeductions > 0) && (
+          <div className="fams-stat-cell">
+            <p className="fams-stat-value text-lg fams-mono">+{sym}{totalBonus.toLocaleString('en-IN')} −{sym}{totalDeductions.toLocaleString('en-IN')}</p>
+            <p className="fams-stat-label">bonus, deductions</p>
+          </div>
+        )}
         <div className="fams-stat-cell">
           <p className="fams-stat-value text-lg fams-mono">
             {waiting ? '—' : `${sym}${totalAdvance.toLocaleString('en-IN')}`}
@@ -426,6 +448,7 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
                 <th>OT (profile ₹/hr)</th>
                 <th>Gross</th>
                 <th>Net</th>
+                <th>Bonus, deductions</th>
                 <th>Advance</th>
                 <th>Final to pay</th>
               </tr>
@@ -433,19 +456,19 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
             <tbody>
               {error ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-12 text-center text-[var(--danger)]">
+                  <td colSpan={10} className="px-6 py-12 text-center text-[var(--danger)]">
                     {error}
                   </td>
                 </tr>
               ) : loading && records.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-12 text-center text-[var(--muted)]">
+                  <td colSpan={10} className="px-6 py-12 text-center text-[var(--muted)]">
                     Calculating payroll…
                   </td>
                 </tr>
               ) : records.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-12 text-center text-[var(--muted)]">
+                  <td colSpan={10} className="px-6 py-12 text-center text-[var(--muted)]">
                     No records for this month
                   </td>
                 </tr>
@@ -594,6 +617,13 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
                       </td>
                       <td className="fams-mono">
                         <div className="flex flex-col">
+                          {!!record.bonus && <span className="text-[#047857]">+{sym}{record.bonus.toLocaleString('en-IN')}</span>}
+                          {!!record.deductions && <span>−{sym}{record.deductions.toLocaleString('en-IN')}</span>}
+                          {!record.bonus && !record.deductions && '—'}
+                        </div>
+                      </td>
+                      <td className="fams-mono">
+                        <div className="flex flex-col">
                           <span>
                             {record.advanceDeducted
                               ? `−${sym}${record.advanceDeducted.toLocaleString('en-IN')}`
@@ -615,8 +645,12 @@ export function SalaryCalculator({ embedded = false, active = true }: { embedded
 
                     {expandedId === record.employeeCode && (
                       <tr>
-                        <td colSpan={9} className="bg-[var(--gray-50)]">
+                        <td colSpan={10} className="bg-[var(--gray-50)]">
                           <div className="p-4 border border-[var(--border)] bg-[var(--surface)]">
+                            <PayItems
+                              employeeCode={record.employeeCode} name={record.name} month={selectedMonth} items={record.payItems ?? []}
+                              sym={sym} canEdit={canPayItems && !finalized} onChanged={() => fetchData(selectedMonth)}
+                            />
                             <h3 className="text-xs font-semibold text-[var(--muted)] uppercase mb-3">
                               Daily breakdown — shift hrs | OT hrs | pay
                             </h3>

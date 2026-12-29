@@ -6,6 +6,16 @@ import { buildSalaryPeriodReport, type PeriodBounds, type SalaryPeriodReport } f
 
 export const LEGACY_PAYROLL_WARNING = 'This finalized period has no saved calculation. Figures are recalculated from current records and may differ from the original payroll.';
 
+/** Months closed before bonus and deductions existed were stored without them. They had none. */
+function withPayItems(report: SalaryPeriodReport): SalaryPeriodReport {
+  return {
+    ...report,
+    totalBonus: report.totalBonus ?? 0,
+    totalDeductions: report.totalDeductions ?? 0,
+    records: report.records.map((r) => ({ ...r, payItems: r.payItems ?? [], bonus: r.bonus ?? 0, deductions: r.deductions ?? 0 })),
+  };
+}
+
 export async function readSalaryPeriod(bounds: PeriodBounds): Promise<{
   report: SalaryPeriodReport;
   finalized: { id: string; finalizedAt: Date | null } | null;
@@ -27,5 +37,5 @@ export async function readSalaryPeriod(bounds: PeriodBounds): Promise<{
   if (report.from !== bounds.from || report.to !== bounds.to || !Array.isArray(report.records)) {
     throw new Error('Finalized payroll snapshot does not match its period');
   }
-  return { report, finalized, warning: null };
+  return { report: withPayItems(report), finalized, warning: null };
 }
