@@ -1,4 +1,5 @@
 /** Reads a closed month and makes its payslips. Nothing here changes pay or attendance. */
+import type { Prisma } from '@prisma/client';
 import prisma, { companyId, settingKey } from '../../db';
 import { companyById } from '../../core/registry';
 import { isMultiCompany } from '../../core/tenant';
@@ -8,6 +9,7 @@ import { buildPayrollSettings } from '../../utils/payrollRules';
 import { readSalaryPeriod } from '../../utils/frozenSalary';
 import { parsePeriodLabelBounds, type SalaryPeriodReport } from '../../utils/salaryPeriod';
 import { clearSettingsCache, getSettingsMap } from '../../utils/settingsCache';
+import { mergeSettings } from '../../utils/settingsDefaults';
 import { daysUsed } from '../leave';
 import { calendarDate } from '../punches';
 import { payslipFor, type Payslip } from './rules';
@@ -55,19 +57,19 @@ export type PayslipsForMonth = {
   held: string[];
 };
 
-export async function payslipsFor(month: string): Promise<PayslipsForMonth> {
-  const factory = await factoryDetails();
-  const found = await closedMonth(month);
-  if (!found) return { month, closed: false, frozen: false, factory, holidays: [], payslips: [], held: [] };
+/** The part of a month's payslips that depends on that month. The factory's name stays out: it is a letterhead, and may be corrected. */
+export type MadePayslips = Pick<PayslipsForMonth, 'holidays' | 'payslips' | 'held'>;
 
-  const { report, closedAt, frozen } = found;
-  const settings = await getSettingsMap();
+/** Makes a month's payslips from its figures and today's settings, shifts and leave. Closing a month stores the result with its pay. */
+export async function makePayslips(report: SalaryPeriodReport, closedAt: Date, db: Prisma.TransactionClient = prisma): Promise<MadePayslips> {
+  const month = report.from.slice(0, 7);
+  const settings = mergeSettings(Object.fromEntries((await db.systemSetting.findMany()).map((r) => [r.key, r.value])));
   const { weeklyOffDays, paidHolidays } = buildPayrollSettings(settings);
   const holidays = (readHolidays(settings.holiday_calendar) ?? []).filter((h) => h.date >= report.from && h.date <= report.to);
   const closedOn = calendarDate(closedAt);
   const year = month.slice(0, 4);
   const allowance = Number(settings.paid_leave_days) || 0;
-  const workers = new Map((await prisma.worker.findMany({
+  const workers = new Map((await db.worker.findMany({
     where: { employeeCode: { in: report.records.map((r) => r.employeeCode) } },
     select: {
       employeeCode: true, createdAt: true, isActive: true, leftOn: true,
@@ -94,5 +96,15 @@ export async function payslipsFor(month: string): Promise<PayslipsForMonth> {
     if (slip) payslips.push(slip);
     else held.push(record.name);
   }
-  return { month, closed: true, frozen, factory, holidays: holidays.filter((h) => h.paid).map(({ date, name }) => ({ date, name })), payslips, held };
+  return { holidays: holidays.filter((h) => h.paid).map(({ date, name }) => ({ date, name })), payslips, held };
+}
+
+export async function payslipsFor(month: string): Promise<PayslipsForMonth> {
+  const factory = await factoryDetails();
+  const found = await closedMonth(month);
+  if (!found) return { month, closed: false, frozen: false, factory, holidays: [], payslips: [], held: [] };
+  const { report, closedAt, frozen } = found;
+  // Months closed before payslips were stored are made from today's settings
+  const { holidays, payslips, held } = report.madePayslips ?? (await makePayslips(report, closedAt));
+  return { month, closed: true, frozen, factory, holidays, payslips, held };
 }

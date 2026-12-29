@@ -25,6 +25,10 @@ export const finalPay = (r: { net: number; bonus: number; deductions: number; ad
 export const mostForAdvances = (r: { net: number; bonus: number; deductions: number }): number =>
   Math.max(0, paise(r.net) - Math.max(0, paise(r.deductions) - paise(r.bonus))) / 100;
 
+/** Whether the rest covers the deductions once a bonus is gone. Advances give way first, so they do not count. */
+export const coveredWithout = (r: { net: number; bonus: number; deductions: number }, bonus: number): boolean =>
+  paise(r.net) + paise(r.bonus) - paise(bonus) >= paise(r.deductions);
+
 export type NewPayItem = { id: string; employeeCode: string; month: string; kind: PayItemKind; amount: number; reason: string };
 
 export function readPayItem(body: unknown, thisMonth: string): { ok: true; value: NewPayItem } | { ok: false; error: string } {

@@ -78,6 +78,8 @@ export type SalaryPeriodReport = {
   totalFinal: number;
   incompleteDayCount: number;
   records: SalaryWorkerRecord[];
+  /** Only in a closed month's stored figures: its payslips, as they were when it was closed */
+  madePayslips?: import('../modules/payslips').MadePayslips;
 };
 
 export type PeriodBounds = { from: string; to: string; label: string };

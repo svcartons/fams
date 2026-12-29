@@ -101,10 +101,8 @@ try {
   assert.equal((await call('DELETE', `/pay-items/${w2}`, rival)).status, 200);
   assert.equal((await w('W2')).payItems.length, 1, 'another company cannot remove it');
   assert.equal((await call('DELETE', `/pay-items/${w2}`, boss)).status, 200);
-  // A bonus that deductions lean on cannot be pulled away
   await add('deduction', 700, { reason: 'Damage' });
   const bonus = (await w()).payItems.find((i) => i.kind === 'bonus').id;
-  assert.equal((await call('DELETE', `/pay-items/${bonus}`, boss)).status, 409);
 
   // Closed: file, page and payslip agree, and nothing can change
   const before = await pay();
@@ -156,6 +154,25 @@ try {
     assert.equal(shown.bonus, adding.status === 201 ? 111 : 0, m);
     await one.db.auditLog.deleteMany({ where: { action: 'Bonus Added', details: { contains: `for ${m}` } } });
   }
+
+  // A bonus can go when the advance gives way: 1,800 wages, 1,000 bonus, 300 off, advance 1,800 leaves 700; without it 1,500 is taken back and 0 left
+  await one.db.worker.create({ data: { id: 'W4-1', employeeCode: 'W4', name: 'W4 of 1', department: 'Packing', dailyWage: 500, overtimeRate: 50, createdAt: new Date('2025-01-01') } });
+  const august = async () => (await call('GET', '/report/salary?month=2026-08', boss)).body.records.find((r) => r.employeeCode === 'W4');
+  for (const day of ['03', '04', '05', '06']) await one.db.dailyOverride.create({ data: { workerId: 'W4-1', date: `2026-08-${day}`, hours: 8, regularHours: 8, overtimeHours: 0 } });
+  const w4 = { month: '2026-08', employeeCode: 'W4' };
+  await add('bonus', 1000, w4); await add('deduction', 300, w4);
+  // Deductions of 2,000 lean on the bonus, for the wages are 1,800: it cannot be pulled away
+  await add('deduction', 1700, w4);
+  const heavy = (await august()).payItems;
+  assert.equal((await call('DELETE', `/pay-items/${heavy.find((i) => i.kind === 'bonus').id}`, boss)).body.code, 'TOO_MUCH');
+  assert.equal((await call('DELETE', `/pay-items/${heavy.find((i) => i.amount === 1700).id}`, boss)).status, 200);
+  await one.db.advance.create({ data: { workerId: 'W4-1', date: '2026-08-01', amount: 5000 } });
+  const leaning = await august();
+  assert.deepEqual([leaning.advanceDeducted, leaning.finalPay], [1800, 700]);
+  assert.equal((await call('DELETE', `/pay-items/${leaning.payItems.find((i) => i.kind === 'bonus').id}`, boss)).status, 200);
+  const after = await august();
+  assert.deepEqual([after.bonus, after.advanceDeducted, after.finalPay], [0, 1500, 0]);
+  await one.db.auditLog.deleteMany({ where: { details: { contains: 'for 2026-08' } } });
 
   // Everything is on record
   const log = await one.db.auditLog.findMany({ where: { action: { in: ['Bonus Added', 'Deduction Added', 'Deduction Removed'] } } });

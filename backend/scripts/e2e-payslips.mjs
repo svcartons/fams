@@ -85,6 +85,16 @@ try {
   assert.deepEqual(w1.advance, { before: 5000, left: 3500 });
   assert.deepEqual(w1.leave, { used: 2, left: 11 });
 
+  // Closed payslips stay as they were, whatever is changed afterwards
+  const settingsBefore = (await call('GET', '/settings', boss)).body;
+  assert.equal((await call('PUT', '/settings', boss, { weekly_off_days: '1', paid_leave_days: '3', holiday_calendar: JSON.stringify([{ date: d(3), name: 'New', paid: false }]) })).status, 200);
+  await one.db.worker.update({ where: { id: 'W1-1' }, data: { name: 'Renamed', department: 'Printing', shiftId: null, isActive: false, leftOn: d(5) } });
+  await one.db.leaveDay.create({ data: { workerId: 'W1-1', date: '2026-10-05', size: 1, paid: 1 } });
+  const later = (await slips()).body;
+  assert.deepEqual([later.payslips, later.holidays, later.held], [made.payslips, made.holidays, made.held]);
+  await call('PUT', '/settings', boss, { weekly_off_days: settingsBefore.weekly_off_days, paid_leave_days: settingsBefore.paid_leave_days, holiday_calendar: settingsBefore.holiday_calendar });
+  await one.db.worker.update({ where: { id: 'W1-1' }, data: { isActive: true, leftOn: null } });
+
   // Who may see them
   assert.equal((await slips(null)).status, 401);
   assert.equal((await slips(kiosk)).status, 403);
