@@ -2,11 +2,10 @@
 import { Router } from 'express';
 import { companyKey } from '../../core/tenant';
 import { requireAdmin } from '../../middleware/authMiddleware';
-import { writeAuditLog } from '../../utils/audit';
 import { getIp } from '../../utils/helpers';
 import { logger } from '../../utils/logger';
 import { SAVED, TURNED_OFF } from './rules';
-import { backupStatus, reportBackupFailure, writeBackup } from './service';
+import { backupStatus, recordBackupAction, reportBackupFailure, writeBackup } from './service';
 
 const router = Router();
 router.use(requireAdmin);
@@ -42,9 +41,9 @@ router.get('/status', async (_req, res) => {
   }
 });
 
-const note = (action: string, details: string) => async (req: any, res: any) => {
+const note = (action: typeof SAVED | typeof TURNED_OFF, details: string) => async (req: any, res: any) => {
   try {
-    await writeAuditLog({ actor: req.user.username, action, target: 'Backup', details, ipAddress: getIp(req) });
+    await recordBackupAction(action, req.user.username, details, getIp(req));
     res.json(await backupStatus());
   } catch {
     res.status(500).json({ error: 'Could not save' });

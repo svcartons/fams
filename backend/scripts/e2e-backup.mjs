@@ -146,7 +146,11 @@ try {
   assert.equal((await call('GET', '/backup/status', rival)).body.lastFailed, null, 'other companies cannot see the alert');
   assert.equal((await call('POST', '/backup/saved', boss)).body.lastFailed, null, 'a successful save clears the alert');
   assert.ok((await call('POST', '/backup/failed', boss)).body.lastFailed, 'a later failed save alerts again');
-  assert.equal((await one.auditLog.count({ where: { action: 'Backup Failed' } })), 2);
+  for (let i = 0; i < 8; i++) {
+    assert.equal((await call('POST', '/backup/saved', boss)).body.lastFailed, null, 'rapid save clears the failure');
+    assert.ok((await call('POST', '/backup/failed', boss)).body.lastFailed, 'rapid failure stays after its save');
+  }
+  assert.equal((await one.auditLog.count({ where: { action: 'Backup Failed' } })), 10);
 
   // --- Damage, then the restore ---
   await one.worker.update({ where: { id: 'w2' }, data: { name: 'Wrong', dailyWage: 1 } });

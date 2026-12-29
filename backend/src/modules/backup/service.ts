@@ -64,13 +64,30 @@ export async function backupStatus() {
     by: saved?.actor ?? null };
 }
 
+/** Serialize backup events and keep their timestamps ordered, even across clock skew. */
+async function backupEventTime(tx: Prisma.TransactionClient): Promise<Date> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(71862, ${companyId()}::int)`;
+  const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+  const latest = await tx.auditLog.findFirst({
+    where: { action: { in: [SAVED, TURNED_OFF, LATE, FAILED] } },
+    orderBy: { createdAt: 'desc' }, select: { createdAt: true },
+  });
+  return new Date(Math.max(now.getTime(), (latest?.createdAt.getTime() ?? 0) + 1));
+}
+
+export async function recordBackupAction(action: typeof SAVED | typeof TURNED_OFF, actor: string, details: string, ipAddress: string): Promise<void> {
+  await prisma.$transaction(async tx => {
+    const createdAt = await backupEventTime(tx);
+    await writeAuditLog({ actor, action, target: 'Backup', details, ipAddress, createdAt }, tx);
+  });
+}
+
 /** Report a failed enabled backup once per 24 hours, even when several tabs fail together. */
 export async function reportBackupFailure(): Promise<void> {
-  const status = await backupStatus();
-  if (!status.on) return;
   const recorded = await prisma.$transaction(async tx => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(71862, ${companyId()}::int)`;
-    const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT now() AS now`;
+    const now = await backupEventTime(tx);
+    const entry = await tx.auditLog.findFirst({ where: { action: { in: [SAVED, TURNED_OFF, LATE] } }, orderBy: { createdAt: 'desc' }, select: { action: true } });
+    if (!entry || entry.action === TURNED_OFF) return false;
     const latest = await tx.auditLog.findFirst({ where: { action: FAILED }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
     const saved = await tx.auditLog.findFirst({ where: { action: SAVED }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
     if (latest && latest.createdAt.getTime() > now.getTime() - 86_400_000 && (!saved || latest.createdAt > saved.createdAt)) return false;

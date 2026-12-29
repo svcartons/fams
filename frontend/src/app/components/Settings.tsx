@@ -53,7 +53,7 @@ import {
   type PayrollExportRecord,
   type DeviceHealthRecord,
 } from "../../api/client";
-import { deviceHealthStatus } from "../../modules/kiosk/deviceHealthStatus";
+import { deviceHealthStatus, formatDeviceLastSeen } from "../../modules/kiosk/deviceHealthStatus";
 import { useAuth } from "../hooks/useAuth";
 import { EmailCard, PasswordHints, SignIns } from "../../modules/recovery";
 import { BackupSettings } from "../../modules/backup";
@@ -2221,7 +2221,7 @@ function DeviceHealthPanel() {
         return <div key={device.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3 last:border-0 last:pb-0">
           <div>
             <p className="text-sm font-semibold text-[var(--text)]">{device.name}</p>
-            <p className="text-xs text-[var(--muted)]">{device.lastSeenAt ? `Last report ${new Date(device.lastSeenAt).toLocaleString()}` : 'No report yet'} · {device.pendingQueueSize} waiting punch{device.pendingQueueSize === 1 ? '' : 'es'}</p>
+            <p className="text-xs text-[var(--muted)]">{device.lastSeenAt ? `Last report ${formatDeviceLastSeen(device.lastSeenAt)}` : 'No report yet'} · {device.pendingQueueSize} waiting punch{device.pendingQueueSize === 1 ? '' : 'es'}</p>
           </div>
           <span className={`fams-flag ${status === 'healthy' ? 'fams-flag-success' : 'fams-flag-warning'}`}>{labels[status]}</span>
         </div>;
