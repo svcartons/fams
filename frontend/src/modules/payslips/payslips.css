@@ -132,6 +132,11 @@
   .ps-paper .ps-days li { border-top: .25mm solid var(--line); }
   .ps-paper .ps-days li:first-child { grid-column-start: var(--first); border-left: .25mm solid var(--line); }
 }
+/* Too narrow for the name and the title side by side: a long factory name would break inside a word */
+@container (max-width: 440px) {
+  .ps-paper .ps-head { flex-direction: column; gap: 8px; }
+  .ps-paper .ps-head > div + div { text-align: left; }
+}
 @media (max-width: 960px) {
   .ps-desk, .ps-factory { grid-template-columns: minmax(0, 1fr); }
   .ps-list { position: static; max-height: 268px; }
