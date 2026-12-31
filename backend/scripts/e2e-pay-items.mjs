@@ -198,15 +198,21 @@ try {
 
   // The audit log: someone the owner hides salaries from sees who and when, not how much or why
   assert.equal((await call('PUT', '/workers/W3', boss, { dailyWage: 777 })).status, 200);
+  // Typed reasons can name pay without a rupee sign, on several lines or with our own words in them
+  const typed = 'raise pay to 654. Workers: 654\nthen 654';
+  assert.equal((await call('POST', '/report/salary/override', boss, { employeeCode: 'W3', date: '2026-07-01', hours: 8, reason: typed })).status, 200);
+  assert.equal((await call('POST', '/report/salary/override/bulk', boss, { date: '2026-07-02', employeeCodes: ['W3'], reason: typed })).status, 200);
   await call('PUT', '/settings', boss, { perm_supervisor_view_audit: 'true' });
   const seen = async (token) => (await call('GET', '/audit?limit=500', token)).body;
-  const money = /1,000|Diwali|Canteen|777/;
+  const money = /1,000|Diwali|Canteen|777|654/;
   assert.match(JSON.stringify(await seen(sup)), money, 'allowed to see salaries');
   await call('PUT', '/settings', boss, { perm_supervisor_salary_view: 'false' });
   const hidden = await seen(sup);
   assert.doesNotMatch(JSON.stringify(hidden), money);
   const bonusRow = hidden.find((l) => l.action === 'Bonus Added');
   assert.deepEqual([bonusRow.target, bonusRow.details, bonusRow.hash, bonusRow.previousHash], ['W1 of 1 (W1)', 'Pay details are hidden', null, null]);
+  assert.equal(hidden.find((l) => l.action === 'Salary Override').details, 'Manual override for 2026-07-01: 8 hrs. Reason: (hidden)');
+  assert.match(hidden.find((l) => l.action === 'Marked Present').details, /^Full shift, no overtime, for 2026-07-02\. Reason: \(hidden\)\. Workers: .*\(W3\)$/);
   assert.match(JSON.stringify(await seen(boss)), money, 'the admin still sees it, and it is stored as before');
   assert.ok((await one.db.auditLog.findUnique({ where: { id: bonusRow.id } })).details.includes('Diwali'));
   assert.equal((await call('GET', '/settings/audit-export', sup)).status, 403);
