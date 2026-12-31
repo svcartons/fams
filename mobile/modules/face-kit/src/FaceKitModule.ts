@@ -8,6 +8,7 @@ export type Look = { faces: number; box?: Box | null; points?: Pt[] | null; eyes
 
 declare class FaceKitModule extends NativeModule<{}> {
   readonly device: string;
+  copy(text: string): Promise<boolean>;
   load(): Promise<{ ms: number }>;
   look(): Promise<Look>;
   identify(fast: boolean): Promise<{ faces: NativeFace[]; width: number; height: number; ms: number }>;

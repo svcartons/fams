@@ -10,6 +10,7 @@ import {
   type Challenge,
   type FailReason,
   type Frame,
+  type LivenessRules,
   type LivenessState,
 } from './liveness.ts';
 
@@ -43,8 +44,8 @@ export type ChallengeResult =
   | { kind: 'failed'; reason: FailReason | 'not_recognised' }
   | { kind: 'cancelled' };
 
-export async function runChallenge(c: Challenge, employeeCode: string, deps: ChallengeDeps): Promise<ChallengeResult> {
-  const tracker = createLivenessTracker(c, { mirrored: false }); // raw camera frames
+export async function runChallenge(c: Challenge, employeeCode: string, deps: ChallengeDeps, rules: LivenessRules = {}): Promise<ChallengeResult> {
+  const tracker = createLivenessTracker(c, { ...rules, mirrored: false }); // raw camera frames
   const fail = (reason: FailReason | 'not_recognised'): ChallengeResult => ({ kind: 'failed', reason });
   const cancelled: ChallengeResult = { kind: 'cancelled' };
   let box: Frame['box'];

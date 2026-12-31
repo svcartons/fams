@@ -78,8 +78,12 @@ export function faceResized(from: Box, to: Box): boolean {
   return ratio > RESIZE_RATIO || ratio < 1 / RESIZE_RATIO;
 }
 
-export function createLivenessTracker(c: Challenge, opts: { mirrored?: boolean; timeoutMs?: number } = {}) {
+/** `extraBlinks`: natural blinks forgiven beyond the number asked. Each one restarts the wait, so nonstop blinking still fails. */
+export type LivenessRules = { timeoutMs?: number; extraBlinks?: number };
+
+export function createLivenessTracker(c: Challenge, opts: LivenessRules & { mirrored?: boolean } = {}) {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
+  const mostBlinks = c.blinks + (opts.extraBlinks ?? 0);
   let startT: number | null = null;
   let lastFaceT = 0;
   let lastBox: Frame['box'];
@@ -131,14 +135,14 @@ export function createLivenessTracker(c: Challenge, opts: { mirrored?: boolean; 
 
     if (step === 'blink') {
       if (!closed && eyes < BLINK_CLOSE * base.eyes) {
-        if (blinks === c.blinks) return fail('extra_blink');
+        if (blinks >= mostBlinks) return fail('extra_blink');
         closed = true;
       } else if (closed && eyes > BLINK_OPEN * base.eyes) {
         closed = false;
         blinks += 1;
         lastBlinkT = f.t;
       }
-      if (!closed && blinks === c.blinks && f.t - lastBlinkT >= SETTLE_MS) step = 'turn1';
+      if (!closed && blinks >= c.blinks && f.t - lastBlinkT >= SETTLE_MS) step = 'turn1';
       frontal = !closed && straight();
       return running();
     }

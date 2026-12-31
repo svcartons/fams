@@ -1,5 +1,8 @@
 package com.fams.facekit
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
@@ -40,6 +43,14 @@ class FaceKitModule : Module() {
 
     Constant("device") { "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}" }
 
+    /** Copies the test results. True when the phone's clipboard really holds them. */
+    AsyncFunction("copy") { text: String ->
+      val board = appContext.reactContext?.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        ?: throw NotReady("This phone has no clipboard")
+      board.setPrimaryClip(ClipData.newPlainText("FAMS face trial", text))
+      board.primaryClip?.getItemAt(0)?.text?.toString() == text
+    }
+
     // These share one background queue, so two never use a model at the same time
     AsyncFunction("load") {
       timed {
@@ -58,11 +69,17 @@ class FaceKitModule : Module() {
       }
     }
 
-    /** One look for the blink and turn check: the fast detector, 68 points and the eyes. */
+    /**
+     * One look for the blink and turn check: 68 points and the eyes. When the fast detector does not
+     * see exactly one face, the main one decides, so one wrong guess does not end the check.
+     */
     AsyncFunction("look") {
       timed {
         val shot = CameraFrame.current() ?: return@timed mapOf("faces" to 0)
-        val faces = FacePipeline(ready()).faces(picture(shot.bitmap), fast = true, describe = false, minScore = 0.4)
+        val pipeline = FacePipeline(ready())
+        val read = picture(shot.bitmap)
+        val quick = pipeline.faces(read, fast = true, describe = false, minScore = 0.4)
+        val faces = if (quick.size == 1) quick else pipeline.faces(read, fast = false, describe = false, minScore = 0.5)
         val first = faces.firstOrNull()?.let(::describe)
         mapOf(
           "faces" to faces.size,

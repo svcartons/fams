@@ -129,6 +129,18 @@ assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'failed', reason: 'not
 r = deps({ checks: [me], during: [me, { ...me, box: { ...box, x: 230, width: 200 } }] });
 assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'failed', reason: 'face_jump' });
 
+// The phone app forgives one natural blink; the web kiosk does not, and nonstop blinking never passes
+const twoBlinks = [...repeat(7, one()), one({ ear: 0.1 }), ...repeat(4, one()), one({ ear: 0.1 }), ...passing.slice(8)];
+r = deps({ frames: twoBlinks, checks: [me] });
+assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'failed', reason: 'extra_blink' });
+r = deps({ frames: twoBlinks, checks: [me] });
+assert.equal((await runChallenge(c, 'A', r.d, { extraBlinks: 1 })).kind, 'passed');
+for (const blinks of [1, 2]) {
+  const nonstop = Array.from({ length: 200 }, (_, i) => one({ ear: i > 6 && i % 12 === 0 ? 0.1 : 0.3 }));
+  r = deps({ frames: nonstop, checks: [me] });
+  assert.deepEqual(await runChallenge({ ...c, blinks }, 'A', r.d, { extraBlinks: 1 }), { kind: 'failed', reason: 'extra_blink' });
+}
+
 // A slow tablet still gets several looks after the turns
 r = deps({ checks: [{ faces: 0 }, unknown, me], slow: 2000 });
 assert.deepEqual(await runChallenge(c, 'A', r.d), { kind: 'passed', distance: 0.4 });
