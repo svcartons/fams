@@ -84,10 +84,10 @@ export function WorkerDirectory() {
               <p className="text-[11px] text-[var(--muted)] uppercase">Working days</p>
               <p className="font-semibold fams-mono">{summary.daysPresent}</p>
             </div>
-            <div>
+            {summary.monthlySalary !== undefined && <div>
               <p className="text-[11px] text-[var(--muted)] uppercase">Monthly salary</p>
               <p className="font-semibold fams-mono">₹{summary.monthlySalary.toLocaleString('en-IN')}</p>
-            </div>
+            </div>}
             <div>
               <p className="text-[11px] text-[var(--muted)] uppercase">Incomplete days</p>
               <p className="font-semibold fams-mono">{summary.daysIncomplete}</p>
@@ -238,10 +238,12 @@ export function WorkerDirectory() {
       const before = editingWorker;
       const show = (next: WorkerWithStatus) =>
         setWorkers(prev => prev.map(w => (w.employeeCode === before.employeeCode ? { ...next, status: w.status } : w)));
-      show({ ...before, ...formData, shift: shifts.find(s => s.id === formData.shiftId) });
+      show({ ...before, ...formData, ...(before.dailyWage === undefined && { dailyWage: undefined, overtimeRate: undefined }), shift: shifts.find(s => s.id === formData.shiftId) });
       setIsModalOpen(false);
       try {
-        await updateWorker(before.employeeCode, formData);
+        // Wages this person may not see were never shown to them, so they are not sent back
+        const { dailyWage, overtimeRate, ...rest } = formData;
+        await updateWorker(before.employeeCode, before.dailyWage === undefined ? rest : formData);
         toast.success('Worker updated successfully', { id: loadingToast });
       } catch (err: any) {
         show(before);
@@ -586,7 +588,7 @@ export function WorkerDirectory() {
                 />
               </FormField>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {(!editingWorker || editingWorker.dailyWage !== undefined) && <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField label="Daily wage (₹)" required>
                 <FormInput
                   type="number"
@@ -607,7 +609,7 @@ export function WorkerDirectory() {
                   onChange={e => setFormData({ ...formData, overtimeRate: parseFloat(e.target.value) })}
                 />
               </FormField>
-            </div>
+            </div>}
             <FormField label="Assigned shift">
               <FormSelect
                 value={formData.shiftId || ''}

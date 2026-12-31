@@ -56,6 +56,7 @@ jobs:
       - run: npm run test:pay-items
       - run: npm run test:checks
       - run: npm run test:recovery
+      - run: npm run test:privacy
       - run: npm run test:agreement
 
   frontend:

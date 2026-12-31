@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
-import prisma, { settingKey } from '../db';
+import prisma from '../db';
+import { maySeeSalaries, staffMay } from '../utils/staffPermission';
 
 const router = Router();
 
@@ -28,15 +29,10 @@ export const withoutPay = <T extends { action: string; details: string; hash: st
 router.get('/', async (req: Request, res: Response) => {
   try {
     const userRole = (req as any).user?.role;
-    let hidePay = false;
-    if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_view_audit') });
-      if (setting?.value !== 'true') {
-        return res.status(403).json({ error: 'Audit logs restricted to administrators.' });
-      }
-      const salaries = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_salary_view') });
-      hidePay = salaries?.value === 'false';
+    if (!(await staffMay(userRole, 'perm_supervisor_view_audit'))) {
+      return res.status(403).json({ error: 'Audit logs restricted to administrators.' });
     }
+    const hidePay = !(await maySeeSalaries(userRole));
 
     const limit = parseInt(req.query.limit as string) || 100;
     const search = (req.query.search as string) ?? '';

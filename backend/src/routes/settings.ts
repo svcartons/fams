@@ -19,6 +19,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import crypto from 'crypto';
 
+import { staffMay } from '../utils/staffPermission';
 const router = Router();
 const exportMetadata = {
   id: true, period: true, generatedAt: true, format: true, workerCount: true, status: true,
@@ -237,12 +238,8 @@ router.post('/purge-audit', authenticateToken, async (req: Request, res: Respons
 // GET /api/settings/payroll-exports — Retrieve payroll export history
 router.get('/payroll-exports', authenticateToken, async (req: Request, res: Response) => {
   try {
-    const userRole = (req as any).user?.role;
-    if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_export_payroll') });
-      if (setting?.value !== 'true') {
-        return res.status(403).json({ error: 'Payroll export restricted to administrators.' });
-      }
+    if (!(await staffMay((req as any).user?.role, 'perm_supervisor_export_payroll'))) {
+      return res.status(403).json({ error: 'Payroll export restricted to administrators.' });
     }
     const exports = await prisma.payrollExport.findMany({
       select: exportMetadata,
@@ -258,12 +255,8 @@ router.get('/payroll-exports', authenticateToken, async (req: Request, res: Resp
 // POST /api/settings/payroll-exports — Create a new payroll export record
 router.post('/payroll-exports', authenticateToken, async (req: Request, res: Response) => {
   try {
-    const userRole = (req as any).user?.role;
-    if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_export_payroll') });
-      if (setting?.value !== 'true') {
-        return res.status(403).json({ error: 'Payroll export restricted to administrators.' });
-      }
+    if (!(await staffMay((req as any).user?.role, 'perm_supervisor_export_payroll'))) {
+      return res.status(403).json({ error: 'Payroll export restricted to administrators.' });
     }
     const { period, format, month, from, to, finalize } = req.body || {};
     const shouldFinalize = finalize !== false;
@@ -374,12 +367,8 @@ router.post('/payroll-exports/:id/unfinalize', authenticateToken, async (req: Re
 // GET /api/settings/payroll-exports/:id/download — download generated export file
 router.get('/payroll-exports/:id/download', authenticateToken, async (req: Request, res: Response) => {
   try {
-    const userRole = (req as any).user?.role;
-    if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_export_payroll') });
-      if (setting?.value !== 'true') {
-        return res.status(403).json({ error: 'Payroll export restricted to administrators.' });
-      }
+    if (!(await staffMay((req as any).user?.role, 'perm_supervisor_export_payroll'))) {
+      return res.status(403).json({ error: 'Payroll export restricted to administrators.' });
     }
 
     const exportRow = await prisma.payrollExport.findUnique({ where: { id: String(req.params.id) } });

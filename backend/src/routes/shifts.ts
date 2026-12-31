@@ -1,18 +1,12 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import prisma, { settingKey } from '../db';
+import prisma from '../db';
+import { staffMay } from '../utils/staffPermission';
 
 const router = Router();
 
 const authorizeShiftManagement = async (req: Request, res: Response, next: NextFunction) => {
-  const userRole = (req as any).user?.role;
-  if (userRole === 'admin') {
-    return next();
-  }
   try {
-    const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_manage_shifts') });
-    if (setting?.value === 'true') {
-      return next();
-    }
+    if (await staffMay((req as any).user?.role, 'perm_supervisor_manage_shifts')) return next();
   } catch (err) {
     // Ignore error, fallback to 403
   }

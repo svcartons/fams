@@ -220,8 +220,9 @@ export interface Worker {
   phone?: string;
   department: string;
   role: string;
-  dailyWage: number;
-  overtimeRate: number;
+  /** Not sent to someone who may not see salaries */
+  dailyWage?: number;
+  overtimeRate?: number;
   shiftId?: string | null;
   shift?: Shift;
   isActive: boolean;
@@ -513,7 +514,8 @@ export interface WorkerSummary {
   daysPresent: number;
   daysIncomplete: number;
   daysAbsent: number;
-  monthlySalary: number;
+  /** Not sent to someone who may not see salaries */
+  monthlySalary?: number;
   totalRegularHours: number;
   totalOvertimeHours: number;
   liveStatus: string;

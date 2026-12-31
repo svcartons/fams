@@ -1,10 +1,11 @@
 import { Router, Request, Response } from 'express';
-import prisma, { settingKey, workerCode } from '../db';
+import prisma, { workerCode } from '../db';
 import { getIp } from '../utils/helpers';
 import { authenticateToken } from '../middleware/authMiddleware';
 import { CONSENT_NEEDED, SHOWN, describe, mayScanFace, readCheck, saveCheck } from '../modules/workerChecks';
 import { sendWebhookNotification } from '../utils/notifications';
 import { calendarDate, currentStatus, deleteWorkerPhotos, getTodayWorkDate, statusEventsWhere } from '../modules/punches';
+import { maySeeSalaries, maySeeWorkers, shownWorker, staffMay } from '../utils/staffPermission';
 import { encryptPhoto } from '../utils/facePhotos';
 import { assertWorkDateEditable } from '../utils/salaryPeriod';
 import { readSalaryPeriod } from '../utils/frozenSalary';
@@ -21,15 +22,19 @@ const router = Router();
  * The setting must say so: with no answer saved, only an admin may change a worker.
  */
 async function canManageWorkers(req: Request, res: Response, refusal: string): Promise<boolean> {
-  if ((req as any).user?.role === 'admin') return true;
-  const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_enroll_workers') });
-  if (setting?.value !== 'true') {
+  if (!(await staffMay((req as any).user?.role, 'perm_supervisor_enroll_workers'))) {
     res.status(403).json({ error: refusal });
     return false;
   }
   return true;
 }
 
+/** The same answer for the list, one worker and their month. */
+async function canSeeWorkers(req: Request, res: Response): Promise<boolean> {
+  if (await maySeeWorkers((req as any).user?.role)) return true;
+  res.status(403).json({ error: 'Worker directory access restricted by administrator' });
+  return false;
+}
 
 // GET /api/workers/faces - get all registered face descriptors
 router.get('/faces', authenticateToken, async (req: Request, res: Response) => {
@@ -69,13 +74,8 @@ router.get('/faces', authenticateToken, async (req: Request, res: Response) => {
 router.get('/', authenticateToken, async (req: Request, res: Response) => {
   const { search, department } = req.query;
   try {
-    const userRole = (req as any).user?.role;
-    if (userRole !== 'admin' && userRole !== 'terminal') {
-      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_worker_view') });
-      if (setting?.value === 'false') {
-        return res.status(403).json({ error: 'Worker directory access restricted by administrator' });
-      }
-    }
+    if (!(await canSeeWorkers(req, res))) return;
+    const pay = await maySeeSalaries((req as any).user?.role);
 
     const workers = await prisma.worker.findMany({
       where: {
@@ -95,7 +95,7 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
       include: { shift: true, user: { select: { username: true, role: true } }, check: { select: SHOWN } },
       orderBy: { employeeCode: 'asc' },
     });
-    res.json(workers.map((w) => ({ ...w, hasFace: !!w.faceDescriptor })));
+    res.json(workers.map((w) => shownWorker(w, pay)));
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch workers' });
   }
@@ -104,6 +104,8 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
 // GET /api/workers/:id/summary?month=YYYY-MM
 router.get('/:id/summary', authenticateToken, async (req: Request, res: Response) => {
   try {
+    if (!(await canSeeWorkers(req, res))) return;
+    const pay = await maySeeSalaries((req as any).user?.role);
     const employeeCode = req.params.id as string;
     const monthStr = req.query.month as string;
     const [y, m] = monthStr
@@ -134,7 +136,7 @@ router.get('/:id/summary', authenticateToken, async (req: Request, res: Response
       daysPresent: row?.daysPresent ?? 0,
       daysIncomplete: row?.incompleteDays ?? 0,
       daysAbsent: Math.max(0, daysInMonth - (row?.daysPresent ?? 0) - (row?.incompleteDays ?? 0)),
-      monthlySalary: row?.salary ?? 0,
+      ...(pay && { monthlySalary: row?.salary ?? 0 }),
       finalized: !!finalized,
       warning,
       totalRegularHours: row?.totalRegularHours ?? 0,
@@ -150,6 +152,7 @@ router.get('/:id/summary', authenticateToken, async (req: Request, res: Response
 // GET /api/workers/:id - get single worker with latest status
 router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
   try {
+    if (!(await canSeeWorkers(req, res))) return;
     const worker = await prisma.worker.findUnique({
       where: workerCode(req.params.id as string),
       include: {
@@ -161,7 +164,7 @@ router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
       },
     });
     if (!worker) return res.status(404).json({ error: 'Worker not found' });
-    res.json(worker);
+    res.json(shownWorker(worker, await maySeeSalaries((req as any).user?.role)));
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch worker' });
   }
@@ -208,7 +211,7 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
       },
     });
 
-    res.status(201).json(worker);
+    res.status(201).json(shownWorker(worker, await maySeeSalaries((req as any).user?.role)));
   } catch (err: any) {
     if (err.code === 'P2002') {
       return res.status(409).json({ error: 'Employee Code already exists' });
@@ -288,7 +291,7 @@ router.put('/:id', authenticateToken, async (req: Request, res: Response) => {
       });
     }
 
-    res.json(worker);
+    res.json(shownWorker(worker, await maySeeSalaries((req as any).user?.role)));
   } catch (err) {
     console.error('Update error:', err);
     res.status(500).json({ error: 'Failed to update worker' });
@@ -299,12 +302,8 @@ router.put('/:id', authenticateToken, async (req: Request, res: Response) => {
 router.delete('/:id', authenticateToken, async (req: Request, res: Response) => {
   const id = req.params.id as string;
   try {
-    const userRole = (req as any).user?.role;
-    if (userRole !== 'admin') {
-      const setting = await prisma.systemSetting.findUnique({ where: settingKey('perm_supervisor_worker_delete') });
-      if (setting?.value !== 'true') {
-        return res.status(403).json({ error: 'Not authorized to delete workers' });
-      }
+    if (!(await staffMay((req as any).user?.role, 'perm_supervisor_worker_delete'))) {
+      return res.status(403).json({ error: 'Not authorized to delete workers' });
     }
 
     const worker = await prisma.worker.findUnique({ where: workerCode(String(id)) });
