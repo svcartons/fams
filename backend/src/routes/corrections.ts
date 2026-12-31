@@ -73,6 +73,9 @@ async function applyCorrection(
   return { ok: true as const, correction, at: eventTimestamp };
 }
 
+/** The answer names the worker. The rest of their record, with pay and face data, stays here. */
+const shown = <T extends { worker: PendingCorrection['worker'] }>({ worker, ...rest }: T) => ({ ...rest, worker: { name: worker.name, employeeCode: worker.employeeCode, department: worker.department } });
+
 /** Tells the live screens, once the correction is saved for good. */
 function announce(correction: PendingCorrection, at: Date) {
   try {
@@ -155,7 +158,7 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
     if (!closesEventId) {
       const correction = await create();
       await logRequest();
-      return res.status(201).json(correction);
+      return res.status(201).json(shown(correction));
     }
 
     // From the review card: nothing is written unless the check-out fits that check-in
@@ -181,9 +184,9 @@ router.post('/', requireUser, async (req: Request, res: Response) => {
       if (applyNow) await assertWorkDateEditable(place.workDate, tx);
       const correction = await create(tx);
       await logRequest(tx);
-      if (!applyNow) return { status: 201, body: correction };
+      if (!applyNow) return { status: 201, body: shown(correction) };
       const applied = await applyCorrection(correction, req, tx, place);
-      return applied.ok ? { status: 201, body: applied.correction, applied } : { status: 400, body: { error: applied.error } };
+      return applied.ok ? { status: 201, body: shown(applied.correction), applied } : { status: 400, body: { error: applied.error } };
     });
     if ('applied' in result && result.applied) announce(result.applied.correction, result.applied.at);
     res.status(result.status).json(result.body);
@@ -225,7 +228,7 @@ router.patch('/:id/approve', async (req: Request, res: Response) => {
     if (!applied.ok) return res.status(400).json({ error: applied.error });
     announce(applied.correction, applied.at);
 
-    res.json(applied.correction);
+    res.json(shown(applied.correction));
   } catch (err) {
     if (err instanceof Error && 'code' in err && err.code === 'PAYROLL_FINALIZED') {
       return res.status(409).json({ code: err.code, error: err.message });
@@ -271,7 +274,7 @@ router.patch('/:id/reject', async (req: Request, res: Response) => {
       return tx.manualCorrection.findUnique({ where: { id: existing.id }, include: { worker: true } });
     });
     if (!correction) return res.status(409).json({ error: 'This correction is no longer pending' });
-    res.json(correction);
+    res.json(shown(correction));
   } catch (err) {
     res.status(500).json({ error: 'Failed to reject correction' });
   }

@@ -16,6 +16,7 @@
     "test:shared": "tsc && node scripts/test-shared-database.mjs",
     "test:pay-items": "tsc && node scripts/e2e-pay-items.mjs",
     "test:payslips": "tsc && node scripts/e2e-payslips.mjs",
+    "test:privacy": "tsc && node scripts/e2e-worker-privacy.mjs",
     "test:recovery": "tsc && node scripts/e2e-recovery.mjs",
     "test:checks": "tsc && node scripts/e2e-worker-checks.mjs",
     "test:leave": "tsc && node scripts/e2e-leave.mjs",

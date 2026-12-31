@@ -15,6 +15,7 @@ import {
   resolvePeriodBounds,
 } from '../utils/salaryPeriod';
 import { indiaClock } from '../utils/indiaTime';
+import { maySeeSalaries } from '../utils/staffPermission';
 
 const router = Router();
 
@@ -228,14 +229,7 @@ router.get('/salary', async (req: Request, res: Response) => {
   try {
     const monthStr = (req.query.month as string) || undefined;
     const userRole = (req as any).user?.role;
-    if (userRole !== 'admin') {
-      const settingRow = await prisma.systemSetting.findUnique({
-        where: settingKey('perm_supervisor_salary_view'),
-      });
-      if (settingRow?.value === 'false') {
-        return res.status(403).json({ error: 'Not authorized to view salary data' });
-      }
-    }
+    if (!(await maySeeSalaries(userRole))) return res.status(403).json({ error: 'Not authorized to view salary data' });
 
     const todayWorkDate = await getTodayWorkDate();
     const bounds = resolvePeriodBounds({
