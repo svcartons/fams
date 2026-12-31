@@ -108,7 +108,9 @@ assert.deepEqual(
 assert.deepEqual(removed, ['a', 'b']);
 assert.deepEqual(await syncQueue(sd(async () => { throw err(401); })), { auth: true });
 console.warn = () => {};
-assert.deepEqual(await syncQueue(sd(async () => { throw err(500); })), { removed: 0 });
+let reportedFailure = false;
+assert.deepEqual(await syncQueue({ ...sd(async () => { throw err(500); }), onFailure: () => { reportedFailure = true; } }), { removed: 0 });
+assert.equal(reportedFailure, true);
 console.warn = warn;
 
 // What the server will never take is set aside with its reason, and not sent again

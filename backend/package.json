@@ -36,7 +36,8 @@
     "test:guessing": "tsc && node scripts/e2e-guessing.mjs",
     "test:corrections": "tsc && node scripts/e2e-corrections.mjs",
     "test:backup": "tsc && node scripts/e2e-backup.mjs",
-    "test:speed": "tsc && node scripts/e2e-check-in-speed.mjs"
+    "test:speed": "tsc && node scripts/e2e-check-in-speed.mjs",
+    "test:device-health": "tsc && node scripts/e2e-device-health.mjs"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

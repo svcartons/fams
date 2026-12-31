@@ -98,3 +98,4 @@ export const isLate = (last: { action: string; createdAt: Date } | null, now: Da
 export const SAVED = 'Backup Saved';
 export const TURNED_OFF = 'Backup Turned Off';
 export const LATE = 'Backup Late';
+export const FAILED = 'Backup Failed';

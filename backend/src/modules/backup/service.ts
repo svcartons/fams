@@ -10,7 +10,7 @@ import { sendWebhookNotification } from '../../utils/notifications';
 import { clearSettingsCache } from '../../utils/settingsCache';
 import { writeAuditLog } from '../../utils/audit';
 import { forgetPlan } from '../festival';
-import { BACKUP_TABLES, BadBackup, inspect, isLate, LATE, LATE_AFTER_DAYS, lock, readLines, SAVED, TURNED_OFF, unlock } from './rules';
+import { BACKUP_TABLES, BadBackup, FAILED, inspect, isLate, LATE, LATE_AFTER_DAYS, lock, readLines, SAVED, TURNED_OFF, unlock } from './rules';
 
 const ROWS_AT_ONCE = 1000;
 const LONGEST = 110_000; // the website gives up on a request after two minutes
@@ -54,11 +54,47 @@ export const lastBackupEntry = () => prisma.auditLog.findFirst({
 });
 
 export async function backupStatus() {
-  const [entry, saved] = await Promise.all([
+  const [entry, saved, failed] = await Promise.all([
     lastBackupEntry(),
     prisma.auditLog.findFirst({ where: { action: SAVED }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, actor: true } }),
+    prisma.auditLog.findFirst({ where: { action: FAILED }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
   ]);
-  return { company: companyId(), on: !!entry && entry.action !== TURNED_OFF, turnedOff: entry?.action === TURNED_OFF, lastSaved: saved?.createdAt ?? null, by: saved?.actor ?? null };
+  return { company: companyId(), on: !!entry && entry.action !== TURNED_OFF, turnedOff: entry?.action === TURNED_OFF,
+    lastSaved: saved?.createdAt ?? null, lastFailed: failed && (!saved || failed.createdAt > saved.createdAt) ? failed.createdAt : null,
+    by: saved?.actor ?? null };
+}
+
+/** Serialize backup events and keep their timestamps ordered, even across clock skew. */
+async function backupEventTime(tx: Prisma.TransactionClient): Promise<Date> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(71862, ${companyId()}::int)`;
+  const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+  const latest = await tx.auditLog.findFirst({
+    where: { action: { in: [SAVED, TURNED_OFF, LATE, FAILED] } },
+    orderBy: { createdAt: 'desc' }, select: { createdAt: true },
+  });
+  return new Date(Math.max(now.getTime(), (latest?.createdAt.getTime() ?? 0) + 1));
+}
+
+export async function recordBackupAction(action: typeof SAVED | typeof TURNED_OFF, actor: string, details: string, ipAddress: string): Promise<void> {
+  await prisma.$transaction(async tx => {
+    const createdAt = await backupEventTime(tx);
+    await writeAuditLog({ actor, action, target: 'Backup', details, ipAddress, createdAt }, tx);
+  });
+}
+
+/** Report a failed enabled backup once per 24 hours, even when several tabs fail together. */
+export async function reportBackupFailure(): Promise<void> {
+  const recorded = await prisma.$transaction(async tx => {
+    const now = await backupEventTime(tx);
+    const entry = await tx.auditLog.findFirst({ where: { action: { in: [SAVED, TURNED_OFF, LATE] } }, orderBy: { createdAt: 'desc' }, select: { action: true } });
+    if (!entry || entry.action === TURNED_OFF) return false;
+    const latest = await tx.auditLog.findFirst({ where: { action: FAILED }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+    const saved = await tx.auditLog.findFirst({ where: { action: SAVED }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+    if (latest && latest.createdAt.getTime() > now.getTime() - 86_400_000 && (!saved || latest.createdAt > saved.createdAt)) return false;
+    await writeAuditLog({ actor: 'System', action: FAILED, target: 'Backup', details: 'Daily backup did not finish on the company computer', createdAt: now }, tx);
+    return true;
+  });
+  if (recorded) await sendWebhookNotification('notif_backup_late', '💾 **Daily backup failed**\nOpen Settings → Backup on the company computer and save a copy now.');
 }
 
 /** Tells the company once when its computer has stopped saving backups. */

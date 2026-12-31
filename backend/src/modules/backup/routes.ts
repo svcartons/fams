@@ -2,11 +2,10 @@
 import { Router } from 'express';
 import { companyKey } from '../../core/tenant';
 import { requireAdmin } from '../../middleware/authMiddleware';
-import { writeAuditLog } from '../../utils/audit';
 import { getIp } from '../../utils/helpers';
 import { logger } from '../../utils/logger';
 import { SAVED, TURNED_OFF } from './rules';
-import { backupStatus, writeBackup } from './service';
+import { backupStatus, recordBackupAction, reportBackupFailure, writeBackup } from './service';
 
 const router = Router();
 router.use(requireAdmin);
@@ -26,6 +25,7 @@ router.get('/', async (_req, res) => {
     await writeBackup(res);
   } catch (err) {
     logger.error('backup failed', { company: key, message: (err as Error)?.message });
+    await reportBackupFailure().catch(() => {});
     if (!res.headersSent) res.status(500).json({ error: 'Could not make the backup' });
     else res.destroy(); // the app sees a broken download, not a short file
   } finally {
@@ -41,9 +41,9 @@ router.get('/status', async (_req, res) => {
   }
 });
 
-const note = (action: string, details: string) => async (req: any, res: any) => {
+const note = (action: typeof SAVED | typeof TURNED_OFF, details: string) => async (req: any, res: any) => {
   try {
-    await writeAuditLog({ actor: req.user.username, action, target: 'Backup', details, ipAddress: getIp(req) });
+    await recordBackupAction(action, req.user.username, details, getIp(req));
     res.json(await backupStatus());
   } catch {
     res.status(500).json({ error: 'Could not save' });
@@ -51,5 +51,13 @@ const note = (action: string, details: string) => async (req: any, res: any) => 
 };
 router.post('/saved', note(SAVED, 'Saved on a company computer'));
 router.post('/off', note(TURNED_OFF, 'Daily backup turned off'));
+router.post('/failed', async (_req, res) => {
+  try {
+    await reportBackupFailure();
+    res.json(await backupStatus());
+  } catch {
+    res.status(503).json({ error: 'Could not record backup failure' });
+  }
+});
 
 export default router;

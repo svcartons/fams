@@ -22,6 +22,7 @@ export function useOfflineSync(opts: { enabled: boolean; polling: boolean; onAut
   const [rejected, setRejected] = useState<KioskQueuedEvent[]>([]);
 
   const [queueError, setQueueError] = useState(false);
+  const [syncProblem, setSyncProblem] = useState(false);
   const [queueChecked, setQueueChecked] = useState(false);
   const syncing = useRef(false);
   const [heldCount, setHeldCount] = useState(0);
@@ -44,6 +45,7 @@ export function useOfflineSync(opts: { enabled: boolean; polling: boolean; onAut
     const token = getStoredKioskToken();
     if (!token) return;
     syncing.current = true;
+    let failed = false;
     try {
       if (!navigator.onLine) return;
       const queued = await getQueuedEvents();
@@ -57,15 +59,18 @@ export function useOfflineSync(opts: { enabled: boolean; polling: boolean; onAut
         remove: ids => removeQueuedByLocalIds(ids.flatMap(id => localIds.get(id) ?? [])),
         reject: items => getStoredKioskToken() === token ? markRejected(items) : Promise.resolve(),
         isOnline: () => navigator.onLine,
+        onFailure: () => { failed = true; },
       });
       if (getStoredKioskToken() !== token) return;
       if ('auth' in outcome) {
         optsRef.current.onAuthFailure();
       } else if ('removed' in outcome) {
         await refreshPendingCount();
+        setSyncProblem(failed);
       }
     } catch {
       setQueueError(true);
+      setSyncProblem(true);
     } finally {
       syncing.current = false;
     }
@@ -92,5 +97,5 @@ export function useOfflineSync(opts: { enabled: boolean; polling: boolean; onAut
     return () => clearInterval(id);
   }, [opts.enabled, opts.polling, sync]);
 
-  return { online, queueError: queueError && !queueChecked, checkedQueue: () => setQueueChecked(true), pendingCount, heldCount, rejected, refreshPendingCount, sync };
+  return { online, queueError: queueError && !queueChecked, syncProblem, checkedQueue: () => setQueueChecked(true), pendingCount, heldCount, rejected, refreshPendingCount, sync };
 }

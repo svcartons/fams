@@ -322,6 +322,20 @@ export const bulkSyncAttendance = (events: BulkSyncEvent[]) =>
     body: JSON.stringify({ events }),
   });
 
+export type DeviceHealthRecord = {
+  id: string;
+  name: string;
+  lastSeenAt: string | null;
+  pendingQueueSize: number;
+  networkQuality: string | null;
+};
+
+export const reportDeviceHealth = (body: { deviceId: string; name: string; pendingQueueSize: number; syncProblem: boolean }) =>
+  fetchJson<{ ok: boolean }>('/device-health', { method: 'POST', body: JSON.stringify(body), timeoutMs: 10_000 });
+
+export const getDeviceHealth = () =>
+  fetchJson<{ devices: DeviceHealthRecord[]; checkedAt: string }>('/device-health');
+
 
 // BUG-15: lastEvent is now an ISO string returned from the server;
 // format it on the client side to respect the user's timezone.
